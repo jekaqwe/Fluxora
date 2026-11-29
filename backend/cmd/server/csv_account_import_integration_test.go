@@ -164,10 +164,12 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if _,err:=database.Exec(context.Background(), `INSERT INTO cash_wallet_movements(user_id,account_id,product_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,$3,'withdrawal',100,'2026-11-28','CSV cash withdrawal','cash-csv-withdrawal')`,userID,standaloneAccountID,standaloneProductID); err!=nil { t.Fatal(err) }
 	var creditProductID int64
 	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance,credit_limit,credit_debt) VALUES($1,$2,'Credit card','credit_card',0,100000,30000) RETURNING id`,userID,importedAccountID).Scan(&creditProductID); err != nil { t.Fatal(err) }
+	// Deliberately provide the financial rows out of chronological order.
+	// Import must replay them by date after restoring account metadata.
 	financialCSV := "date,title,type,amount,category,accountId,productId,transferAccountId,transferProductId\n" +
-		fmt.Sprintf("2026-11-23,CSV credit purchase,expense,2000,Shopping,%d,%d,0,0\n",importedAccountID,creditProductID) +
+		fmt.Sprintf("2026-11-27,CSV debt payment,debt_payment,5000,Debt payment,%d,%d,%d,%d\n",standaloneAccountID,standaloneProductID,importedAccountID,creditProductID) +
 		fmt.Sprintf("2026-11-26,CSV own transfer,transfer,1000,Transfer,%d,%d,%d,0\n",standaloneAccountID,standaloneProductID,savingsAccountID) +
-		fmt.Sprintf("2026-11-27,CSV debt payment,debt_payment,5000,Debt payment,%d,%d,%d,%d\n",standaloneAccountID,standaloneProductID,importedAccountID,creditProductID)
+		fmt.Sprintf("2026-11-23,CSV credit purchase,expense,2000,Shopping,%d,%d,0,0\n",importedAccountID,creditProductID)
 	financialImport := csvImportIntegrationRequest(t,database,token,financialCSV)
 	if financialImport.Code != http.StatusOK { t.Fatalf("CSV transfer/debt round-trip setup: status %d, body %s",financialImport.Code,financialImport.Body.String()) }
 	exportRequest := httptest.NewRequest(http.MethodGet, "/api/export.csv", nil)
