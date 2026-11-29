@@ -464,6 +464,15 @@ func occurrenceAction(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	}
 	defer tx.Rollback(r.Context())
 	var recurringID int64
+	if err := tx.QueryRow(r.Context(), `SELECT recurring_id FROM recurring_occurrences WHERE id=$1 AND user_id=$2`, id, userID).Scan(&recurringID); err != nil {
+		http.Error(w, `{"error":"Пропущенная дата не найдена"}`, 404)
+		return
+	}
+	var lockedRecurringID int64
+	if err := tx.QueryRow(r.Context(), `SELECT id FROM recurring_operations WHERE id=$1 AND user_id=$2 FOR UPDATE`, recurringID, userID).Scan(&lockedRecurringID); err != nil {
+		http.Error(w, `{"error":"Расписание не найдено"}`, 404)
+		return
+	}
 	var accountID, productID pgtype.Int8
 	var title, kind, amount, category, date string
 	var status, recurringStatus string
@@ -490,7 +499,7 @@ func occurrenceAction(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		var idValue int64
 		productValue := int64(0)
 		if productID.Valid { productValue = productID.Int64 }
-		idValue, err = insertRecurringTransaction(r.Context(), tx, userID, accountID.Int64, productValue, title, kind, amount, category, parsed, "Создано из регулярной операции", "recurring-occurrence:"+strconv.FormatInt(id, 10))
+		idValue, err = insertRecurringTransaction(r.Context(), tx, userID, accountID.Int64, productValue, title, kind, amount, category, parsed, "Создано из регулярной операции", "recurring:"+strconv.FormatInt(recurringID, 10)+":"+date)
 		if err != nil {
 			http.Error(w, `{"error":"Ключ регулярной операции уже занят другой финансовой записью или не удалось создать операцию"}`, 409)
 			return
