@@ -99,7 +99,7 @@ function Home() {
     let cancelled = false;
     Promise.all([
       fetch("/api/dashboard"),
-      fetch("/api/analytics?period=month"),
+      fetch("/api/analytics?period=month&currency=RUB"),
       fetch("/api/goals"),
     ])
       .then(async ([a, b, c]) => {
@@ -309,7 +309,7 @@ function Home() {
             </Panel>
             <Panel
               title="Расходы по категориям"
-              subtitle="Распределение за текущий месяц"
+              subtitle="Рублёвые расходы за текущий месяц"
             >
               {analytics?.categories.length ? (
                 <div
