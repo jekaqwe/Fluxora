@@ -219,8 +219,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	var portableResult map[string]int
 	if err := json.Unmarshal(portableImport.Body.Bytes(), &portableResult); err != nil { t.Fatal(err) }
-	if portableResult["imported"] != 3 || portableResult["metadataImported"] != 4 {
-		t.Fatalf("portable CSV import result = %#v, want three operations and four metadata records", portableResult)
+	if portableResult["imported"] != 3 || portableResult["metadataImported"] != 5 {
+		t.Fatalf("portable CSV import result = %#v, want three operations and five metadata records", portableResult)
 	}
 	var portableDestinationName, portableDestinationCurrency string
 	if err := database.QueryRow(context.Background(), `
