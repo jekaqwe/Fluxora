@@ -139,6 +139,50 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if !exportedTinkoff || !exportedExchange {
 		t.Fatalf("CSV round-trip lost bank/product or exchange history: %#v", exportedRows)
 	}
+	for _, exported := range exportedRows {
+		if exported.Title == "CSV exchange" {
+			if exported.TransferAccountName != "CSV USD" || exported.TransferAccountStructure != "foreign" ||
+				exported.TransferCurrency != "USD" || exported.TransferInitialBalance != "0.00" {
+				t.Fatalf("CSV export lost destination account metadata: %#v", exported)
+			}
+		}
+	}
+
+	// Import the export into a different profile to ensure transfer endpoints
+	// are resolved from bank/account/product metadata, not source-profile IDs.
+	var portableUserID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO users(first_name,last_name,username,email,password_hash)
+		VALUES('CSV','Portable',$1,$2,'test-hash') RETURNING id
+	`, "csv_portable_test_"+suffix, "csv_portable_test_"+suffix+"@example.test").Scan(&portableUserID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", portableUserID) }()
+	portableToken := "csv-portable-integration-" + suffix
+	portableHash := sha256.Sum256([]byte(portableToken))
+	if _, err := database.Exec(context.Background(), "INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)", portableUserID, hex.EncodeToString(portableHash[:]), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	portableImport := csvImportIntegrationRequest(t, database, portableToken, exportResponse.Body.String())
+	if portableImport.Code != http.StatusOK {
+		t.Fatalf("portable CSV import: status %d, body %s", portableImport.Code, portableImport.Body.String())
+	}
+	var portableResult map[string]int
+	if err := json.Unmarshal(portableImport.Body.Bytes(), &portableResult); err != nil { t.Fatal(err) }
+	if portableResult["imported"] != 2 {
+		t.Fatalf("portable CSV import result = %#v, want two operations", portableResult)
+	}
+	var portableDestinationName, portableDestinationCurrency string
+	if err := database.QueryRow(context.Background(), `
+		SELECT destination.name,destination.currency
+		FROM transactions t JOIN accounts destination ON destination.id=t.transfer_account_id
+		WHERE t.user_id=$1 AND t.title='CSV exchange'
+	`, portableUserID).Scan(&portableDestinationName, &portableDestinationCurrency); err != nil {
+		t.Fatalf("portable exchange destination was not linked: %v", err)
+	}
+	if portableDestinationName != "CSV USD" || portableDestinationCurrency != "USD" {
+		t.Fatalf("portable exchange linked wrong destination: %s %s", portableDestinationName, portableDestinationCurrency)
+	}
 
 	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк обновлён","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
 	accountEditRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", importedAccountID), bytes.NewReader(accountEditPayload))
