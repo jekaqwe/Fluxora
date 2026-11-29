@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -1022,6 +1023,17 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Ошибка CSV: " + err.Error()})
 			return
 		}
+		// Create metadata first, then replay financial operations chronologically.
+		// This keeps cash and bank balances consistent when both kinds of movement
+		// are present in the same backup.
+		sort.SliceStable(items, func(i, j int) bool {
+			metadataI := items[i].Type == "account_snapshot" || items[i].Type == "cash_snapshot"
+			metadataJ := items[j].Type == "account_snapshot" || items[j].Type == "cash_snapshot"
+			if metadataI != metadataJ { return metadataI }
+			dateI, _ := parseImportDate(items[i].Date)
+			dateJ, _ := parseImportDate(items[j].Date)
+			return dateI.Before(dateJ)
+		})
 		valid := 0
 		seenRows := make(map[string]struct{}, len(items))
 		for i := range items {
