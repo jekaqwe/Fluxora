@@ -54,13 +54,23 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 	case http.MethodGet:
 		rows, err := database.Query(r.Context(), `
 			SELECT a.id, a.name, a.account_type, a.initial_balance::text,
-			       (a.initial_balance + COALESCE((SELECT SUM(CASE
-			           WHEN t.operation_type = 'income' AND t.account_id = a.id THEN t.amount
-			           WHEN t.operation_type = 'expense' AND t.account_id = a.id THEN -t.amount
-			           WHEN t.operation_type = 'transfer' AND t.account_id = a.id THEN -t.amount
-			           WHEN t.operation_type = 'transfer' AND t.transfer_account_id = a.id THEN t.amount
+			       CASE WHEN a.structure_type='ordinary' THEN COALESCE((
+			           SELECT SUM(p.initial_balance + COALESCE((SELECT SUM(CASE
+			               WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
+			               WHEN t.operation_type='expense' AND t.product_id=p.id THEN -t.amount
+			               WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount
+			               WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
+			               ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
+			               + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))
+			           FROM account_products p WHERE p.account_id=a.id AND p.user_id=a.user_id AND p.product_type='debit_card'),0)
+			       ELSE (a.initial_balance + COALESCE((SELECT SUM(CASE
+			           WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
+			           WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount
+			           WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount
+			           WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
 			           ELSE 0 END) FROM transactions t
-			           WHERE t.user_id = a.user_id AND (t.account_id = a.id OR t.transfer_account_id = a.id)), 0))::text,
+			           WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)
+			           + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)) END::text,
 			       a.currency, a.structure_type, a.icon, a.color, a.status, a.created_at
 			FROM accounts a WHERE a.user_id = $1 ORDER BY a.created_at, a.id
 		`, userID)
