@@ -100,6 +100,24 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	return parsedDate, transferID, ""
 }
 
+func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64) string {
+	var sourceStructure, sourceCurrency string
+	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceStructure, &sourceCurrency); err != nil {
+		return "Исходный счёт не найден"
+	}
+	if sourceStructure == "ordinary" && sourceProductID == nil { return "Для операции по обычному счёту выберите банковский продукт" }
+	if sourceStructure != "ordinary" && sourceProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
+	if destinationAccountID == nil { return "" }
+	var destinationStructure, destinationCurrency string
+	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", *destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency); err != nil {
+		return "Счёт получения не найден"
+	}
+	if sourceCurrency != destinationCurrency { return "Перевод между разными валютами требует операции обмена валют" }
+	if destinationStructure == "ordinary" && destinationProductID == nil { return "Для обычного счёта получения выберите банковский продукт" }
+	if destinationStructure != "ordinary" && destinationProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
+	return ""
+}
+
 func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, amount string, excludeTransactionID int64) error {
 	var exceeds bool
 	err := tx.QueryRow(ctx, `
@@ -199,6 +217,16 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			if transferID == nil { http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest); return }
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return }
 			transferProductID = &input.TransferProductID
+		}
+		var destinationAccountID *int64
+		if transferID != nil { destinationAccountID = transferID }
+		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
+		}
+		var destinationAccountID *int64
+		if transferID != nil { destinationAccountID = transferID }
+		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if input.Type == "expense" && productID != nil {
 			if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, 0); err != nil {
