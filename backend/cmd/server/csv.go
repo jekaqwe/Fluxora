@@ -847,6 +847,10 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		defer tx.Rollback(r.Context())
 		imported := 0
 		for i, item := range items {
+			if err := resolveCSVAccountAndProduct(r.Context(), tx, userID, &item, true); err != nil {
+				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
+				return
+			}
 			date, _ := parseImportDate(item.Date)
 			key := "csv:" + fileKey[:40] + ":" + strconv.Itoa(i)
 			var productID, transferProductID *int64
