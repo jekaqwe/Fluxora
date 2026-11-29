@@ -544,6 +544,21 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	fractionalJPYAccount := accountPayload{
+		Name: "Fractional JPY", Type: "bank", InitialBalance: "10.5",
+		StructureType: "foreign", Currency: "JPY",
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/accounts", &fractionalJPYAccount); response.Code != http.StatusBadRequest {
+		t.Fatalf("create fractional JPY account: status %d, body %s", response.Code, response.Body.String())
+	}
+	fractionalJPYEdit := accountPayload{
+		Name: "JPY test account", Type: "bank", InitialBalance: "2000.5",
+		StructureType: "foreign", Currency: "JPY",
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/accounts/%d", jpyAccountID), &fractionalJPYEdit); response.Code != http.StatusBadRequest {
+		t.Fatalf("edit JPY account with fractional balance: status %d, body %s", response.Code, response.Body.String())
+	}
+
 	operationDate := time.Now().Format("2006-01-02")
 	rubToUSD := transactionPayload{
 		Title: "RUB to USD", Type: "exchange", Amount: "100000", BankFee: "500",
