@@ -132,7 +132,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			return
 		}
 		var item accountResponse
-		err := database.QueryRow(r.Context(), `
+		err = database.QueryRow(r.Context(), `
 			INSERT INTO accounts (user_id, name, account_type, initial_balance, structure_type, currency, icon, color)
 			VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8)
 			RETURNING id, name, account_type, initial_balance::text,
@@ -145,7 +145,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			    WHERE t.user_id = accounts.user_id AND (t.account_id = accounts.id OR t.transfer_account_id = accounts.id)), 0))::text,
 			currency, structure_type, icon, color, status, created_at
 		`, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency, input.Icon, input.Color).Scan(
-			&item.ID, &item.Name, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.CreatedAt,
+			&item.ID, &item.Name, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt,
 		)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось создать счёт"}`, http.StatusInternalServerError)
@@ -210,7 +210,7 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			    WHERE t.user_id = accounts.user_id AND (t.account_id = accounts.id OR t.transfer_account_id = accounts.id)), 0))::text,
 			currency, structure_type, icon, color, status, created_at
 		`, accountID, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency).Scan(
-			&item.ID, &item.Name, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.CreatedAt,
+			&item.ID, &item.Name, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt,
 		)
 		if err != nil {
 			http.Error(w, `{"error":"Счёт не найден или не удалось сохранить изменения"}`, http.StatusNotFound)
