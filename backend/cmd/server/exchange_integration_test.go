@@ -221,7 +221,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 	overdraftPayment := debtPaymentPayload{
 		Amount: "101", AccountID: debtAccountID, ProductID: debtProductID,
-		Date: operationDate, IdempotencyKey: "debt-overdraft-" + suffix,
+		Date: time.Now().Format("2006-01-02"), IdempotencyKey: "debt-overdraft-" + suffix,
 	}
 	if response := debtPaymentIntegrationRequest(t, database, token, debtID, overdraftPayment); response.Code != http.StatusConflict {
 		t.Fatalf("debt payment overdraft: status %d, body %s", response.Code, response.Body.String())
