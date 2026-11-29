@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -33,6 +34,11 @@ type cashMovementResponse struct {
 }
 
 var cashAmountPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,2})?$`)
+
+func nullableCashProduct(productID int64) any {
+	if productID > 0 { return productID }
+	return nil
+}
 
 func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
@@ -107,6 +113,37 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 	if err:=tx.QueryRow(r.Context(),"SELECT user_id FROM cash_wallets WHERE user_id=$1 FOR UPDATE",userID).Scan(&lockedWalletUserID); err!=nil {
 		http.Error(w,`{"error":"Не удалось заблокировать кошелёк наличных"}`,http.StatusInternalServerError); return
 	}
+	var existing cashMovementResponse
+	var existingAccountID, existingProductID pgtype.Int8
+	var existingDate time.Time
+	err = tx.QueryRow(r.Context(), `
+		SELECT id,movement_type,account_id,product_id,amount::text,operation_date,title,created_at
+		FROM cash_wallet_movements WHERE user_id=$1 AND idempotency_key=$2
+	`, userID, input.IdempotencyKey).Scan(&existing.ID,&existing.Type,&existingAccountID,&existingProductID,&existing.Amount,&existingDate,&existing.Title,&existing.CreatedAt)
+	if err == nil {
+		var samePayload bool
+		err = tx.QueryRow(r.Context(), `
+			SELECT account_id=$3 AND product_id IS NOT DISTINCT FROM $4::bigint
+				AND movement_type=$5 AND amount=$6::numeric AND operation_date=$7::date AND title=$8
+			FROM cash_wallet_movements WHERE user_id=$1 AND idempotency_key=$2
+		`, userID,input.IdempotencyKey,input.AccountID,nullableCashProduct(input.ProductID),input.Type,input.Amount,date,input.Title).Scan(&samePayload)
+		if err != nil {
+			http.Error(w,`{"error":"Не удалось проверить повтор движения наличных"}`,http.StatusInternalServerError); return
+		}
+		if !samePayload {
+			http.Error(w,`{"error":"Ключ идемпотентности уже использован для другого движения"}`,http.StatusConflict); return
+		}
+		if existingAccountID.Valid { value:=existingAccountID.Int64; existing.AccountID=&value }
+		if existingProductID.Valid { value:=existingProductID.Int64; existing.ProductID=&value }
+		existing.Date=existingDate.Format("2006-01-02")
+		if err:=tx.Commit(r.Context()); err!=nil { http.Error(w,`{"error":"Не удалось завершить повтор движения наличных"}`,http.StatusInternalServerError); return }
+		_ = json.NewEncoder(w).Encode(existing)
+		return
+	}
+	if err != pgx.ErrNoRows {
+		http.Error(w,`{"error":"Не удалось проверить ключ движения наличных"}`,http.StatusInternalServerError); return
+	}
+
 	var walletBalance string
 	err=tx.QueryRow(r.Context(),`
 		SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text
