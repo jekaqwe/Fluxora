@@ -244,6 +244,7 @@ function Accounts() {
       return sum + parseCents(item.currentBalance);
     }, 0n), [items, products]);
   const rubleTotalText = formatCents(rubleTotal);
+  const totalCreditDebt = Object.values(products).flat().reduce((sum, product) => sum + parseCents(product.creditDebt), 0n);
 
   return (
     <div className="pure-page" style={{ padding: 16 }}>
@@ -252,6 +253,7 @@ function Accounts() {
         <Panel title="Общий баланс в рублях" subtitle="Иностранные счета пока отображаются отдельно">
           <div style={{ fontSize: 30, fontWeight: 700 }}>{rubleTotalText}</div>
           <p className="muted" style={{ fontSize: 11 }}>{items.filter((item) => item.status === "active").length} активных счетов</p>
+          {totalCreditDebt > 0n && <p role="alert" style={{ color: "#f87171", fontSize: 12, marginTop: 8 }}>Есть незакрытая задолженность по кредитным картам: {formatCents(totalCreditDebt)}</p>}
         </Panel>
         <Panel title="Добавить счёт" subtitle="Выберите структуру нового счёта">
           <label className="form-label">Название
@@ -340,7 +342,7 @@ function Accounts() {
                       <span className="transaction-copy"><strong>{product.name}</strong><small>{product.type === "credit_card" ? "Кредитная карта" : "Дебетовая карта"}</small></span>
                       <span style={{ textAlign: "right" }}>
                         <strong className="transaction-amount" style={{ color: product.type === "credit_card" && Number(product.creditDebt) > 0 ? "#f87171" : undefined }}>{formatMoney(product.currentBalance)}</strong>
-                        {product.type === "credit_card" && <small style={{ display: "block", color: Number(product.creditDebt) > 0 ? "#f87171" : "var(--muted)" }}>Задолженность: {formatMoney(product.creditDebt)} · Доступно: {formatMoney(product.availableCredit)}</small>}
+                        {product.type === "credit_card" && <small style={{ display: "block", color: Number(product.creditDebt) > 0 ? "#f87171" : "var(--muted)" }}>Задолженность: {formatMoney(product.creditDebt)} · Лимит: {formatMoney(product.creditLimit)} · Доступно: {formatMoney(product.availableCredit)}</small>}
                       </span>
                       <button type="button" className="pure-button ghost" aria-label="Изменить продукт" onClick={() => beginEditProduct(product)}><Pencil size={14} /></button>
                       <button type="button" className="pure-button ghost" aria-label="Удалить продукт" onClick={() => setConfirmDeleteId(product.id)}><Trash2 size={14} /></button>
