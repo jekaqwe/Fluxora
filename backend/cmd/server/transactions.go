@@ -127,41 +127,50 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	return ""
 }
 
-func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceProductID, destinationProductID int64, amount string, excludeTransactionID int64) error {
+func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationProductID int64, amount string, excludeTransactionID int64) error {
 	var valid bool
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1
-			FROM account_products source
-			JOIN account_products target ON target.id=$2 AND target.user_id=$3
-			WHERE source.id=$1 AND source.user_id=$3
-			  AND source.product_type='debit_card'
+			FROM accounts source_account
+			JOIN account_products target ON target.id=$3 AND target.user_id=$4
+			LEFT JOIN account_products source_product ON source_product.id=$2 AND source_product.account_id=source_account.id AND source_product.user_id=source_account.user_id
+			WHERE source_account.id=$1 AND source_account.user_id=$4 AND source_account.currency='RUB'
 			  AND target.product_type='credit_card'
-			  AND source.id<>target.id
 			  AND (
-				source.initial_balance
-				+ COALESCE((SELECT SUM(CASE
-					WHEN t.operation_type='income' AND t.product_id=source.id THEN t.amount
-					WHEN t.operation_type IN ('expense','debt_payment') AND t.product_id=source.id THEN -t.amount
-					WHEN t.operation_type='transfer' AND t.product_id=source.id THEN -t.amount
-					WHEN t.operation_type='transfer' AND t.transfer_product_id=source.id THEN t.amount
+				(source_account.structure_type='ordinary' AND source_product.product_type='debit_card'
+				 AND source_product.id<>target.id
+				 AND source_product.initial_balance
+				 + COALESCE((SELECT SUM(CASE
+					WHEN t.operation_type='income' AND t.product_id=source_product.id THEN t.amount
+					WHEN t.operation_type IN ('expense','debt_payment') AND t.product_id=source_product.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.product_id=source_product.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.transfer_product_id=source_product.id THEN t.amount
 					ELSE 0 END) FROM transactions t
-					WHERE t.user_id=source.user_id AND (t.product_id=source.id OR t.transfer_product_id=source.id) AND t.id<>$5),0)
-				+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=source.user_id AND m.product_id=source.id),0)
-			  ) >= $4::numeric
-			  AND (
-				target.credit_debt
-				+ COALESCE((SELECT SUM(CASE
-					WHEN t.operation_type='expense' AND t.product_id=target.id THEN t.amount
-					WHEN t.operation_type='income' AND t.product_id=target.id THEN -t.amount
-					WHEN t.operation_type='debt_payment' AND t.transfer_product_id=target.id THEN -t.amount
+					WHERE t.user_id=source_product.user_id AND (t.product_id=source_product.id OR t.transfer_product_id=source_product.id) AND t.id<>$6),0)
+				 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=source_product.user_id AND m.product_id=source_product.id),0) >= $5::numeric)
+				OR
+				(source_account.structure_type='savings' AND $2::bigint IS NULL
+				 AND source_account.initial_balance
+				 + COALESCE((SELECT SUM(CASE
+					WHEN t.operation_type='income' AND t.account_id=source_account.id THEN t.amount
+					WHEN t.operation_type IN ('expense','debt_payment') AND t.account_id=source_account.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.account_id=source_account.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.transfer_account_id=source_account.id THEN t.amount
 					ELSE 0 END) FROM transactions t
-					WHERE t.user_id=target.user_id AND (t.product_id=target.id OR t.transfer_product_id=target.id) AND t.id<>$5),0)
-			  ) >= $4::numeric
+					WHERE t.user_id=source_account.user_id AND (t.account_id=source_account.id OR t.transfer_account_id=source_account.id) AND t.id<>$6),0)
+				 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=source_account.user_id AND m.account_id=source_account.id),0) >= $5::numeric)
+			  )
+			  AND target.credit_debt + COALESCE((SELECT SUM(CASE
+				WHEN t.operation_type='expense' AND t.product_id=target.id THEN t.amount
+				WHEN t.operation_type='income' AND t.product_id=target.id THEN -t.amount
+				WHEN t.operation_type='debt_payment' AND t.transfer_product_id=target.id THEN -t.amount
+				ELSE 0 END) FROM transactions t
+				WHERE t.user_id=target.user_id AND (t.product_id=target.id OR t.transfer_product_id=target.id) AND t.id<>$6),0) >= $5::numeric
 		)
-	`, sourceProductID, destinationProductID, userID, amount, excludeTransactionID).Scan(&valid)
+	`, sourceAccountID, sourceProductID, destinationProductID, userID, amount, excludeTransactionID).Scan(&valid)
 	if err != nil { return err }
-	if !valid { return fmt.Errorf("Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта") }
+	if !valid { return fmt.Errorf("Недостаточно средств, задолженность отсутствует или выбран неверный тип счёта/продукта") }
 	return nil
 }
 
@@ -272,8 +281,8 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if input.Type == "debt_payment" {
-			if productID == nil || transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите дебетовый источник и кредитную карту"}`, http.StatusBadRequest); return }
-			if err := validateDebtPayment(r.Context(), tx, userID, *productID, *transferProductID, input.Amount, 0); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
+			if transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest); return }
+			if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, 0); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
 		}
 		if input.Type == "expense" && productID != nil {
 			if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, 0); err != nil {
@@ -436,8 +445,8 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if input.Type == "debt_payment" {
-			if productID == nil || transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите дебетовый источник и кредитную карту"}`, http.StatusBadRequest); return }
-			if err := validateDebtPayment(r.Context(), tx, userID, *productID, *transferProductID, input.Amount, id); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
+			if transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest); return }
+			if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, id); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
 		}
 		if input.Type == "expense" && productID != nil {
 			if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, id); err != nil {
