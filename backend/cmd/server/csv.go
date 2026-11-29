@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/csv"
 	"encoding/hex"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -529,6 +532,129 @@ func validateImportRow(row *importCSVRow) {
 	if len([]rune(row.Comment)) > 1000 {
 		row.Errors = append(row.Errors, "Слишком длинный комментарий")
 	}
+}
+
+type csvImportDB interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow, create bool) error {
+	var structure, currency string
+	if row.AccountID > 0 {
+		err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", row.AccountID, userID).Scan(&structure, &currency)
+		if err != nil {
+			return fmt.Errorf("Счёт не найден")
+		}
+		if row.Currency != "" && row.Currency != currency {
+			return fmt.Errorf("Валюта выписки не совпадает с выбранным счётом")
+		}
+	} else {
+		if strings.TrimSpace(row.AccountName) == "" || row.Currency == "" {
+			return fmt.Errorf("Не хватает данных для создания банковского счёта")
+		}
+		structure = row.AccountStructure
+		currency = row.Currency
+		var foundID int64
+		var lookupErr error
+		if row.BankName != "" && row.ExternalAccountKey != "" {
+			lookupErr = database.QueryRow(ctx, `
+				SELECT id FROM accounts
+				WHERE user_id=$1 AND lower(bank_name)=lower($2) AND external_account_key=$3
+			`, userID, row.BankName, row.ExternalAccountKey).Scan(&foundID)
+		} else {
+			lookupErr = database.QueryRow(ctx, `
+				SELECT id FROM accounts
+				WHERE user_id=$1 AND lower(name)=lower($2) AND currency=$3 AND structure_type=$4
+				  AND COALESCE(lower(bank_name),'')=lower($5)
+				ORDER BY id LIMIT 1
+			`, userID, row.AccountName, currency, structure, row.BankName).Scan(&foundID)
+		}
+		if lookupErr == nil {
+			row.AccountID = foundID
+		} else if lookupErr != pgx.ErrNoRows {
+			return fmt.Errorf("Не удалось найти банковский счёт")
+		} else if create {
+			if _, err := database.Exec(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", userID); err != nil {
+				return fmt.Errorf("Не удалось заблокировать профиль для создания счёта")
+			}
+			var totalCount, ordinaryCount, savingsCount, foreignCount int
+			if err := database.QueryRow(ctx, `
+				SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'),
+				       COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign')
+				FROM accounts WHERE user_id=$1 AND status='active'
+			`, userID).Scan(&totalCount, &ordinaryCount, &savingsCount, &foreignCount); err != nil {
+				return fmt.Errorf("Не удалось проверить лимиты банковских счетов")
+			}
+			if totalCount >= 5 || (structure == "ordinary" && ordinaryCount >= 2) ||
+				(structure == "savings" && savingsCount >= 1) || (structure == "foreign" && foreignCount >= 2) {
+				return fmt.Errorf("Достигнут лимит счетов Fluxora для автоматического импорта")
+			}
+			initialBalance := row.InitialBalance
+			if initialBalance == "" { initialBalance = "0" }
+			accountType := "bank"
+			if structure == "savings" { accountType = "savings" }
+			err := database.QueryRow(ctx, `
+				INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name,external_account_key)
+				VALUES($1,$2,$3,$4::numeric,$5,$6,NULLIF($7,''),NULLIF($8,''))
+				RETURNING id
+			`, userID, row.AccountName, accountType, initialBalance, currency, structure, row.BankName, row.ExternalAccountKey).Scan(&row.AccountID)
+			if err != nil { return fmt.Errorf("Не удалось создать банковский счёт из CSV") }
+		}
+	}
+	row.AccountStructure = structure
+	row.Currency = currency
+
+	if structure != "ordinary" {
+		if row.ProductID > 0 || row.ProductName != "" {
+			if row.ProductID > 0 { return fmt.Errorf("У накопительного и иностранного счёта не должно быть банковского продукта") }
+		}
+		return nil
+	}
+
+	if row.ProductID > 0 {
+		var exists bool
+		if err := database.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", row.ProductID, row.AccountID, userID).Scan(&exists); err != nil || !exists {
+			return fmt.Errorf("Продукт не найден в выбранном счёте")
+		}
+		return nil
+	}
+	if strings.TrimSpace(row.ProductName) == "" {
+		return fmt.Errorf("Для обычного счёта укажите банковский продукт")
+	}
+	productType := row.ProductType
+	if productType == "" { productType = "debit_card" }
+	var productID int64
+	err := database.QueryRow(ctx, `
+		SELECT id FROM account_products
+		WHERE user_id=$1 AND account_id=$2 AND lower(name)=lower($3) AND product_type=$4
+		ORDER BY id LIMIT 1
+	`, userID, row.AccountID, row.ProductName, productType).Scan(&productID)
+	if err == nil {
+		row.ProductID = productID
+		return nil
+	}
+	if err != pgx.ErrNoRows {
+		return fmt.Errorf("Не удалось найти банковский продукт")
+	}
+	if !create { return nil }
+
+	var count int
+	if err := database.QueryRow(ctx, "SELECT COUNT(*) FROM account_products WHERE account_id=$1 AND user_id=$2", row.AccountID, userID).Scan(&count); err != nil {
+		return fmt.Errorf("Не удалось проверить количество банковских продуктов")
+	}
+	if count >= 5 { return fmt.Errorf("В одном счёте может быть не более 5 продуктов") }
+	product := productPayload{
+		AccountID: row.AccountID, Name: row.ProductName, Type: productType,
+		InitialBalance: row.ProductInitialBalance, CreditLimit: row.CreditLimit, CreditDebt: row.CreditDebt,
+	}
+	if message := validateProduct(&product); message != "" { return fmt.Errorf("%s", message) }
+	err = database.QueryRow(ctx, `
+		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance,credit_limit,credit_debt)
+		VALUES($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric) RETURNING id
+	`, userID, row.AccountID, product.Name, product.Type, product.InitialBalance, product.CreditLimit, product.CreditDebt).Scan(&row.ProductID)
+	if err != nil { return fmt.Errorf("Не удалось создать банковский продукт из CSV") }
+	return nil
 }
 
 func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
