@@ -504,11 +504,14 @@ function Operations() {
           {paginatedVisible.map((item) => {
             const isIncome = item.type === "income";
             const isTransfer = item.type === "transfer" || item.type === "debt_payment";
-            const account =
-              accounts.find((a) => a.id === item.accountId)?.name || "Счёт";
-            const destination = accounts.find(
-              (a) => a.id === item.transferAccountId,
-            )?.name;
+            const sourceAccount = accounts.find((a) => a.id === item.accountId);
+            const destinationAccount = accounts.find((a) => a.id === item.transferAccountId);
+            const account = sourceAccount?.name || "Счёт";
+            const destination = destinationAccount?.name;
+            const sourceProduct = sourceAccount?.products.find((p) => p.id === item.productId);
+            const destinationProduct = destinationAccount?.products.find((p) => p.id === item.transferProductId);
+            const sourceLabel = account + (sourceProduct ? " · " + sourceProduct.name : "");
+            const destinationLabel = (destination || "счёт") + (destinationProduct ? " · " + destinationProduct.name : "");
             const Icon = isIncome
               ? ArrowDownLeft
               : isTransfer
@@ -526,8 +529,8 @@ function Operations() {
                   <small>
                     {item.date} · {item.category} · {typeLabels[item.type]} ·{" "}
                     {isTransfer
-                      ? account + " → " + (destination || "счёт")
-                      : account}
+                      ? sourceLabel + " → " + destinationLabel
+                      : sourceLabel}
                   </small>
                 </span>
                 <strong
