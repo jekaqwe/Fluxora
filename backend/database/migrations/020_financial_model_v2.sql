@@ -40,8 +40,9 @@ CREATE TABLE IF NOT EXISTS account_products (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT account_products_name_not_empty CHECK (length(trim(name)) > 0),
     CONSTRAINT account_products_credit_limit_shape CHECK (
-        (product_type = 'credit_card') OR credit_limit = 0
+        (product_type = 'credit_card') OR (credit_limit = 0 AND credit_debt = 0)
     ),
+    CONSTRAINT account_products_debt_within_limit CHECK (credit_debt <= credit_limit),
     CONSTRAINT account_products_account_user_unique UNIQUE (id, account_id, user_id)
 );
 
