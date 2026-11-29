@@ -18,6 +18,12 @@ type PreviewRow = {
   accountName: string;
   accountStructure: string;
   currency: string;
+  bankFee: string;
+  sourceAmount: string;
+  destinationAmount: string;
+  exchangeRate: string;
+  sourceCurrency: string;
+  destinationCurrency: string;
   productName: string;
   productType: string;
   comment: string;
@@ -392,11 +398,14 @@ export default function CSVTools({
               </span>
               <span className="transaction-copy">
                 <strong>
-                  {row.title || "Без названия"} · {row.amount} {row.currency || "₽"}
+                  {row.title || "Без названия"} · {row.type === "exchange"
+                    ? row.sourceAmount + " " + row.sourceCurrency + " → " + row.destinationAmount + " " + row.destinationCurrency
+                    : row.amount + " " + (row.currency || "RUB")}
                 </strong>
                 <small>
                   {row.date} · {row.type} · {row.accountName || (row.accountId ? "Счёт #" + row.accountId : "Новый счёт")}
                   {row.productName ? " · " + row.productName : ""}
+                  {row.type === "exchange" ? " · комиссия " + (row.bankFee || "0") + " RUB · курс " + row.exchangeRate : ""}
                 </small>
                 {row.errors.length > 0 && (
                   <small style={{ color: "#f87171" }}>
