@@ -8,6 +8,7 @@ type Currency = "RUB" | "USD" | "EUR" | "JPY" | "CNY";
 type Account = {
   id: number;
   name: string;
+  bankName?: string;
   type: string;
   structureType: StructureType;
   initialBalance: string;
@@ -396,7 +397,7 @@ function Accounts() {
                 return <div key={account.id} style={{ padding: "14px 0", borderBottom: "1px solid var(--border, rgba(148,163,184,.16))" }}>
                   <div className="transaction-row" style={{ border: 0 }}>
                     <span className="transaction-icon mint"><WalletCards size={16} /></span>
-                    <span className="transaction-copy"><strong>{account.name}</strong><small>{structureLabels[account.structureType]} · {account.currency}</small></span>
+                    <span className="transaction-copy"><strong>{account.name}</strong><small>{[account.bankName, structureLabels[account.structureType], account.currency].filter(Boolean).join(" · ")}</small></span>
                     <strong className="transaction-amount" style={{ fontSize: 18 }}>{account.structureType === "ordinary" ? formatCents(productTotal, account.currency) : formatMoney(account.currentBalance, account.currency)}</strong>
                   </div>
                   {account.structureType === "ordinary" && <div style={{ margin: "8px 0 0 44px" }}>
