@@ -813,6 +813,22 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatalf("bank fee largest expenses: %#v", feeAnalytics.Largest)
 	}
 	assertExchangeDecimal(t, feeAnalytics.Largest[0].Amount, "5")
+
+	budgetPayload, _ := json.Marshal(map[string]string{"category": "Банковская комиссия", "amount": "10000"})
+	budgetRequest := httptest.NewRequest(http.MethodPost, "/api/budgets", bytes.NewReader(budgetPayload))
+	budgetRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	budgetResponse := httptest.NewRecorder()
+	budgetsHandler(budgetResponse, budgetRequest, database)
+	if budgetResponse.Code != http.StatusCreated {
+		t.Fatalf("create bank fee budget: status %d, body %s", budgetResponse.Code, budgetResponse.Body.String())
+	}
+	var feeBudget categoryBudget
+	if err := json.Unmarshal(budgetResponse.Body.Bytes(), &feeBudget); err != nil {
+		t.Fatal(err)
+	}
+	if feeBudget.Spent == "" || feeBudget.Spent == "0" || feeBudget.Spent == "0.00" {
+		t.Fatalf("bank commissions were not included in category budget spending: %#v", feeBudget)
+	}
 	cashExchange := transactionPayload{
 		Title: "Exchange before cash withdrawal", Type: "exchange", Amount: "10000", BankFee: "500",
 		Category: "Exchange", Date: operationDate, AccountID: rubAccountID,
