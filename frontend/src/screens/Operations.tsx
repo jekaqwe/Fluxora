@@ -683,6 +683,8 @@ function Operations() {
             const destination = destinationAccount?.name;
             const sourceProduct = sourceAccount?.products.find((p) => p.id === item.productId);
             const destinationProduct = destinationAccount?.products.find((p) => p.id === item.transferProductId);
+            const canEdit = item.type !== "debt_payment" && sourceAccount?.status === "active" &&
+              (!item.transferAccountId || destinationAccount?.status === "active");
             const sourceLabel = account + (sourceProduct ? " · " + sourceProduct.name : "");
             const destinationLabel = (destination || "счёт") + (destinationProduct ? " · " + destinationProduct.name : "");
             const Icon = isIncome
@@ -712,22 +714,22 @@ function Operations() {
                   {isIncome ? "+" : isTransfer ? "↔ " : "−"}
                   {item.type === "exchange" ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}` : `${item.amount} ${sourceAccount?.currency || "RUB"}`}
                 </strong>
-                <button
+                {canEdit && <button
                   type="button"
                   className="pure-button ghost operation-edit-button"
                   aria-label="Изменить операцию"
                   onClick={() => beginEdit(item)}
                 >
                   <Pencil size={14} />
-                </button>
-                <button
+                </button>}
+                {item.type !== "debt_payment" && <button
                   type="button"
                   className="pure-button ghost operation-delete-button"
                   aria-label="Удалить операцию"
                   onClick={() => setConfirmDeleteId(item.id)}
                 >
                   <Trash2 size={12} />
-                </button>
+                </button>}
               </div>
             );
           })}
