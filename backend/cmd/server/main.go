@@ -215,13 +215,19 @@ func main() {
 	// Проверка Backend
 	http.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-
-		response := map[string]string{
-			"status":  "ok",
-			"message": "Hello from Fluxora Backend!",
+		w.Header().Set("Cache-Control", "no-store")
+		if err := db.Ping(r.Context()); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"status": "error",
+				"message": "database unavailable",
+			})
+			return
 		}
-
-		json.NewEncoder(w).Encode(response)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"status": "ok",
+			"message": "Fluxora backend and database are healthy",
+		})
 	})
 
 	startRecurringScheduler(db)
