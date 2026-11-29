@@ -13,7 +13,7 @@ import "./Pure.css";
 import RecurringPanel from "./RecurringPanel";
 import CSVTools from "./CSVTools";
 
-type OperationType = "income" | "expense" | "transfer" | "debt_payment";
+type OperationType = "income" | "expense" | "transfer" | "debt_payment" | "exchange";
 type Product = { id: number; accountId: number; name: string; type: "debit_card" | "credit_card" };
 type Account = {
   id: number;
@@ -37,6 +37,12 @@ type Tx = {
   productId?: number;
   transferProductId?: number;
   comment: string;
+  sourceAmount?: string;
+  destinationAmount?: string;
+  exchangeRate?: string;
+  sourceCurrency?: string;
+  destinationCurrency?: string;
+  exchangeRateDate?: string;
 };
 const cents = (value: string) => {
   const negative = value.startsWith("-");
@@ -74,6 +80,7 @@ const typeLabels: Record<OperationType, string> = {
   expense: "Расход",
   transfer: "Перевод",
   debt_payment: "Погашение задолженности",
+  exchange: "Обмен валют",
 };
 
 function Operations() {
@@ -87,6 +94,7 @@ function Operations() {
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [bankFee, setBankFee] = useState("0");
+  const [exchangeRateInfo, setExchangeRateInfo] = useState<{currency:string;rate:string;rateDate:string}|null>(null);
   const [category, setCategory] = useState("Покупки");
   const [date, setDate] = useState(localDate());
   const [accountId, setAccountId] = useState("");
@@ -136,6 +144,23 @@ function Operations() {
     void load();
   }, []);
 
+  useEffect(() => {
+    if (kind !== "exchange") { setExchangeRateInfo(null); return; }
+    const source = accounts.find((a) => String(a.id) === accountId);
+    const destination = accounts.find((a) => String(a.id) === transferAccountId);
+    if (!source || !destination || source.currency === destination.currency) { setExchangeRateInfo(null); return; }
+    const currency = source.currency === "RUB" ? destination.currency : source.currency;
+    let cancelled = false;
+    fetch(`/api/exchange-rate?currency=${encodeURIComponent(currency)}`)
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Не удалось получить курс");
+        if (!cancelled) setExchangeRateInfo(data);
+      })
+      .catch(() => { if (!cancelled) setExchangeRateInfo(null); });
+    return () => { cancelled = true; };
+  }, [kind, accountId, transferAccountId, accounts]);
+
   const visible = useMemo(
     () =>
       items.filter(
@@ -177,14 +202,14 @@ function Operations() {
             title,
             type: kind,
             amount: amount.replace(",", "."),
-            bankFee: kind === "transfer" ? bankFee.replace(",", ".") : "0",
+            bankFee: kind === "transfer" || kind === "exchange" ? bankFee.replace(",", ".") : "0",
             category,
             date,
             accountId: Number(accountId),
             transferAccountId:
-              kind === "transfer" || kind === "debt_payment" ? Number(transferAccountId) : 0,
+              kind === "transfer" || kind === "debt_payment" || kind === "exchange" ? Number(transferAccountId) : 0,
             productId: productId ? Number(productId) : 0,
-            transferProductId: (kind === "transfer" || kind === "debt_payment") && transferProductId ? Number(transferProductId) : 0,
+            transferProductId: (kind === "transfer" || kind === "debt_payment" || kind === "exchange") && transferProductId ? Number(transferProductId) : 0,
             comment,
             ...(editingId === null
               ? { idempotencyKey: crypto.randomUUID() }
@@ -217,7 +242,7 @@ function Operations() {
     setEditingId(item.id);
     setTitle(item.title);
     setKind(item.type);
-    setAmount(item.amount);
+    setAmount(item.sourceAmount || item.amount);
     setBankFee(item.bankFee || "0");
     setCategory(item.category);
     setDate(item.date);
@@ -331,7 +356,7 @@ function Operations() {
                     />
                   </label>
                   <label className="form-label">
-                    Сумма, ₽
+                    Сумма, {accounts.find((a) => String(a.id) === accountId)?.currency || "RUB"}
                     <input
                       className="pure-input"
                       inputMode="decimal"
@@ -340,11 +365,18 @@ function Operations() {
                       placeholder="0.00"
                     />
                   </label>
-                  {kind === "transfer" && (
+                  {(kind === "transfer" || kind === "exchange") && (
                     <label className="form-label">
                       Комиссия банка, ₽
                       <input className="pure-input" inputMode="decimal" value={bankFee} onChange={(e) => setBankFee(e.target.value)} placeholder="0.00" />
                     </label>
+                  )}
+                  {kind === "exchange" && (
+                    <div className="empty-note" style={{ gridColumn: "1 / -1" }}>
+                      {exchangeRateInfo
+                        ? `Курс ЦБ: 1 ${exchangeRateInfo.currency} = ${exchangeRateInfo.rate} ₽ · дата курса ${exchangeRateInfo.rateDate}. Комиссия учитывается в рублях.`
+                        : "Загружаем официальный курс Банка России…"}
+                    </div>
                   )}
                   <label className="form-label">
                     Категория
@@ -365,7 +397,7 @@ function Operations() {
                     />
                   </label>
                   <label className="form-label">
-                    {kind === "transfer" || kind === "debt_payment" ? "С какого счёта" : "Счёт"}
+                    {kind === "transfer" || kind === "debt_payment" || kind === "exchange" ? "С какого счёта" : "Счёт"}
                     <select
                       className="pure-select"
                       value={accountId}
@@ -404,7 +436,11 @@ function Operations() {
                         }}
                       >
                         {accounts
-                          .filter((a) => String(a.id) !== accountId || (a.structureType === "ordinary" && a.products.some((p) => String(p.id) !== productId)))
+                          .filter((a) => kind === "exchange"
+                          ? String(a.id) !== accountId && a.currency !== (accounts.find((x) => String(x.id) === accountId)?.currency || "RUB") &&
+                            ((accounts.find((x) => String(x.id) === accountId)?.currency === "RUB" && ["USD","EUR","JPY","CNY"].includes(a.currency)) ||
+                             (a.currency === "RUB" && ["USD","EUR","JPY","CNY"].includes(accounts.find((x) => String(x.id) === accountId)?.currency || "")))
+                          : String(a.id) !== accountId || (a.structureType === "ordinary" && a.products.some((p) => String(p.id) !== productId)))
                           .map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name}
@@ -441,7 +477,7 @@ function Operations() {
                       !isPositiveAmount(amount) ||
                       (accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && !productId) ||
                       ((kind === "transfer" || kind === "debt_payment") &&
-                        (!transferAccountId || (kind === "transfer" && transferAccountId === accountId) ||
+                        (!transferAccountId || (kind !== "debt_payment" && transferAccountId === accountId) ||
                          (accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && !transferProductId)))
                     }
                     onClick={() => void add()}
@@ -548,7 +584,7 @@ function Operations() {
                   className={`transaction-amount ${isIncome ? "positive" : isTransfer ? "" : "negative"}`}
                 >
                   {isIncome ? "+" : isTransfer ? "↔ " : "−"}
-                  {item.amount} ₽
+                  {item.type === "exchange" ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}` : `${item.amount} ₽`}
                 </strong>
                 <button
                   type="button"
