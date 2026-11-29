@@ -780,42 +780,45 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			row := &items[i]
 			validateImportRow(row)
 			if len(row.Errors) == 0 {
-				var sourceStructure, sourceCurrency string
-				err := database.QueryRow(r.Context(), `SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2`, row.AccountID, userID).Scan(&sourceStructure,&sourceCurrency)
-				if err != nil { row.Errors = append(row.Errors, "Счёт не найден") }
-				if err == nil && sourceStructure == "ordinary" {
-					var validProduct bool
-					_ = database.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)",row.ProductID,row.AccountID,userID).Scan(&validProduct)
-					if row.ProductID<=0 || !validProduct { row.Errors=append(row.Errors,"Выберите продукт исходного обычного счёта") }
-				} else if err == nil && row.ProductID>0 { row.Errors=append(row.Errors,"У этого типа счёта нет продуктов") }
-				if row.Type=="transfer" || row.Type=="debt_payment" {
-					var destinationStructure,destinationCurrency string
-					err := database.QueryRow(r.Context(),"SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2",row.TransferAccountID,userID).Scan(&destinationStructure,&destinationCurrency)
-					if err != nil { row.Errors=append(row.Errors,"Счёт получения не найден") } else {
-						if sourceCurrency!=destinationCurrency { row.Errors=append(row.Errors,"Перевод между валютами должен выполняться через обмен валют") }
-						if destinationStructure=="ordinary" {
-							var validProduct bool
-							_ = database.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)",row.TransferProductID,row.TransferAccountID,userID).Scan(&validProduct)
-							if row.TransferProductID<=0 || !validProduct { row.Errors=append(row.Errors,"Выберите продукт счёта получения") }
-						} else if row.TransferProductID>0 { row.Errors=append(row.Errors,"У счёта получения нет продуктов") }
-						if row.Type=="transfer" && row.TransferAccountID==row.AccountID && (row.ProductID<=0 || row.TransferProductID<=0 || row.ProductID==row.TransferProductID) {
-							row.Errors=append(row.Errors,"Для перевода внутри одного счёта выберите два разных продукта")
+				if err := resolveCSVAccountAndProduct(r.Context(), database, userID, row, false); err != nil {
+					row.Errors = append(row.Errors, err.Error())
+				}
+			}
+			if len(row.Errors) == 0 && (row.Type == "transfer" || row.Type == "debt_payment") {
+				var destinationStructure, destinationCurrency string
+				err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", row.TransferAccountID, userID).Scan(&destinationStructure, &destinationCurrency)
+				if err != nil {
+					row.Errors = append(row.Errors, "Счёт получения не найден")
+				} else {
+					if row.Currency != destinationCurrency {
+						row.Errors = append(row.Errors, "Перевод между валютами должен выполняться через обмен валют")
+					}
+					if destinationStructure == "ordinary" {
+						var validProduct bool
+						_ = database.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", row.TransferProductID, row.TransferAccountID, userID).Scan(&validProduct)
+						if row.TransferProductID <= 0 || !validProduct {
+							row.Errors = append(row.Errors, "Выберите продукт счёта получения")
 						}
+					} else if row.TransferProductID > 0 {
+						row.Errors = append(row.Errors, "У счёта получения нет продуктов")
+					}
+					if row.Type == "transfer" && row.TransferAccountID == row.AccountID && (row.ProductID <= 0 || row.TransferProductID <= 0 || row.ProductID == row.TransferProductID) {
+						row.Errors = append(row.Errors, "Для перевода внутри одного счёта выберите два разных продукта")
 					}
 				}
 			}
 			if len(row.Errors) == 0 {
-				fingerprint := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d|%d|%d|%s", row.Date, strings.ToLower(row.Title), row.Type, normalizeCSVAmount(row.Amount), strings.ToLower(row.Category), row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment)
+				fingerprint := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d|%d|%d|%s|%s|%s|%s", row.Date, strings.ToLower(row.Title), row.Type, normalizeCSVAmount(row.Amount), strings.ToLower(row.Category), row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment, strings.ToLower(row.BankName), strings.ToLower(row.AccountName), row.Currency)
 				if _, ok := seenRows[fingerprint]; ok {
 					row.Errors = append(row.Errors, "Повтор этой строки в CSV-файле")
 				} else {
 					seenRows[fingerprint] = struct{}{}
 				}
 			}
-			if len(row.Errors) == 0 {
+			if len(row.Errors) == 0 && row.AccountID > 0 {
 				date, _ := parseImportDate(row.Date)
 				var duplicate bool
-				err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND operation_date=$2 AND LOWER(title)=LOWER($3) AND operation_type=$4 AND amount=$5::numeric AND LOWER(category)=LOWER($6) AND account_id=$7 AND product_id IS NOT DISTINCT FROM NULLIF($8,0)::bigint AND COALESCE(transfer_account_id,0)=$9 AND transfer_product_id IS NOT DISTINCT FROM NULLIF($10,0)::bigint AND comment=$11)`, userID, date, row.Title, row.Type, row.Amount, row.Category, row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment).Scan(&duplicate)
+				err := database.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND operation_date=$2 AND LOWER(title)=LOWER($3) AND operation_type=$4 AND amount=$5::numeric AND LOWER(category)=LOWER($6) AND account_id=$7 AND product_id IS NOT DISTINCT FROM NULLIF($8,0)::bigint AND COALESCE(transfer_account_id,0)=$9 AND transfer_product_id IS NOT DISTINCT FROM NULLIF($10,0)::bigint AND comment=$11)", userID, date, row.Title, row.Type, row.Amount, row.Category, row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment).Scan(&duplicate)
 				if err != nil {
 					row.Errors = append(row.Errors, "Не удалось проверить дубликаты")
 				} else if duplicate {
