@@ -529,8 +529,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 				return
 			}
 		}
-		item, err := scanTransaction(tx.QueryRow(r.Context(), `
-			var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate any
+		var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate any
 		if input.Type == "exchange" {
 			src, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeErr := prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
 			if exchangeErr != nil { http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway); return }
@@ -539,7 +538,8 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			sourceAmount, destinationAmount, exchangeRate = src, dst, rate
 			sourceCurrency, destinationCurrency, exchangeRateDate = srcCurrency, dstCurrency, parsedRateDate
 		}
-		UPDATE transactions SET account_id=$3, transfer_account_id=$4, product_id=$5, transfer_product_id=$6,
+		item, err := scanTransaction(tx.QueryRow(r.Context(), `
+			UPDATE transactions SET account_id=$3, transfer_account_id=$4, product_id=$5, transfer_product_id=$6,
 				title=$7, operation_type=$8, amount=$9::numeric, bank_fee=$10::numeric, category=$11, operation_date=$12, comment=$13, source_amount=$14::numeric, destination_amount=$15::numeric, exchange_rate=$16::numeric, source_currency=$17, destination_currency=$18, exchange_rate_date=$19::date, updated_at=NOW()
 			WHERE id=$1 AND user_id=$2
 			RETURNING id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
