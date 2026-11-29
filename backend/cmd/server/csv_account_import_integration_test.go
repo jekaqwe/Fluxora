@@ -393,6 +393,18 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	assertExchangeDecimal(t,preservedTravelOpening,"1200")
 	assertExchangeDecimal(t,preservedMainOpening,"10000")
 
+	// Account structure and currency are immutable because changing either would reinterpret history.
+	var ordinaryAccountID int64
+	if err := database.QueryRow(context.Background(), "SELECT id FROM accounts WHERE user_id=$1 AND name='Main account' AND structure_type='ordinary'", portableUserID).Scan(&ordinaryAccountID); err != nil { t.Fatal(err) }
+	accountPatch := accountPayload{Name: "Main account", Type: "bank", InitialBalance: "0", StructureType: "foreign", Currency: "USD"}
+	accountPatchBody, err := json.Marshal(accountPatch)
+	if err != nil { t.Fatal(err) }
+	accountPatchRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", ordinaryAccountID), bytes.NewReader(accountPatchBody))
+	accountPatchRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: portableToken})
+	accountPatchResponse := httptest.NewRecorder()
+	accountsHandler(accountPatchResponse, accountPatchRequest, database)
+	if accountPatchResponse.Code != http.StatusConflict { t.Fatalf("changing account structure/currency: status %d, body %s", accountPatchResponse.Code, accountPatchResponse.Body.String()) }
+
 	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк обновлён","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
 	accountEditRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", importedAccountID), bytes.NewReader(accountEditPayload))
 	accountEditRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
