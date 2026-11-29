@@ -326,7 +326,7 @@ func debtPaymentsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	err = tx.QueryRow(r.Context(), `SELECT id,amount::text,account_id,transaction_id,payment_date::text,comment,created_at FROM debt_payments WHERE user_id=$1 AND idempotency_key=$2`, userID, in.IdempotencyKey).Scan(&existing.ID, &existing.Amount, &existingAccountID, &existingTxID, &existing.Date, &existing.Comment, &existing.CreatedAt)
 	if err == nil {
 		var samePayload bool
-		if e := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM debt_payments WHERE id=$1 AND debt_id=$2 AND amount=$3::numeric AND account_id=$4 AND payment_date=$5::date AND comment=$6)`, existing.ID, debtID, in.Amount, in.AccountID, date, in.Comment).Scan(&samePayload); e != nil {
+		if e := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM debt_payments dp JOIN transactions t ON t.id=dp.transaction_id WHERE dp.id=$1 AND dp.debt_id=$2 AND dp.amount=$3::numeric AND dp.account_id=$4 AND dp.payment_date=$5::date AND dp.comment=$6 AND t.product_id IS NOT DISTINCT FROM $7::bigint)`, existing.ID, debtID, in.Amount, in.AccountID, date, in.Comment, nullableCashProduct(in.ProductID)).Scan(&samePayload); e != nil {
 			http.Error(w, `{"error":"Не удалось проверить повтор платежа"}`, 500)
 			return
 		}
@@ -405,10 +405,6 @@ func debtPaymentsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	if err != nil || !enough {
 		http.Error(w, `{"error":"Платёж превышает остаток долга"}`, 409)
 		return
-	}
-	txType := "expense"
-	if direction == "owed_to_me" {
-		txType = "income"
 	}
 	transactionKey := "debt-payment:" + strconv.FormatInt(userID, 10) + ":" + in.IdempotencyKey
 	var transactionID int64
