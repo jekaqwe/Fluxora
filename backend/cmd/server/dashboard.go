@@ -175,7 +175,7 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		return
 	}
 	defer rows.Close()
-	result.Recent = make([]transactionResponse, 0)
+	result.Recent = make([]dashboardRecentResponse, 0)
 	for rows.Next() {
 		var item transactionResponse
 		var transferID, productID, transferProductID pgtype.Int8
