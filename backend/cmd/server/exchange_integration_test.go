@@ -777,6 +777,37 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 	var editable transactionResponse
 	if err := json.Unmarshal(createdTransfer.Body.Bytes(), &editable); err != nil { t.Fatal(err) }
+
+	var replacementSavingsAccountID int64
+	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'Replacement savings test','savings',0,'RUB','savings') RETURNING id", userID).Scan(&replacementSavingsAccountID); err != nil {
+		t.Fatal(err)
+	}
+	replacementTransfer := transactionPayload{
+		Title: "Replacement transfer", Type: "transfer", Amount: "100", BankFee: "0",
+		Category: "Transfer", Date: operationDate, AccountID: rubAccountID,
+		TransferAccountID: replacementSavingsAccountID, ProductID: rubProductID,
+		IdempotencyKey: "replacement-transfer-" + suffix,
+	}
+	replacementTransferResponse := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &replacementTransfer)
+	if replacementTransferResponse.Code != http.StatusCreated {
+		t.Fatalf("create replacement transfer: status %d, body %s", replacementTransferResponse.Code, replacementTransferResponse.Body.String())
+	}
+	var replacementTransferItem transactionResponse
+	if err := json.Unmarshal(replacementTransferResponse.Body.Bytes(), &replacementTransferItem); err != nil {
+		t.Fatal(err)
+	}
+	replacementExpense := transactionPayload{
+		Title: "Spend transferred funds", Type: "expense", Amount: "100",
+		Category: "Shopping", Date: operationDate, AccountID: replacementSavingsAccountID,
+		IdempotencyKey: "replacement-expense-" + suffix,
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &replacementExpense); response.Code != http.StatusCreated {
+		t.Fatalf("spend transferred funds: status %d, body %s", response.Code, response.Body.String())
+	}
+	replacementTransfer.Amount = "50"
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/transactions/%d", replacementTransferItem.ID), &replacementTransfer); response.Code != http.StatusConflict {
+		t.Fatalf("editing transfer must preserve destination balance: status %d, body %s", response.Code, response.Body.String())
+	}
 	editableTransfer.Amount = "999999"
 	updatedTransfer := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/transactions/%d", editable.ID), &editableTransfer)
 	if updatedTransfer.Code != http.StatusConflict {
