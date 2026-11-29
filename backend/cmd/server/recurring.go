@@ -20,6 +20,7 @@ type recurringPayload struct {
 	Amount    string `json:"amount"`
 	Category  string `json:"category"`
 	AccountID int64  `json:"accountId"`
+	ProductID int64  `json:"productId"`
 	Frequency string `json:"frequency"`
 	NextDate  string `json:"nextDate"`
 	EndDate   string `json:"endDate"`
