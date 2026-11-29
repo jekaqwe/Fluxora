@@ -180,7 +180,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err != nil || len(exportedRows) != 13 {
 		t.Fatalf("exported CSV could not be parsed back: rows=%d err=%v", len(exportedRows), err)
 	}
-	var exportedTinkoff, exportedExchange, exportedCashSnapshot, exportedCashMovement bool
+	var exportedTinkoff, exportedExchange, exportedCashSnapshot, exportedCashMovement, exportedCreditPurchase, exportedTransfer, exportedDebtPayment bool
 	for _, exported := range exportedRows {
 		if exported.Type == "cash_snapshot" { exportedCashSnapshot = exported.CashInitialBalance == "500.00" }
 		if exported.Type == "cash_deposit" { exportedCashMovement = exported.Amount == "50.00" && exported.AccountName == "CSV savings" && exported.AccountStructure == "savings" }
@@ -189,6 +189,9 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 				exported.AccountName == "Black" && exported.AccountStructure == "ordinary" &&
 				exported.Currency == "RUB" && exported.ProductName == "Основная карта" && exported.ProductType == "debit_card"
 		}
+		if exported.Title == "CSV credit purchase" { exportedCreditPurchase = exported.Type=="expense" && exported.ProductName=="Credit card" && exported.ProductType=="credit_card" && exported.CreditLimit=="100000.00" && exported.CreditDebt=="30000.00" }
+		if exported.Title == "CSV own transfer" { exportedTransfer = exported.Type=="transfer" && exported.Amount=="1000.00" && exported.TransferAccountName=="CSV savings" && exported.TransferAccountStructure=="savings" }
+		if exported.Title == "CSV debt payment" { exportedDebtPayment = exported.Type=="debt_payment" && exported.Amount=="5000.00" && exported.TransferProductName=="Credit card" && exported.TransferProductType=="credit_card" }
 		if exported.Title == "CSV exchange" {
 			exportedExchange = exported.BankFee == "500.00" && exported.SourceAmount == "100000.00" &&
 				exported.DestinationAmount == "1243.75" && exported.ExchangeRate == "80.0000000000" &&
@@ -196,7 +199,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 				exported.ExchangeRateDate == "2026-11-23" && exported.AccountStructure == "savings"
 		}
 	}
-	if !exportedTinkoff || !exportedExchange || !exportedCashSnapshot || !exportedCashMovement {
+	if !exportedTinkoff || !exportedExchange || !exportedCashSnapshot || !exportedCashMovement || !exportedCreditPurchase || !exportedTransfer || !exportedDebtPayment {
 		t.Fatalf("CSV round-trip lost bank/product or exchange history: %#v", exportedRows)
 	}
 	for _, exported := range exportedRows {
@@ -253,6 +256,43 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	var portableCashMovements int
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM cash_wallet_movements WHERE user_id=$1", portableUserID).Scan(&portableCashMovements); err != nil { t.Fatal(err) }
 	if portableCashMovements != 1 { t.Fatalf("portable cash movement count = %d, want 1", portableCashMovements) }
+	var portableSavingsBalance, portableMainBalance, portableCreditDebt string
+	if err := database.QueryRow(context.Background(), `
+		SELECT (a.initial_balance
+			+ COALESCE((SELECT SUM(CASE
+				WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
+				WHEN t.operation_type IN ('expense','debt_payment') AND t.account_id=a.id THEN -t.amount
+				WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee
+				WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+				WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount
+				WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
+				ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)
+			+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0))::text
+		FROM accounts a WHERE a.user_id=$1 AND a.name='CSV savings'
+	`,portableUserID).Scan(&portableSavingsBalance); err != nil { t.Fatal(err) }
+	assertExchangeDecimal(t,portableSavingsBalance,"1050")
+	if err := database.QueryRow(context.Background(), `
+		SELECT (p.initial_balance + COALESCE((SELECT SUM(CASE
+			WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
+			WHEN t.operation_type IN ('expense','debt_payment') AND t.product_id=p.id THEN -t.amount
+			WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount-t.bank_fee
+			WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
+			WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount
+			WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount
+			ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
+			+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))::text
+		FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Main account' AND p.name='Основная карта'
+	`,portableUserID).Scan(&portableMainBalance); err != nil { t.Fatal(err) }
+	assertExchangeDecimal(t,portableMainBalance,"4000")
+	if err := database.QueryRow(context.Background(), `
+		SELECT (p.credit_debt + COALESCE((SELECT SUM(CASE
+			WHEN t.operation_type='expense' AND t.product_id=p.id THEN t.amount
+			WHEN t.operation_type='income' AND t.product_id=p.id THEN -t.amount
+			WHEN t.operation_type='debt_payment' AND t.transfer_product_id=p.id THEN -t.amount
+			ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0))::text
+		FROM account_products p WHERE p.user_id=$1 AND p.name='Credit card' AND p.product_type='credit_card'
+	`,portableUserID).Scan(&portableCreditDebt); err != nil { t.Fatal(err) }
+	assertExchangeDecimal(t,portableCreditDebt,"27000")
 	var portableTransactions, portableAccounts, portableProducts int
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM transactions WHERE user_id=$1", portableUserID).Scan(&portableTransactions); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", portableUserID).Scan(&portableAccounts); err != nil { t.Fatal(err) }
