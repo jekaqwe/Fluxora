@@ -606,7 +606,7 @@ function Operations() {
                 <span className="transaction-copy">
                   <strong>{item.title}</strong>
                   <small>
-                    {item.date} · {item.category} · {typeLabels[item.type]}{item.bankFee && Number(item.bankFee) > 0 ? ` · Комиссия ${item.bankFee} ₽` : ""} ·{" "}
+                    {item.date} · {item.category} · {typeLabels[item.type]}{item.bankFee && Number(item.bankFee) > 0 ? ` · Комиссия ${item.bankFee} ₽` : ""}{item.type === "exchange" && item.exchangeRate ? ` · Курс: 1 ${item.sourceCurrency === "RUB" ? item.destinationCurrency : item.sourceCurrency} = ${item.exchangeRate} ₽ · ${item.exchangeRateDate}` : ""} ·{" "}
                     {isTransfer
                       ? sourceLabel + " → " + destinationLabel
                       : sourceLabel}
