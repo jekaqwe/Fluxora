@@ -37,13 +37,17 @@ type productResponse struct {
 }
 
 const productSelect = "SELECT p.id, p.account_id, p.name, p.product_type, p.initial_balance::text, " +
+ "CASE WHEN p.product_type='credit_card' THEN '0' ELSE " +
  "(p.initial_balance + COALESCE((SELECT SUM(CASE " +
  "WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount " +
  "WHEN t.operation_type='expense' AND t.product_id=p.id THEN -t.amount " +
  "WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount " +
  "WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount " +
- "ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0))::text, " +
- "p.credit_limit::text, p.credit_debt::text, (p.credit_limit-p.credit_debt)::text, p.icon, p.color, p.created_at FROM account_products p "
+ "ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0))::text END, " +
+ "p.credit_limit::text, " +
+ "(p.credit_debt + CASE WHEN p.product_type='credit_card' THEN COALESCE((SELECT SUM(CASE WHEN t.operation_type='expense' THEN t.amount WHEN t.operation_type='income' THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND t.product_id=p.id),0) ELSE 0 END)::text, " +
+ "(p.credit_limit - p.credit_debt - CASE WHEN p.product_type='credit_card' THEN COALESCE((SELECT SUM(CASE WHEN t.operation_type='expense' THEN t.amount WHEN t.operation_type='income' THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND t.product_id=p.id),0) ELSE 0 END)::text, " +
+ "p.icon, p.color, p.created_at FROM account_products p "
 
 func scanProduct(row interface{ Scan(...any) error }) (productResponse, error) {
  var item productResponse
