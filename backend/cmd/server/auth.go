@@ -36,6 +36,7 @@ type LoginRequest struct {
 // Обработка регистрации
 func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 
 	// Разрешаем только POST-запросы
 	if r.Method != http.MethodPost {
@@ -158,6 +159,7 @@ func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 // Обработка входа
 func loginHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
@@ -255,6 +257,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool
 // Проверка авторизованного пользователя
 func meHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 
 	if r.Method != http.MethodGet {
 		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
@@ -307,6 +310,7 @@ func meHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 // Выход из аккаунта
 func logoutHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
