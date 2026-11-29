@@ -394,6 +394,44 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND idempotency_key=$2)", userID, input.IdempotencyKey).Scan(&idempotencyAlreadyUsed); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, http.StatusInternalServerError); return
 		}
+		if idempotencyAlreadyUsed {
+			item, err := scanTransaction(tx.QueryRow(r.Context(), `
+				SELECT id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
+				       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at,
+				       COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''), COALESCE(exchange_rate::text,''),
+				       COALESCE(source_currency,''), COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
+				FROM transactions WHERE user_id=$1 AND idempotency_key=$2
+			`, userID, input.IdempotencyKey))
+			if err != nil {
+				http.Error(w, `{"error":"Не удалось получить ранее созданную операцию"}`, http.StatusInternalServerError)
+				return
+			}
+			var samePayload bool
+			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (
+				SELECT 1 FROM transactions
+				WHERE id=$1 AND title=$2 AND operation_type=$3 AND amount=$4::numeric AND bank_fee=$5::numeric
+				  AND category=$6 AND operation_date=$7::date AND account_id=$8
+				  AND transfer_account_id IS NOT DISTINCT FROM $9::bigint
+				  AND product_id IS NOT DISTINCT FROM $10::bigint
+				  AND transfer_product_id IS NOT DISTINCT FROM $11::bigint AND comment=$12
+			)`, item.ID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date,
+				input.AccountID, transferID, productID, transferProductID, input.Comment).Scan(&samePayload); err != nil {
+				http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, http.StatusInternalServerError)
+				return
+			}
+			if !samePayload {
+				http.Error(w, `{"error":"Ключ идемпотентности уже использован для другой операции"}`, http.StatusConflict)
+				return
+			}
+			if err := tx.Commit(r.Context()); err != nil {
+				http.Error(w, `{"error":"Не удалось завершить повтор операции"}`, http.StatusInternalServerError)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(item)
+			return
+		}
+
 		if !idempotencyAlreadyUsed {
 			if input.Type == "exchange" {
 				if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, 0); err != nil {
