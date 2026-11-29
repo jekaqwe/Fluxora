@@ -160,6 +160,15 @@ func familyGoalEntryIntegrationRequest(t *testing.T, database *pgxpool.Pool, tok
 	return response
 }
 
+func recurringOccurrenceActionIntegrationRequest(t *testing.T, database *pgxpool.Pool, token string, occurrenceID int64, action string) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/recurring/occurrences/%d/%s", occurrenceID, action), nil)
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	recurringHandler(response, request, database)
+	return response
+}
+
 func TestExchangeAPIIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
 		t.Skip("set FLUXORA_INTEGRATION_TESTS=1 after applying database migrations")
@@ -473,6 +482,47 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 	if !pendingOccurrence {
 		t.Fatal("overdraft recurring operation did not preserve a pending occurrence")
+	}
+
+	var pendingOccurrenceID int64
+	if err := database.QueryRow(context.Background(), "SELECT id FROM recurring_occurrences WHERE recurring_id=$1 AND status='pending'", overdraftRecurringItem.ID).Scan(&pendingOccurrenceID); err != nil {
+		t.Fatal(err)
+	}
+	// Refill the debit product, confirm the pending date, then let the scheduler
+	// revisit it. Both paths must resolve to one idempotent transaction.
+	refilledProduct := productPayload{
+		AccountID: debtAccountID, Name: "Second debt debit", Type: "debit_card",
+		InitialBalance: "200", CreditLimit: "0", CreditDebt: "0",
+	}
+	refilledBody, err := json.Marshal(refilledProduct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refillRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/products/%d", secondDebtProductID), bytes.NewReader(refilledBody))
+	refillRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	refillResponse := httptest.NewRecorder()
+	productsHandler(refillResponse, refillRequest, database)
+	if refillResponse.Code != http.StatusOK {
+		t.Fatalf("refill recurring debit product: status %d, body %s", refillResponse.Code, refillResponse.Body.String())
+	}
+	if response := recurringOccurrenceActionIntegrationRequest(t, database, token, pendingOccurrenceID, "confirm"); response.Code != http.StatusOK {
+		t.Fatalf("confirm pending recurring occurrence: status %d, body %s", response.Code, response.Body.String())
+	}
+	resumeBody := []byte(fmt.Sprintf(`{"status":"active","accountId":%d,"productId":%d}`, debtAccountID, secondDebtProductID))
+	resumeRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/recurring/%d", overdraftRecurringItem.ID), bytes.NewReader(resumeBody))
+	resumeRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	resumeResponse := httptest.NewRecorder()
+	recurringHandler(resumeResponse, resumeRequest, database)
+	if resumeResponse.Code != http.StatusOK {
+		t.Fatalf("resume recurring schedule: status %d, body %s", resumeResponse.Code, resumeResponse.Body.String())
+	}
+	processOneRecurring(context.Background(), database, overdraftRecurringItem.ID, time.Now().UTC().Truncate(24*time.Hour))
+	var recurringTransactionCount int
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM transactions WHERE user_id=$1 AND title='Recurring overdraft test'", userID).Scan(&recurringTransactionCount); err != nil {
+		t.Fatal(err)
+	}
+	if recurringTransactionCount != 1 {
+		t.Fatalf("recurring confirm/scheduler created %d transactions, want 1", recurringTransactionCount)
 	}
 	archivedRecurring := recurring
 	archivedRecurring.Title = "Archived recurring test"
