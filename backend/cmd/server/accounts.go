@@ -67,6 +67,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			       ELSE (a.initial_balance + COALESCE((SELECT SUM(CASE
 			           WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
 			           WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount
+			           WHEN t.operation_type='debt_payment' AND t.account_id=a.id THEN -t.amount
 			           WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount
 			           WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
 			           ELSE 0 END) FROM transactions t
