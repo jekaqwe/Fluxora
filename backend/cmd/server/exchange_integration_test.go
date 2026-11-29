@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -207,6 +208,35 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	defer func() { cbrDailyRatesURL = previousCBRURL }()
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+
+	registerForIdentityTest := func(input RegisterRequest) *httptest.ResponseRecorder {
+		payload, err := json.Marshal(input)
+		if err != nil { t.Fatal(err) }
+		request := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(payload))
+		response := httptest.NewRecorder()
+		registerHandler(response, request, database)
+		return response
+	}
+	identityUser := RegisterRequest{
+		FirstName: "Case", LastName: "Check",
+		Username: "caseuser" + suffix, Email: "caseuser" + suffix + "@example.com",
+		Password: "FluxoraStrong123!",
+	}
+	if response := registerForIdentityTest(identityUser); response.Code != http.StatusCreated {
+		t.Fatalf("register identity test user: status %d, body %s", response.Code, response.Body.String())
+	}
+	caseVariant := identityUser
+	caseVariant.Username = strings.ToUpper(identityUser.Username)
+	caseVariant.Email = "another-" + suffix + "@example.com"
+	if response := registerForIdentityTest(caseVariant); response.Code != http.StatusConflict {
+		t.Fatalf("case-insensitive username duplicate: status %d, body %s", response.Code, response.Body.String())
+	}
+	emailVariant := identityUser
+	emailVariant.Username = "another-" + suffix
+	emailVariant.Email = strings.ToUpper(identityUser.Email)
+	if response := registerForIdentityTest(emailVariant); response.Code != http.StatusConflict {
+		t.Fatalf("case-insensitive email duplicate: status %d, body %s", response.Code, response.Body.String())
+	}
 	var userID int64
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO users(first_name,last_name,username,email,password_hash)
