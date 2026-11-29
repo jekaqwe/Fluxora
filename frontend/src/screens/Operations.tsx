@@ -67,6 +67,14 @@ const isPositiveAmount = (value: string) => {
   const [whole, fraction = ""] = value.replace(",", ".").split(".");
   return BigInt(whole) * 100n + BigInt((fraction + "00").slice(0, 2)) > 0n;
 };
+const roundDivide = (numerator: bigint, denominator: bigint) =>
+  (numerator + denominator / 2n) / denominator;
+const formatMinorUnits = (value: bigint, precision: number) => {
+  const scale = 10n ** BigInt(precision);
+  const whole = value / scale;
+  if (precision === 0) return whole.toString();
+  return `${whole}.${(value % scale).toString().padStart(precision, "0")}`;
+};
 const localDate = () => {
   const now = new Date();
   return [
@@ -150,6 +158,7 @@ function Operations() {
     const destination = accounts.find((a) => String(a.id) === transferAccountId);
     if (!source || !destination || source.currency === destination.currency) { setExchangeRateInfo(null); return; }
     const currency = source.currency === "RUB" ? destination.currency : source.currency;
+    setExchangeRateInfo(null);
     let cancelled = false;
     fetch(`/api/exchange-rate?currency=${encodeURIComponent(currency)}`)
       .then(async (response) => {
@@ -186,6 +195,28 @@ function Operations() {
   const expense = items
     .filter((x) => x.type === "expense")
     .reduce((sum, x) => sum + cents(x.amount), 0n);
+  const exchangePreview = useMemo(() => {
+    const source = accounts.find((a) => String(a.id) === accountId);
+    const destination = accounts.find((a) => String(a.id) === transferAccountId);
+    if (kind !== "exchange" || !source || !destination || !exchangeRateInfo || !isPositiveAmount(amount)) return null;
+    if (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(bankFee)) return null;
+    const rateParts = exchangeRateInfo.rate.split(".");
+    const rateScaled = BigInt(rateParts[0]) * 10000000000n + BigInt((rateParts[1] || "").padEnd(10, "0").slice(0, 10));
+    const amountMinor = cents(amount);
+    const feeMinor = cents(bankFee || "0");
+    if (rateScaled <= 0n) return null;
+    if (source.currency === "RUB") {
+      const netRUB = amountMinor - feeMinor;
+      if (netRUB <= 0n) return null;
+      const precision = destination.currency === "JPY" ? 0 : 2;
+      const targetMinor = roundDivide(netRUB * (10n ** BigInt(8 + precision)), rateScaled);
+      return { amount: formatMinorUnits(targetMinor, precision), currency: destination.currency };
+    }
+    const grossRUBMinor = roundDivide(amountMinor * rateScaled, 10000000000n);
+    const netRUBMinor = grossRUBMinor - feeMinor;
+    if (netRUBMinor <= 0n) return null;
+    return { amount: formatMinorUnits(netRUBMinor, 2), currency: "RUB" };
+  }, [kind, accounts, accountId, transferAccountId, exchangeRateInfo, amount, bankFee]);
 
   const add = async () => {
     setError("");
@@ -376,6 +407,7 @@ function Operations() {
                       {exchangeRateInfo
                         ? `Курс ЦБ: 1 ${exchangeRateInfo.currency} = ${exchangeRateInfo.rate} ₽ · дата курса ${exchangeRateInfo.rateDate}. Комиссия учитывается в рублях.`
                         : "Загружаем официальный курс Банка России…"}
+                      {exchangePreview && <strong style={{ display: "block", marginTop: 6 }}>Ожидаемое зачисление: {exchangePreview.amount} {exchangePreview.currency}</strong>}
                     </div>
                   )}
                   <label className="form-label">
