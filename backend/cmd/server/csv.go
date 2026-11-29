@@ -976,6 +976,9 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				}
 			}
 			if len(row.Errors) == 0 && (row.Type == "transfer" || row.Type == "debt_payment" || row.Type == "exchange") {
+				if err := resolveCSVTransferEndpoint(r.Context(), database, userID, row, false); err != nil {
+					row.Errors = append(row.Errors, err.Error())
+				}
 				destinationStructure, destinationCurrency := row.TransferAccountStructure, row.TransferCurrency
 				destinationAccountID := row.TransferAccountID
 				if destinationAccountID > 0 {
@@ -1007,7 +1010,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				}
 			}
 			if len(row.Errors) == 0 {
-				fingerprint := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d|%d|%d|%s|%s|%s|%s", row.Date, strings.ToLower(row.Title), row.Type, normalizeCSVAmount(row.Amount), strings.ToLower(row.Category), row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment, strings.ToLower(row.BankName), strings.ToLower(row.AccountName), row.Currency)
+				fingerprint := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d|%d|%d|%s|%s|%s|%s", row.Date, strings.ToLower(row.Title), row.Type, normalizeCSVAmount(row.Amount), strings.ToLower(row.Category), row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment, strings.ToLower(row.BankName), strings.ToLower(row.AccountName), row.Currency, strings.ToLower(row.TransferBankName), strings.ToLower(row.TransferAccountName), row.TransferCurrency, strings.ToLower(row.TransferProductName))
 				if _, ok := seenRows[fingerprint]; ok {
 					row.Errors = append(row.Errors, "Повтор этой строки в CSV-файле")
 				} else {
