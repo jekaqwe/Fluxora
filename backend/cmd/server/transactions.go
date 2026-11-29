@@ -56,7 +56,7 @@ func scanTransaction(row interface{ Scan(...any) error }) (transactionResponse, 
 	var transferID, productID, transferProductID pgtype.Int8
 	var date time.Time
 	err := row.Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.BankFee, &item.Category, &date,
-		&item.AccountID, &transferID, &productID, &transferProductID, &item.Comment, &item.CreatedAt)
+		&item.AccountID, &transferID, &productID, &transferProductID, &item.Comment, &item.CreatedAt, &item.SourceAmount, &item.DestinationAmount, &item.ExchangeRate, &item.SourceCurrency, &item.DestinationCurrency, &item.ExchangeRateDate)
 	item.Date = date.Format("2006-01-02")
 	if transferID.Valid { value := transferID.Int64; item.TransferAccountID = &value }
 	if productID.Valid { value := productID.Int64; item.ProductID = &value }
