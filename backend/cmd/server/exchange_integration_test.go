@@ -386,4 +386,28 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if updatedTransfer.Code != http.StatusConflict {
 		t.Fatalf("PATCH must reject a transfer that overdraws its source: status %d, body %s", updatedTransfer.Code, updatedTransfer.Body.String())
 	}
+
+	// Deleting an incoming operation must not leave later spending uncovered.
+	var deletionSavingsID int64
+	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'Deletion balance test','savings',0,'RUB','savings') RETURNING id", userID).Scan(&deletionSavingsID); err != nil { t.Fatal(err) }
+	seedIncome := transactionPayload{
+		Title: "Income funding later expense", Type: "income", Amount: "1000",
+		Category: "Salary", Date: operationDate, AccountID: deletionSavingsID,
+		IdempotencyKey: "delete-seed-income-" + suffix,
+	}
+	incomeResponse := exchangeIntegrationRequest(t,database,token,http.MethodPost,"/api/transactions",&seedIncome)
+	if incomeResponse.Code != http.StatusCreated { t.Fatalf("create seed income: status %d, body %s",incomeResponse.Code,incomeResponse.Body.String()) }
+	var seed transactionResponse
+	if err := json.Unmarshal(incomeResponse.Body.Bytes(),&seed); err != nil { t.Fatal(err) }
+	laterExpense := transactionPayload{
+		Title: "Expense funded by income", Type: "expense", Amount: "1000",
+		Category: "Shopping", Date: operationDate, AccountID: deletionSavingsID,
+		IdempotencyKey: "delete-later-expense-" + suffix,
+	}
+	if response := exchangeIntegrationRequest(t,database,token,http.MethodPost,"/api/transactions",&laterExpense); response.Code != http.StatusCreated {
+		t.Fatalf("create expense funded by income: status %d, body %s",response.Code,response.Body.String())
+	}
+	if response := exchangeIntegrationRequest(t,database,token,http.MethodDelete,fmt.Sprintf("/api/transactions/%d",seed.ID),nil); response.Code != http.StatusConflict {
+		t.Fatalf("deleting income must not create a negative account balance: status %d, body %s",response.Code,response.Body.String())
+	}
 }
