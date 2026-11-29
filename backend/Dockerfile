@@ -19,6 +19,9 @@ WORKDIR /app
 COPY --from=builder /app/server ./server
 COPY database ./database
 
+RUN addgroup -S fluxora && adduser -S -G fluxora fluxora
+USER fluxora
+
 EXPOSE 8080
 
 CMD ["./server"]
