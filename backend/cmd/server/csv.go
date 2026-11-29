@@ -63,6 +63,17 @@ type importCSVRow struct {
 	ProductInitialBalance string `json:"productInitialBalance"`
 	CreditLimit string `json:"creditLimit"`
 	CreditDebt string `json:"creditDebt"`
+	TransferBankName string `json:"transferBankName"`
+	TransferExternalAccountKey string `json:"transferExternalAccountKey"`
+	TransferAccountName string `json:"transferAccountName"`
+	TransferAccountStructure string `json:"transferAccountStructure"`
+	TransferCurrency string `json:"transferCurrency"`
+	TransferInitialBalance string `json:"transferInitialBalance"`
+	TransferProductName string `json:"transferProductName"`
+	TransferProductType string `json:"transferProductType"`
+	TransferProductInitialBalance string `json:"transferProductInitialBalance"`
+	TransferCreditLimit string `json:"transferCreditLimit"`
+	TransferCreditDebt string `json:"transferCreditDebt"`
 	Comment           string   `json:"comment"`
 	Errors            []string `json:"errors"`
 }
@@ -136,6 +147,17 @@ func csvSuggestedMapping(headers []string) map[string]string {
 		"productInitialBalance": {"productinitialbalance", "начальныйбаланспродукта"},
 		"creditLimit": {"creditlimit", "кредитныйлимит"},
 		"creditDebt": {"creditdebt", "кредитнаязадолженность", "долгпокредитке"},
+		"transferBankName": {"transferbankname", "банкполучателя"},
+		"transferExternalAccountKey": {"transferexternalaccountkey", "внешнийidсчетаполучателя"},
+		"transferAccountName": {"transferaccountname", "названиесчетаполучателя"},
+		"transferAccountStructure": {"transferaccountstructure", "типсчетаполучателя"},
+		"transferCurrency": {"transfercurrency", "валютаполучателя"},
+		"transferInitialBalance": {"transferinitialbalance", "начальныйбаланссчетаполучателя"},
+		"transferProductName": {"transferproductname", "названиепродуктаполучателя"},
+		"transferProductType": {"transferproducttype", "типпродуктаполучателя"},
+		"transferProductInitialBalance": {"transferproductinitialbalance", "начальныйбалансапродуктаполучателя"},
+		"transferCreditLimit": {"transfercreditlimit", "кредитныйлимитполучателя"},
+		"transferCreditDebt": {"transfercreditdebt", "кредитнаязадолженностьполучателя"},
 		"bankFee": {"bankfee", "fee", "комиссия", "комиссиябанка"},
 		"sourceAmount": {"sourceamount", "исходнаясумма", "суммаобмена"},
 		"destinationAmount": {"destinationamount", "creditedamount", "суммазачисления"},
@@ -228,7 +250,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		indexes[header] = i
 	}
 
-	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt", "bankFee", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate"}
+	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt", "transferBankName", "transferExternalAccountKey", "transferAccountName", "transferAccountStructure", "transferCurrency", "transferInitialBalance", "transferProductName", "transferProductType", "transferProductInitialBalance", "transferCreditLimit", "transferCreditDebt", "bankFee", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate"}
 	required := map[string]bool{"date": true, "title": true, "type": true, "amount": true, "category": true}
 	resolved := make(map[string]int, len(fields))
 	special := make(map[string]string)
@@ -373,6 +395,9 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			}
 		}
 		transferID, _ := strconv.ParseInt(value("transferAccountId"), 10, 64)
+		if value("transferAccountName") != "" && value("transferCurrency") != "" {
+			transferID = 0
+		}
 		productID := int64(0)
 		if source := special["productId"]; source != "" {
 			productID, _ = strconv.ParseInt(strings.TrimPrefix(strings.TrimPrefix(source, csvTinkoffProductPrefix), csvProductPrefix), 10, 64)
@@ -387,6 +412,9 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			transferProductID, _ = strconv.ParseInt(strings.TrimPrefix(source, csvTransferProductPrefix), 10, 64)
 		} else {
 			transferProductID, _ = strconv.ParseInt(value("transferProductId"), 10, 64)
+			if value("transferProductName") != "" && value("transferAccountName") != "" {
+				transferProductID = 0
+			}
 		}
 
 		bankName := value("bankName")
@@ -424,6 +452,12 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			ProductInitialBalance: normalizeImportAmount(value("productInitialBalance"), false),
 			CreditLimit: normalizeImportAmount(value("creditLimit"), false),
 			CreditDebt: normalizeImportAmount(value("creditDebt"), false),
+			TransferBankName: value("transferBankName"), TransferExternalAccountKey: value("transferExternalAccountKey"),
+			TransferAccountName: value("transferAccountName"), TransferAccountStructure: normalizeImportedAccountStructure(value("transferAccountStructure"), strings.ToUpper(value("transferCurrency"))),
+			TransferCurrency: strings.ToUpper(strings.TrimSpace(value("transferCurrency"))), TransferInitialBalance: normalizeImportAmount(value("transferInitialBalance"), false),
+			TransferProductName: value("transferProductName"), TransferProductType: normalizeImportedProductType(value("transferProductType")),
+			TransferProductInitialBalance: normalizeImportAmount(value("transferProductInitialBalance"), false),
+			TransferCreditLimit: normalizeImportAmount(value("transferCreditLimit"), false), TransferCreditDebt: normalizeImportAmount(value("transferCreditDebt"), false),
 			Errors: []string{},
 		})
 	}
