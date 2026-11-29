@@ -12,11 +12,20 @@ type PreviewRow = {
   category: string;
   accountId: number;
   transferAccountId: number;
+  productId: number;
+  transferProductId: number;
+  bankName: string;
+  accountName: string;
+  accountStructure: string;
+  currency: string;
+  productName: string;
+  productType: string;
   comment: string;
   errors: string[];
 };
 type Mapping = Record<string, string>;
 const tinkoffTypeValue = "__tinkoff_type_from_amount__";
+const tinkoffAccountAuto = "__tinkoff_account_auto__";
 const tinkoffAccountPrefix = "__tinkoff_account_id__:";
 const productPrefix = "__fluxora_product_id__:";
 const transferProductPrefix = "__fluxora_transfer_product_id__:";
@@ -26,8 +35,19 @@ const fields = [
   { key: "type", label: "Тип операции", required: true },
   { key: "amount", label: "Сумма", required: true },
   { key: "category", label: "Категория", required: true },
-  { key: "accountId", label: "Счёт Fluxora", required: true },
-  { key: "productId", label: "Продукт Fluxora", required: false },
+  { key: "accountId", label: "Существующий счёт Fluxora", required: false },
+  { key: "productId", label: "Существующий продукт Fluxora", required: false },
+  { key: "accountName", label: "Название банковского счёта", required: false },
+  { key: "bankName", label: "Банк", required: false },
+  { key: "externalAccountKey", label: "Внешний ID счёта", required: false },
+  { key: "accountStructure", label: "Тип счёта", required: false },
+  { key: "currency", label: "Валюта счёта", required: false },
+  { key: "initialBalance", label: "Начальный баланс счёта", required: false },
+  { key: "productName", label: "Название продукта", required: false },
+  { key: "productType", label: "Тип продукта", required: false },
+  { key: "productInitialBalance", label: "Начальный баланс продукта", required: false },
+  { key: "creditLimit", label: "Кредитный лимит", required: false },
+  { key: "creditDebt", label: "Кредитная задолженность", required: false },
   { key: "transferAccountId", label: "Счёт получения", required: false },
   { key: "transferProductId", label: "Продукт получения", required: false },
   { key: "comment", label: "Комментарий", required: false },
@@ -79,12 +99,6 @@ export default function CSVTools({
       const suggested = data.suggestedMapping || {};
       setHeaders(data.headers || []);
       setFormat(detectedFormat);
-      if (detectedFormat === "tinkoff" && accounts.length === 1) {
-        suggested.accountId = tinkoffAccountPrefix + accounts[0].id;
-        if (accounts[0].products?.length === 1) {
-          suggested.productId = productPrefix + accounts[0].products[0].id;
-        }
-      }
       setMapping(suggested);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка чтения файла");
@@ -257,12 +271,13 @@ export default function CSVTools({
           </div>
           {format === "tinkoff" && (
             <p className="muted" style={{ fontSize: 12 }}>
-              Формат Tinkoff распознан. Для суммы используется «Сумма в валюте
-              счёта», то есть сумма в валюте счёта Fluxora. Строки со статусом
-              «Ошибка» и флагом «Учёт в аналитике: Нет» пропускаются, поскольку
-              Fluxora пока не хранит этот флаг. Тип определяется по знаку суммы.
-              Переводы между своими счетами пока попадут как расход или доход:
-              выписка не содержит ID второго счёта Fluxora.
+              Формат Tinkoff распознан. По имени счёта и валюте выписки Fluxora
+              создаст или найдёт банковский счёт, а для обычного счёта подготовит
+              основную дебетовую карту. Можно выбрать уже существующий счёт ниже.
+              Для суммы используется «Сумма в валюте счёта». Неуспешные операции
+              и строки без учёта в аналитике пропускаются. Тип определяется по
+              знаку суммы. Переводы без реквизитов второго счёта импортируются
+              как доход или расход.
             </p>
           )}
           <div className="pure-grid two">
@@ -288,6 +303,9 @@ export default function CSVTools({
                     <option value={tinkoffTypeValue}>
                       Определять по знаку суммы
                     </option>
+                  )}
+                  {field.key === "accountId" && format === "tinkoff" && (
+                    <option value={tinkoffAccountAuto}>Создать или найти счёт из выписки</option>
                   )}
                   {field.key === "accountId" &&
                     format === "tinkoff" &&
@@ -374,10 +392,11 @@ export default function CSVTools({
               </span>
               <span className="transaction-copy">
                 <strong>
-                  {row.title || "Без названия"} · {row.amount} ₽
+                  {row.title || "Без названия"} · {row.amount} {row.currency || "₽"}
                 </strong>
                 <small>
-                  {row.date} · {row.type} · счёт #{row.accountId}
+                  {row.date} · {row.type} · {row.accountName || (row.accountId ? "Счёт #" + row.accountId : "Новый счёт")}
+                  {row.productName ? " · " + row.productName : ""}
                 </small>
                 {row.errors.length > 0 && (
                   <small style={{ color: "#f87171" }}>
