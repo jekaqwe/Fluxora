@@ -319,7 +319,15 @@ func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, 
 }
 
 func incomingBalanceReplacementSafe(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, transactionID int64, replacementAmount string) error {
+	var lockedAccountID int64
+	if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&lockedAccountID); err != nil {
+		return fmt.Errorf("исходный счёт операции не найден")
+	}
 	if productID != nil {
+		var lockedProductID int64
+		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND product_type='debit_card' FOR UPDATE", *productID, accountID, userID).Scan(&lockedProductID); err != nil {
+			return fmt.Errorf("исходная дебетовая карта операции не найдена")
+		}
 		var safe bool
 		err := tx.QueryRow(ctx, `
 			WITH balances AS (
