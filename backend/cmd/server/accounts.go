@@ -150,8 +150,8 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		if input.InitialBalance == "" {
 			input.InitialBalance = "0"
 		}
-		if !accountAmountPattern.MatchString(input.InitialBalance) {
-			http.Error(w, `{"error":"Баланс должен быть числом с точностью до двух знаков после запятой"}`, http.StatusBadRequest)
+		if !accountAmountPattern.MatchString(input.InitialBalance) || strings.HasPrefix(input.InitialBalance, "-") {
+			http.Error(w, `{"error":"Начальный баланс должен быть неотрицательным числом с точностью до двух знаков после запятой"}`, http.StatusBadRequest)
 			return
 		}
 		tx, err := database.Begin(r.Context())
