@@ -479,13 +479,13 @@ function Operations() {
                     Сумма, {accounts.find((a) => String(a.id) === accountId)?.currency || "RUB"}
                     <input
                       className="pure-input"
-                      inputMode={kind === "exchange" && accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" ? "numeric" : "decimal"}
+                      inputMode={accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" ? "numeric" : "decimal"}
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       placeholder="0.00"
                     />
                   </label>
-                  {kind === "exchange" && accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" && hasNonZeroFraction(amount) && (
+                  {accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" && hasNonZeroFraction(amount) && (
                     <p className="negative" style={{ gridColumn: "1 / -1", margin: 0 }}>
                       Для исходной суммы в JPY допускается только целое число.
                     </p>
@@ -600,7 +600,7 @@ function Operations() {
                       saving ||
                       !title.trim() ||
                       !isPositiveAmount(amount) ||
-                      (kind === "exchange" && accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" && hasNonZeroFraction(amount)) ||
+                      (accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" && hasNonZeroFraction(amount)) ||
                       (accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && !productId) ||
                       ((kind === "transfer" || kind === "debt_payment" || kind === "exchange") &&
                         (!transferAccountId || (kind !== "debt_payment" && transferAccountId === accountId) ||
