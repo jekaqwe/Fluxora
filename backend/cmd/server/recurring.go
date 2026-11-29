@@ -569,7 +569,8 @@ func processOneRecurring(ctx context.Context, database *pgxpool.Pool, id int64, 
 		end = &v
 	}
 	missedCount := 0
-	for next.Before(today) {
+	processedDates := 0
+	for next.Before(today) && processedDates < 500 {
 		if end != nil && next.After(*end) {
 			if missedCount > 0 {
 				_, _ = tx.Exec(ctx, `INSERT INTO notifications(user_id,notification_type,title,message,related_type,related_id) VALUES($1,'recurring_missed','Есть пропущенные регулярные операции',$2,'recurring',$3)`, userID, title+" · пропущено дат: "+strconv.Itoa(missedCount), id)
@@ -586,7 +587,21 @@ func processOneRecurring(ctx context.Context, database *pgxpool.Pool, id int64, 
 		if tag.RowsAffected() > 0 {
 			missedCount++
 		}
+		processedDates++
 		next = nextRecurringDate(next, frequency, anchorDay, anchorMonth)
+	}
+	if processedDates == 500 && next.Before(today) {
+		if missedCount > 0 {
+			_, _ = tx.Exec(ctx, `INSERT INTO notifications(user_id,notification_type,title,message,related_type,related_id) VALUES($1,'recurring_missed','Есть пропущенные регулярные операции',$2,'recurring',$3)`, userID, title+" · пропущено дат: "+strconv.Itoa(missedCount), id)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE recurring_operations SET next_date=$2,updated_at=NOW() WHERE id=$1`, id, next); err != nil {
+			log.Printf("recurring backlog checkpoint: %v", err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			log.Printf("recurring backlog checkpoint commit: %v", err)
+		}
+		return
 	}
 	if missedCount > 0 {
 		_, _ = tx.Exec(ctx, `INSERT INTO notifications(user_id,notification_type,title,message,related_type,related_id) VALUES($1,'recurring_missed','Есть пропущенные регулярные операции',$2,'recurring',$3)`, userID, title+" · пропущено дат: "+strconv.Itoa(missedCount), id)
