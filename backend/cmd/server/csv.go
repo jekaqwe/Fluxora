@@ -678,8 +678,8 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			accountType := "bank"
 			if structure == "savings" { accountType = "savings" }
 			err := database.QueryRow(ctx, `
-				INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name,external_account_key)
-				VALUES($1,$2,$3,$4::numeric,$5,$6,NULLIF($7,''),NULLIF($8,''))
+				INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,icon,color,bank_name,external_account_key)
+				VALUES($1,$2,$3,$4::numeric,$5,$6,'wallet','#64748b',NULLIF($7,''),NULLIF($8,''))
 				RETURNING id
 			`, userID, row.AccountName, accountType, initialBalance, currency, structure, row.BankName, row.ExternalAccountKey).Scan(&row.AccountID)
 			if err != nil { return fmt.Errorf("Не удалось создать банковский счёт из CSV") }
@@ -738,9 +738,9 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 	}
 	if message := validateProduct(&product); message != "" { return fmt.Errorf("%s", message) }
 	err = database.QueryRow(ctx, `
-		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance,credit_limit,credit_debt)
-		VALUES($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric) RETURNING id
-	`, userID, row.AccountID, product.Name, product.Type, product.InitialBalance, product.CreditLimit, product.CreditDebt).Scan(&row.ProductID)
+		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance,credit_limit,credit_debt,icon,color)
+		VALUES($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8,$9) RETURNING id
+	`, userID, row.AccountID, product.Name, product.Type, product.InitialBalance, product.CreditLimit, product.CreditDebt, product.Icon, product.Color).Scan(&row.ProductID)
 	if err != nil { return fmt.Errorf("Не удалось создать банковский продукт из CSV") }
 	return nil
 }
