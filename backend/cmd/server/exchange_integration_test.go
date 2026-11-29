@@ -936,4 +936,24 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if response := exchangeIntegrationRequest(t,database,token,http.MethodDelete,fmt.Sprintf("/api/transactions/%d",seed.ID),nil); response.Code != http.StatusConflict {
 		t.Fatalf("deleting income must not create a negative account balance: status %d, body %s",response.Code,response.Body.String())
 	}
+	foreignBudgetCategory := "Foreign only " + suffix
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,idempotency_key)
+		VALUES($1,$2,'Foreign budget test','expense',100,$3,CURRENT_DATE,$4)
+	`, userID, usdAccountID, foreignBudgetCategory, "foreign-budget-"+suffix); err != nil {
+		t.Fatal(err)
+	}
+	foreignBudgetPayload, _ := json.Marshal(map[string]string{"category": foreignBudgetCategory, "amount": "1000"})
+	foreignBudgetRequest := httptest.NewRequest(http.MethodPost, "/api/budgets", bytes.NewReader(foreignBudgetPayload))
+	foreignBudgetRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	foreignBudgetResponse := httptest.NewRecorder()
+	budgetsHandler(foreignBudgetResponse, foreignBudgetRequest, database)
+	if foreignBudgetResponse.Code != http.StatusCreated {
+		t.Fatalf("create foreign-only budget: status %d, body %s", foreignBudgetResponse.Code, foreignBudgetResponse.Body.String())
+	}
+	var foreignBudget categoryBudget
+	if err := json.Unmarshal(foreignBudgetResponse.Body.Bytes(), &foreignBudget); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, foreignBudget.Spent, "0")
 }
