@@ -137,12 +137,6 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		} else if input.Currency != "RUB" {
 			http.Error(w, `{"error":"Обычные и накопительные счета должны быть в RUB"}`, http.StatusBadRequest); return
 		}
-		var totalCount, ordinaryCount, savingsCount, foreignCount int
-		err := database.QueryRow(r.Context(), "SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'), COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign') FROM accounts WHERE user_id=$1 AND status='active'", userID).Scan(&totalCount,&ordinaryCount,&savingsCount,&foreignCount)
-		if err != nil { http.Error(w, `{"error":"Не удалось проверить лимиты счетов"}`, http.StatusInternalServerError); return }
-		if totalCount >= 5 || (input.StructureType == "ordinary" && ordinaryCount >= 2) || (input.StructureType == "savings" && savingsCount >= 1) || (input.StructureType == "foreign" && foreignCount >= 2) {
-			http.Error(w, `{"error":"Достигнут лимит счетов этого типа"}`, http.StatusConflict); return
-		}
 		if input.InitialBalance == "" {
 			input.InitialBalance = "0"
 		}
@@ -150,16 +144,35 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			http.Error(w, `{"error":"Баланс должен быть числом с точностью до двух знаков после запятой"}`, http.StatusBadRequest)
 			return
 		}
+		tx, err := database.Begin(r.Context())
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось начать создание счёта"}`, http.StatusInternalServerError)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		var lockedUserID int64
+		if err := tx.QueryRow(r.Context(), "SELECT id FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&lockedUserID); err != nil {
+			http.Error(w, `{"error":"Пользователь не найден"}`, http.StatusUnauthorized)
+			return
+		}
+		var totalCount, ordinaryCount, savingsCount, foreignCount int
+		err = tx.QueryRow(r.Context(), "SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'), COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign') FROM accounts WHERE user_id=$1 AND status='active'", userID).Scan(&totalCount,&ordinaryCount,&savingsCount,&foreignCount)
+		if err != nil { http.Error(w, `{"error":"Не удалось проверить лимиты счетов"}`, http.StatusInternalServerError); return }
+		if totalCount >= 5 || (input.StructureType == "ordinary" && ordinaryCount >= 2) || (input.StructureType == "savings" && savingsCount >= 1) || (input.StructureType == "foreign" && foreignCount >= 2) {
+			http.Error(w, `{"error":"Достигнут лимит счетов этого типа"}`, http.StatusConflict); return
+		}
 		var item accountResponse
-		err = database.QueryRow(r.Context(), `
+		err = tx.QueryRow(r.Context(), `
 			INSERT INTO accounts (user_id, name, account_type, initial_balance, structure_type, currency, icon, color, bank_name)
 			VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8, NULLIF($9,''))
 			RETURNING id, name, COALESCE(bank_name,''), account_type, initial_balance::text,
 			(initial_balance + COALESCE((SELECT SUM(CASE
 			    WHEN t.operation_type = 'income' AND t.account_id = accounts.id THEN t.amount
 			    WHEN t.operation_type = 'expense' AND t.account_id = accounts.id THEN -t.amount
-			    WHEN t.operation_type = 'transfer' AND t.account_id = accounts.id THEN -t.amount
+			    WHEN t.operation_type = 'transfer' AND t.account_id = accounts.id THEN -t.amount - t.bank_fee
 			    WHEN t.operation_type = 'transfer' AND t.transfer_account_id = accounts.id THEN t.amount
+			    WHEN t.operation_type = 'exchange' AND t.account_id = accounts.id THEN -t.source_amount
+			    WHEN t.operation_type = 'exchange' AND t.transfer_account_id = accounts.id THEN t.destination_amount
 			    ELSE 0 END) FROM transactions t
 			    WHERE t.user_id = accounts.user_id AND (t.account_id = accounts.id OR t.transfer_account_id = accounts.id)), 0))::text,
 			currency, structure_type, icon, color, status, created_at
@@ -168,6 +181,10 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось создать счёт"}`, http.StatusInternalServerError)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, `{"error":"Не удалось сохранить счёт"}`, http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
