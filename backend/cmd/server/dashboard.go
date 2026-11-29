@@ -38,7 +38,8 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 				WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount
 				WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
 				ELSE 0 END) FROM transactions t
-				WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0))
+				WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)
+				+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0))
 				FROM accounts a WHERE a.user_id=$1 AND a.currency='RUB' AND a.structure_type<>'ordinary'),0)
 			+
 			COALESCE((SELECT SUM(p.initial_balance + COALESCE((SELECT SUM(CASE
@@ -47,7 +48,8 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 				WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount
 				WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
 				ELSE 0 END) FROM transactions t
-				WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0))
+				WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
+				+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))
 				FROM account_products p JOIN accounts a ON a.id=p.account_id
 				WHERE p.user_id=$1 AND a.currency='RUB' AND a.structure_type='ordinary' AND p.product_type='debit_card'),0)
 		)::text
