@@ -349,4 +349,41 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if response := cashIntegrationRequest(t, database, token, cashWithdrawal); response.Code != http.StatusConflict {
 		t.Fatalf("cash withdrawal exceeded post-fee and post-exchange balance: status %d, body %s", response.Code, response.Body.String())
 	}
+
+	// Expenses and transfers must not overdraw the source. Transfer fees are
+	// part of the required source funds, and PATCH excludes the old row.
+	oversizedExpense := transactionPayload{
+		Title: "Oversized debit expense", Type: "expense", Amount: "999999",
+		Category: "Shopping", Date: operationDate, AccountID: rubAccountID,
+		ProductID: rubProductID, IdempotencyKey: "oversized-expense-" + suffix,
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &oversizedExpense); response.Code != http.StatusConflict {
+		t.Fatalf("oversized debit expense should be rejected: status %d, body %s", response.Code, response.Body.String())
+	}
+
+	feeWouldOverdraw := feeTransfer
+	feeWouldOverdraw.Title = "Transfer fee exceeds available funds"
+	feeWouldOverdraw.Amount = "79000"
+	feeWouldOverdraw.BankFee = "1000"
+	feeWouldOverdraw.IdempotencyKey = "fee-overdraw-" + suffix
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &feeWouldOverdraw); response.Code != http.StatusConflict {
+		t.Fatalf("transfer amount plus fee should be rejected: status %d, body %s", response.Code, response.Body.String())
+	}
+
+	editableTransfer := feeTransfer
+	editableTransfer.Title = "Editable transfer"
+	editableTransfer.Amount = "1000"
+	editableTransfer.BankFee = "0"
+	editableTransfer.IdempotencyKey = "editable-transfer-" + suffix
+	createdTransfer := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &editableTransfer)
+	if createdTransfer.Code != http.StatusCreated {
+		t.Fatalf("create editable transfer: status %d, body %s", createdTransfer.Code, createdTransfer.Body.String())
+	}
+	var editable transactionResponse
+	if err := json.Unmarshal(createdTransfer.Body.Bytes(), &editable); err != nil { t.Fatal(err) }
+	editableTransfer.Amount = "999999"
+	updatedTransfer := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/transactions/%d", editable.ID), &editableTransfer)
+	if updatedTransfer.Code != http.StatusConflict {
+		t.Fatalf("PATCH must reject a transfer that overdraws its source: status %d, body %s", updatedTransfer.Code, updatedTransfer.Body.String())
+	}
 }
