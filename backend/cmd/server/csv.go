@@ -748,19 +748,18 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 	}
 	row.AccountStructure = structure
 	row.Currency = currency
+	if create {
+		var lockedAccountID int64
+		if err := database.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", row.AccountID, userID).Scan(&lockedAccountID); err != nil {
+			return fmt.Errorf("Не удалось заблокировать активный счёт для импорта")
+		}
+	}
 	if structure != "ordinary" {
 		if row.ProductID > 0 {
 			return fmt.Errorf("У накопительного и иностранного счёта не должно быть банковского продукта")
 		}
 		return nil
 	}
-	if create {
-		var lockedAccountID int64
-		if err := database.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", row.AccountID, userID).Scan(&lockedAccountID); err != nil {
-			return fmt.Errorf("Не удалось заблокировать счёт для создания продукта")
-		}
-	}
-
 	if row.ProductID > 0 {
 		var exists bool
 		if err := database.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", row.ProductID, row.AccountID, userID).Scan(&exists); err != nil || !exists {
