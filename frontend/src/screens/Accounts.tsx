@@ -198,7 +198,8 @@ function Accounts() {
   const beginRepayment = (target: Product) => {
     const source = Object.values(products).flat().find((product) => product.type === "debit_card" && product.id !== target.id);
     setRepayTarget(target);
-    setRepaySourceProductId(String(source?.id || ""));
+    const savings = items.find((account) => account.structureType === "savings" && account.currency === "RUB" && account.status === "active");
+    setRepaySourceId(source ? `product:${source.id}` : savings ? `account:${savings.id}` : "");
     setRepayAmount("");
   };
 
@@ -232,7 +233,7 @@ function Accounts() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Не удалось погасить задолженность");
       setRepayTarget(null);
-      setRepaySourceProductId("");
+      setRepaySourceId("");
       setRepayAmount("");
       await load();
     } catch (e) {
@@ -410,9 +411,10 @@ function Accounts() {
       {repayTarget && <div style={{ marginTop: 16 }}>
         <Panel title="Погашение задолженности" subtitle={repayTarget.name}>
           <div className="pure-grid two">
-            <label className="form-label">Списать с дебетового продукта
-              <select className="pure-select" value={repaySourceId} onChange={(e) => setRepaySourceProductId(e.target.value)}>
-                {Object.values(products).flat().filter((product) => product.type === "debit_card" && product.id !== repayTarget.id).map((product) => <option key={product.id} value={product.id}>{items.find((account) => account.id === product.accountId)?.name} · {product.name} · {formatMoney(product.currentBalance)}</option>)}
+            <label className="form-label">Источник погашения
+              <select className="pure-select" value={repaySourceId} onChange={(e) => setRepaySourceId(e.target.value)}>
+                {Object.values(products).flat().filter((product) => product.type === "debit_card" && product.id !== repayTarget.id).map((product) => <option key={`product:${product.id}`} value={`product:${product.id}`}>{items.find((account) => account.id === product.accountId)?.name} · {product.name} · {formatMoney(product.currentBalance)}</option>)}
+                {items.filter((account) => account.structureType === "savings" && account.currency === "RUB" && account.status === "active").map((account) => <option key={`account:${account.id}`} value={`account:${account.id}`}>{account.name} · Накопительный · {formatMoney(account.currentBalance)}</option>)}
               </select>
             </label>
             <label className="form-label">Сумма погашения, ₽
