@@ -160,6 +160,11 @@ func TestTinkoffCSVProfileAndAccountCurrencyAmounts(t *testing.T) {
 	if rows[1].Date != "18.03.2026 10:00:00" || rows[1].Amount != "12.50" || rows[1].Type != "income" {
 		t.Fatalf("unexpected income operation: %#v", rows[1])
 	}
+	if rows[0].BankName != "Т-Банк" || rows[0].AccountName != "Black" || rows[0].Currency != "RUB" ||
+		rows[0].AccountStructure != "ordinary" || rows[0].ExternalAccountKey != "Black|RUB" ||
+		rows[0].ProductName != "Основная карта" || rows[0].ProductType != "debit_card" {
+		t.Fatalf("Tinkoff account metadata was not detected: %#v", rows[0])
+	}
 }
 
 func TestParseImportDateSupportsTinkoffDateTime(t *testing.T) {
@@ -169,5 +174,45 @@ func TestParseImportDateSupportsTinkoffDateTime(t *testing.T) {
 	}
 	if got := parsed.Format("2006-01-02"); got != "2026-11-24" {
 		t.Fatalf("unexpected normalized date: %s", got)
+	}
+}
+
+func TestGenericCSVMapsBankAccountAndProductMetadata(t *testing.T) {
+	data := []byte("date,title,type,amount,category,bankName,accountName,accountType,currency,initialBalance,productName,productType,productInitialBalance\n" +
+		"2026-11-24,Groceries,expense,250.00,Food,Example Bank,Main account,ordinary,RUB,1000.00,Debit card,debit_card,1000.00\n")
+	rows, err := parseImportCSV(data)
+	if err != nil {
+		t.Fatalf("generic account metadata mapping failed: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expected one row, got %d", len(rows))
+	}
+	row := rows[0]
+	if row.AccountID != 0 || row.BankName != "Example Bank" || row.AccountName != "Main account" ||
+		row.AccountStructure != "ordinary" || row.Currency != "RUB" || row.InitialBalance != "1000.00" ||
+		row.ProductName != "Debit card" || row.ProductType != "debit_card" || row.ProductInitialBalance != "1000.00" {
+		t.Fatalf("unexpected imported account metadata: %#v", row)
+	}
+	validateImportRow(&row)
+	if len(row.Errors) != 0 {
+		t.Fatalf("metadata-backed row should be valid for automatic account creation: %v", row.Errors)
+	}
+}
+
+func TestNormalizeImportedAccountStructure(t *testing.T) {
+	tests := []struct {
+		value, currency, want string
+	}{
+		{"", "USD", "foreign"},
+		{"", "RUB", "ordinary"},
+		{"накопительный счёт", "RUB", "savings"},
+		{"foreign", "JPY", "foreign"},
+		{"ordinary", "RUB", "ordinary"},
+		{"unknown", "RUB", ""},
+	}
+	for _, test := range tests {
+		if got := normalizeImportedAccountStructure(test.value, test.currency); got != test.want {
+			t.Errorf("normalizeImportedAccountStructure(%q, %q) = %q, want %q", test.value, test.currency, got, test.want)
+		}
 	}
 }
