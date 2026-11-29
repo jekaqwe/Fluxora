@@ -20,6 +20,7 @@ const toCents = (value: string) => {
 };
 type AnalyticsData = {
   period: string;
+  currency: string;
   from: string;
   to: string;
   income: string;
@@ -29,18 +30,28 @@ type AnalyticsData = {
   trend: Point[];
   balanceTrend: BalancePoint[];
 };
-const formatAmount = (value: string) => {
+const formatAmount = (value: string, currency: string) => {
+  const digits = currency === "JPY" ? 0 : 2;
+  const scale = 10n ** BigInt(digits);
   const negative = value.startsWith("-");
   const [whole, fraction = ""] = value.replace("-", "").split(".");
-  const cents =
-    BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
-  const abs = cents < 0n ? -cents : cents;
+  const minor = BigInt(whole || "0") * scale +
+    BigInt((fraction + "0".repeat(digits)).slice(0, digits) || "0");
+  const abs = minor < 0n ? -minor : minor;
+  const symbols: Record<string, string> = {
+    RUB: "₽",
+    USD: "$",
+    EUR: "€",
+    JPY: "¥",
+    CNY: "¥",
+  };
   return (
-    (negative || cents < 0n ? "−" : "") +
-    new Intl.NumberFormat("ru-RU").format(abs / 100n) +
-    "," +
-    (abs % 100n).toString().padStart(2, "0") +
-    " ₽"
+    (negative || minor < 0n ? "−" : "") +
+    new Intl.NumberFormat("ru-RU").format(abs / scale) +
+    (digits > 0
+      ? "," + (abs % scale).toString().padStart(digits, "0")
+      : "") +
+    " " + (symbols[currency] || currency)
   );
 };
 const localDate = (date: Date) =>
@@ -60,6 +71,7 @@ const palette = [
 
 function Analytics() {
   const [period, setPeriod] = useState<Period>("month");
+  const [currency, setCurrency] = useState<"RUB" | "USD" | "EUR" | "JPY" | "CNY">("RUB");
   const [from, setFrom] = useState(
     localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)),
   );
@@ -79,7 +91,7 @@ function Analytics() {
       setLoading(true);
       setError("");
       try {
-        const params = new URLSearchParams({ period });
+        const params = new URLSearchParams({ period, currency });
         if (period === "custom") {
           params.set("from", from);
           params.set("to", to);
@@ -102,7 +114,7 @@ function Analytics() {
     return () => {
       cancelled = true;
     };
-  }, [period, from, to]);
+  }, [period, from, to, currency]);
 
   const loadBudgets = async () => {
     try {
@@ -226,8 +238,19 @@ function Analytics() {
     <div className="pure-page" style={{ padding: 16 }}>
       <PageHeading
         title="Аналитика"
-        subtitle="Сейчас показываются рублёвые операции. Разные валюты не суммируются."
+        subtitle={`Операции и балансы в ${currency}. Разные валюты не суммируются.`}
       />
+      <div className="filter-pills" style={{ marginBottom: 10 }}>
+        {(["RUB", "USD", "EUR", "JPY", "CNY"] as const).map((code) => (
+          <button
+            key={code}
+            className={`filter-pill ${currency === code ? "active" : ""}`}
+            onClick={() => setCurrency(code)}
+          >
+            {code}
+          </button>
+        ))}
+      </div>
       <div className="filter-pills" style={{ marginBottom: 16 }}>
         {(
           [
@@ -276,6 +299,7 @@ function Analytics() {
           {error}
         </p>
       )}
+      {currency === "RUB" && (
       <Panel
         title="Бюджеты категорий"
         subtitle="Лимиты и суммы в рублях"
@@ -339,7 +363,7 @@ function Analytics() {
                   <span className="transaction-copy">
                     <strong>{b.category}</strong>
                     <small>
-                      {formatAmount(b.spent)} из {formatAmount(b.monthlyLimit)}{" "}
+                      {formatAmount(b.spent, currency)} из {formatAmount(b.monthlyLimit, currency)}{" "}
                       · {percent.toFixed(1).replace(".", ",")}%
                     </small>
                     <span
@@ -357,8 +381,8 @@ function Analytics() {
                     <small className={spent > limit ? "negative" : "muted"}>
                       {spent > limit
                         ? "Превышение: " +
-                          formatAmount((spent - limit).toString())
-                        : "Осталось: " + formatAmount(b.remaining)}
+                          formatAmount((spent - limit).toString(), currency)
+                        : "Осталось: " + formatAmount(b.remaining, currency)}
                     </small>
                   </span>
                   <button
@@ -379,24 +403,25 @@ function Analytics() {
           </p>
         )}
       </Panel>
+      )}
       {data && (
         <>
           <div className="pure-grid three" style={{ marginTop: 16 }}>
             <Stat
               label="Доходы"
-              value={formatAmount(data.income)}
+              value={formatAmount(data.income, currency)}
               tone="mint"
               icon={<ArrowDownLeft size={17} />}
             />
             <Stat
               label="Расходы"
-              value={formatAmount(data.expense)}
+              value={formatAmount(data.expense, currency)}
               tone="violet"
               icon={<ArrowUpRight size={17} />}
             />
             <Stat
               label="Разница"
-              value={formatAmount(data.net)}
+              value={formatAmount(data.net, currency)}
               icon={<Wallet size={17} />}
             />
           </div>
