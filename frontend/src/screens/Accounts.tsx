@@ -99,17 +99,21 @@ function Accounts() {
           if (!result.ok) throw new Error("Не удалось загрузить банковские продукты");
           return [account.id, await result.json() as Product[]] as const;
         }));
-      setProducts(Object.fromEntries(productPairs));
+      const loadedProducts = Object.fromEntries(productPairs);
+      setProducts(loadedProducts);
       const cashResponse = await fetch("/api/cash-wallet");
       if (!cashResponse.ok) throw new Error("Не удалось загрузить кошелёк наличных");
       const cashData = await cashResponse.json();
       setCashBalance(cashData.balance || "0");
       setCashMovements(cashData.movements || []);
       if (!cashAccountId) {
-        const firstRubAccount = accounts.find((account) => account.currency === "RUB" && account.status === "active");
-        if (firstRubAccount) {
-          setCashAccountId(String(firstRubAccount.id));
-          setCashProductId(String((Object.fromEntries(productPairs)[firstRubAccount.id] || [])[0]?.id || ""));
+        const firstCashAccount = accounts.find((account) =>
+          account.currency === "RUB" && account.status === "active" &&
+          (account.structureType === "savings" || (loadedProducts[account.id] || []).some((product) => product.type === "debit_card"))
+        );
+        if (firstCashAccount) {
+          setCashAccountId(String(firstCashAccount.id));
+          setCashProductId(String((loadedProducts[firstCashAccount.id] || []).find((product) => product.type === "debit_card")?.id || ""));
         }
       }
     } catch (e) {
@@ -388,9 +392,10 @@ function Accounts() {
                 const value = e.target.value;
                 setCashAccountId(value);
                 const nextAccount = items.find((account) => String(account.id) === value);
-                setCashProductId(String((products[nextAccount?.id || 0] || [])[0]?.id || ""));
+                const debitProduct = (products[nextAccount?.id || 0] || []).find((product) => product.type === "debit_card");
+                setCashProductId(String(debitProduct?.id || ""));
               }}>
-                {items.filter((account) => account.currency === "RUB" && account.status === "active").map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                {items.filter((account) => account.currency === "RUB" && account.status === "active" && (account.structureType === "savings" || (products[account.id] || []).some((product) => product.type === "debit_card"))).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
               </select>
             </label>
             {items.find((account) => String(account.id) === cashAccountId)?.structureType === "ordinary" && <label className="form-label">Дебетовая карта
