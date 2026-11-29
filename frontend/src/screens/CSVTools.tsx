@@ -413,7 +413,8 @@ export default function CSVTools({
                 <small>
                   {row.date} · {row.type} · {row.accountName || (row.accountId ? "Счёт #" + row.accountId : "Новый счёт")}
                   {row.productName ? " · " + row.productName : ""}
-                  {row.type === "exchange" ? " · комиссия " + (row.bankFee || "0") + " RUB · курс " + row.exchangeRate : ""}
+                  {row.bankFee && Number(row.bankFee) > 0 ? " · комиссия " + row.bankFee + " RUB" : ""}
+                  {row.type === "exchange" ? " · курс " + row.exchangeRate + " от " + row.exchangeRateDate : ""}
                 </small>
                 {row.errors.length > 0 && (
                   <small style={{ color: "#f87171" }}>
