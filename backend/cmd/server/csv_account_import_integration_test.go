@@ -363,7 +363,9 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		if record[headerIndex["type"]] != "account_snapshot" && record[headerIndex["type"]] != "cash_snapshot" { continue }
 		if record[headerIndex["type"]] == "account_snapshot" {
 			record[headerIndex["initialBalance"]] = "999999"
-			record[headerIndex["productInitialBalance"]] = "999999"
+			if record[headerIndex["productType"]] != "credit_card" {
+				record[headerIndex["productInitialBalance"]] = "999999"
+			}
 		} else {
 			record[headerIndex["cashInitialBalance"]] = "999999"
 		}
