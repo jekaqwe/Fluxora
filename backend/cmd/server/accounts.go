@@ -216,6 +216,15 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			http.Error(w, `{"error":"Неизвестный тип счёта"}`, http.StatusBadRequest)
 			return
 		}
+		var existingStructure, existingCurrency string
+		if err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", accountID, userID).Scan(&existingStructure, &existingCurrency); err != nil {
+			http.Error(w, `{"error":"Счёт не найден"}`, http.StatusNotFound)
+			return
+		}
+		if (input.StructureType != "" && input.StructureType != existingStructure) || (input.Currency != "" && input.Currency != existingCurrency) {
+			http.Error(w, `{"error":"Тип структуры и валюта счёта задаются при создании и не могут быть изменены"}`, http.StatusConflict)
+			return
+		}
 		var item accountResponse
 		err := database.QueryRow(r.Context(), `
 			UPDATE accounts SET name = $3, account_type = $4, initial_balance = $5::numeric, structure_type = COALESCE(NULLIF($6,''), structure_type), currency = COALESCE(NULLIF($7,''), currency), bank_name = NULLIF($8,''), updated_at = NOW()
