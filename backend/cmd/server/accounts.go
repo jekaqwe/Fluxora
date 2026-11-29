@@ -228,7 +228,7 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		var item accountResponse
 		err := database.QueryRow(r.Context(), `
 			UPDATE accounts SET name = $3, account_type = $4, initial_balance = $5::numeric, structure_type = COALESCE(NULLIF($6,''), structure_type), currency = COALESCE(NULLIF($7,''), currency), bank_name = NULLIF($8,''), updated_at = NOW()
-			WHERE id = $1 AND user_id = $2
+			WHERE id = $1 AND user_id = $2 AND structure_type = $9 AND currency = $10
 			RETURNING id, name, COALESCE(bank_name,''), account_type, initial_balance::text,
 			(initial_balance + COALESCE((SELECT SUM(CASE
 			    WHEN t.operation_type = 'income' AND t.account_id = accounts.id THEN t.amount
@@ -238,7 +238,7 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			    ELSE 0 END) FROM transactions t
 			    WHERE t.user_id = accounts.user_id AND (t.account_id = accounts.id OR t.transfer_account_id = accounts.id)), 0))::text,
 			currency, structure_type, icon, color, status, created_at
-		`, accountID, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency, input.BankName).Scan(
+		`, accountID, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency, input.BankName, existingStructure, existingCurrency).Scan(
 			&item.ID, &item.Name, &item.BankName, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt,
 		)
 		if err != nil {
