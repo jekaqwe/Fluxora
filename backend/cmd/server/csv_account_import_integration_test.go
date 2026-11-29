@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func csvImportIntegrationRequest(t *testing.T, database *pgxpool.Pool, token, csvText string) *httptest.ResponseRecorder {
+func csvImportEndpointRequest(t *testing.T, database *pgxpool.Pool, token, csvText, endpoint string) *httptest.ResponseRecorder {
 	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -25,12 +25,16 @@ func csvImportIntegrationRequest(t *testing.T, database *pgxpool.Pool, token, cs
 	if err != nil { t.Fatal(err) }
 	if _, err := file.Write([]byte(csvText)); err != nil { t.Fatal(err) }
 	if err := writer.Close(); err != nil { t.Fatal(err) }
-	request := httptest.NewRequest(http.MethodPost, "/api/import/confirm", &body)
+	request := httptest.NewRequest(http.MethodPost, endpoint, &body)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
 	response := httptest.NewRecorder()
 	csvHandler(response, request, database)
 	return response
+}
+
+func csvImportIntegrationRequest(t *testing.T, database *pgxpool.Pool, token, csvText string) *httptest.ResponseRecorder {
+	return csvImportEndpointRequest(t, database, token, csvText, "/api/import/confirm")
 }
 
 func TestCSVAccountImportIntegration(t *testing.T) {
@@ -107,6 +111,15 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 
 	exchangeCSV := "date,title,type,amount,bankFee,category,accountId,transferAccountId,productId,transferProductId,sourceAmount,destinationAmount,exchangeRate,sourceCurrency,destinationCurrency,exchangeRateDate\n" +
 		fmt.Sprintf("2026-11-24,CSV exchange,exchange,100000,500,Exchange,%d,%d,0,0,100000,1243.75,80.0000000000,RUB,USD,2026-11-23\n", savingsAccountID, usdAccountID)
+	exchangePreview := csvImportEndpointRequest(t, database, token, exchangeCSV, "/api/import/preview")
+	if exchangePreview.Code != http.StatusOK {
+		t.Fatalf("CSV exchange preview: status %d, body %s", exchangePreview.Code, exchangePreview.Body.String())
+	}
+	var exchangePreviewData struct { Rows []importCSVRow `json:"rows"` }
+	if err := json.Unmarshal(exchangePreview.Body.Bytes(), &exchangePreviewData); err != nil { t.Fatal(err) }
+	if len(exchangePreviewData.Rows) != 1 || len(exchangePreviewData.Rows[0].Errors) != 0 {
+		t.Fatalf("CSV exchange preview validation failed: %#v", exchangePreviewData.Rows)
+	}
 	exchangeImport := csvImportIntegrationRequest(t, database, token, exchangeCSV)
 	if exchangeImport.Code != http.StatusOK {
 		t.Fatalf("CSV exchange import: status %d, body %s", exchangeImport.Code, exchangeImport.Body.String())
