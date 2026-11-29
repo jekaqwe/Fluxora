@@ -28,7 +28,7 @@ func budgetsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Po
 	if r.URL.Path == "/api/budgets" {
 		switch r.Method {
 		case http.MethodGet:
-			rows, err := database.Query(r.Context(), "SELECT b.id,b.category,b.monthly_limit::text,COALESCE(SUM(t.amount),0)::numeric(20,2)::text,(b.monthly_limit-COALESCE(SUM(t.amount),0))::numeric(20,2)::text FROM category_budgets b LEFT JOIN transactions t ON t.user_id=b.user_id AND t.operation_type='expense' AND lower(t.category)=lower(b.category) AND t.operation_date>=date_trunc('month',CURRENT_DATE)::date AND t.operation_date<CURRENT_DATE+1 WHERE b.user_id=$1 GROUP BY b.id ORDER BY lower(b.category),b.id", userID)
+			rows, err := database.Query(r.Context(), "SELECT b.id,b.category,b.monthly_limit::text,COALESCE(SUM(t.amount),0)::numeric(20,2)::text,(b.monthly_limit-COALESCE(SUM(t.amount),0))::numeric(20,2)::text FROM category_budgets b LEFT JOIN (SELECT user_id,category,amount,operation_date FROM transactions WHERE operation_type='expense' UNION ALL SELECT user_id,'Банковская комиссия',bank_fee,operation_date FROM transactions WHERE operation_type IN ('transfer','exchange') AND bank_fee>0) t ON t.user_id=b.user_id AND lower(t.category)=lower(b.category) AND t.operation_date>=date_trunc('month',CURRENT_DATE)::date AND t.operation_date<CURRENT_DATE+1 WHERE b.user_id=$1 GROUP BY b.id ORDER BY lower(b.category),b.id", userID)
 			if err != nil {
 				http.Error(w, "{\"error\":\"Не удалось загрузить бюджеты категорий\"}", 500)
 				return
@@ -70,7 +70,7 @@ func budgetsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Po
 				http.Error(w, "{\"error\":\"Не удалось сохранить бюджет категории\"}", 500)
 				return
 			}
-			if err := database.QueryRow(r.Context(), "SELECT COALESCE(SUM(t.amount),0)::numeric(20,2)::text,(b.monthly_limit-COALESCE(SUM(t.amount),0))::numeric(20,2)::text FROM category_budgets b LEFT JOIN transactions t ON t.user_id=b.user_id AND t.operation_type='expense' AND lower(t.category)=lower(b.category) AND t.operation_date>=date_trunc('month',CURRENT_DATE)::date AND t.operation_date<CURRENT_DATE+1 WHERE b.id=$1 AND b.user_id=$2 GROUP BY b.id", item.ID, userID).Scan(&item.Spent, &item.Remaining); err != nil {
+			if err := database.QueryRow(r.Context(), "SELECT COALESCE(SUM(t.amount),0)::numeric(20,2)::text,(b.monthly_limit-COALESCE(SUM(t.amount),0))::numeric(20,2)::text FROM category_budgets b LEFT JOIN (SELECT user_id,category,amount,operation_date FROM transactions WHERE operation_type='expense' UNION ALL SELECT user_id,'Банковская комиссия',bank_fee,operation_date FROM transactions WHERE operation_type IN ('transfer','exchange') AND bank_fee>0) t ON t.user_id=b.user_id AND lower(t.category)=lower(b.category) AND t.operation_date>=date_trunc('month',CURRENT_DATE)::date AND t.operation_date<CURRENT_DATE+1 WHERE b.id=$1 AND b.user_id=$2 GROUP BY b.id", item.ID, userID).Scan(&item.Spent, &item.Remaining); err != nil {
 				http.Error(w, "{\"error\":\"Не удалось рассчитать бюджет категории\"}", http.StatusInternalServerError)
 				return
 			}
