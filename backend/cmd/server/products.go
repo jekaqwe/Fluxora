@@ -43,7 +43,8 @@ const productSelect = "SELECT p.id, p.account_id, p.name, p.product_type, p.init
  "WHEN t.operation_type='expense' AND t.product_id=p.id THEN -t.amount " +
  "WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount " +
  "WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount " +
- "ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0))::text END, " +
+ "ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0) + " +
+ "COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))::text END, " +
  "p.credit_limit::text, " +
   "GREATEST(0, p.credit_debt + CASE WHEN p.product_type='credit_card' THEN COALESCE((SELECT SUM(CASE WHEN t.operation_type='expense' THEN t.amount WHEN t.operation_type='income' THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND t.product_id=p.id),0) ELSE 0 END)::text, " +
   "LEAST(p.credit_limit, GREATEST(0, p.credit_limit - p.credit_debt - CASE WHEN p.product_type='credit_card' THEN COALESCE((SELECT SUM(CASE WHEN t.operation_type='expense' THEN t.amount WHEN t.operation_type='income' THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND t.product_id=p.id),0) ELSE 0 END))::text, " +
