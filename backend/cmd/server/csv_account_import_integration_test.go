@@ -278,6 +278,19 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if portableRepeat.Code != http.StatusBadRequest {
 		t.Fatalf("repeat portable import should be blocked as duplicate: status %d, body %s", portableRepeat.Code, portableRepeat.Body.String())
 	}
+	// Export the imported profile again, then import that newly generated backup.
+	// This verifies deduplication survives changed CSV bytes and destination-local IDs.
+	portableExportRequest := httptest.NewRequest(http.MethodGet, "/api/export.csv", nil)
+	portableExportRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: portableToken})
+	portableExportResponse := httptest.NewRecorder()
+	csvHandler(portableExportResponse, portableExportRequest, database)
+	if portableExportResponse.Code != http.StatusOK {
+		t.Fatalf("portable re-export: status %d, body %s", portableExportResponse.Code, portableExportResponse.Body.String())
+	}
+	portableReimport := csvImportIntegrationRequest(t, database, portableToken, portableExportResponse.Body.String())
+	if portableReimport.Code != http.StatusBadRequest {
+		t.Fatalf("re-import of a fresh export should be blocked as duplicate: status %d, body %s", portableReimport.Code, portableReimport.Body.String())
+	}
 	var portableCashBalance string
 	if err := database.QueryRow(context.Background(), `SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id WHERE w.user_id=$1 GROUP BY w.initial_balance`, portableUserID).Scan(&portableCashBalance); err != nil { t.Fatal(err) }
 	assertExchangeDecimal(t, portableCashBalance, "550")
