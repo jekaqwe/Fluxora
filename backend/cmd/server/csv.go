@@ -549,6 +549,9 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		if row.Currency != "" && row.Currency != currency {
 			return fmt.Errorf("Валюта выписки не совпадает с выбранным счётом")
 		}
+		if row.AccountStructure != "" && row.AccountStructure != structure {
+			return fmt.Errorf("Тип выписки не совпадает с выбранным счётом")
+		}
 	} else {
 		if strings.TrimSpace(row.AccountName) == "" || row.Currency == "" {
 			return fmt.Errorf("Не хватает данных для создания банковского счёта")
@@ -572,10 +575,17 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		}
 		if lookupErr == nil {
 			row.AccountID = foundID
+			if err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", foundID, userID).Scan(&structure, &currency); err != nil {
+				return fmt.Errorf("Не удалось прочитать найденный счёт")
+			}
+			if structure != row.AccountStructure || currency != row.Currency {
+				return fmt.Errorf("Данные счёта в CSV не совпадают с найденным банковским счётом")
+			}
 		} else if lookupErr != pgx.ErrNoRows {
 			return fmt.Errorf("Не удалось найти банковский счёт")
 		} else if create {
-			if _, err := database.Exec(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", userID); err != nil {
+			var lockedUserID int64
+			if err := database.QueryRow(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&lockedUserID); err != nil {
 				return fmt.Errorf("Не удалось заблокировать профиль для создания счёта")
 			}
 			var totalCount, ordinaryCount, savingsCount, foreignCount int
