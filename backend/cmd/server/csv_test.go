@@ -216,3 +216,48 @@ func TestNormalizeImportedAccountStructure(t *testing.T) {
 		}
 	}
 }
+
+func TestCSVExchangeHistoryKeepsFeeAndRateSnapshot(t *testing.T) {
+	data := []byte("date,title,type,amount,bankFee,category,accountId,transferAccountId,productId,transferProductId,sourceAmount,destinationAmount,exchangeRate,sourceCurrency,destinationCurrency,exchangeRateDate\n" +
+		"2026-11-24,USD exchange,exchange,100,500,Exchange,2,1,0,10,100,7500,80.0000000000,USD,RUB,2026-11-23\n")
+	rows, err := parseImportCSV(data)
+	if err != nil {
+		t.Fatalf("exchange CSV parse failed: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expected one exchange row, got %d", len(rows))
+	}
+	row := rows[0]
+	validateImportRow(&row)
+	if len(row.Errors) != 0 {
+		t.Fatalf("valid exchange snapshot rejected: %v", row.Errors)
+	}
+	if row.BankFee != "500" || row.SourceAmount != "100" || row.DestinationAmount != "7500" ||
+		row.ExchangeRate != "80.0000000000" || row.SourceCurrency != "USD" ||
+		row.DestinationCurrency != "RUB" || row.ExchangeRateDate != "2026-11-23" {
+		t.Fatalf("exchange snapshot was not preserved: %#v", row)
+	}
+}
+
+func TestCSVExchangeRejectsInvalidJPYPrecisionAndRateMath(t *testing.T) {
+	base := importCSVRow{
+		Date: "2026-11-24", Title: "JPY exchange", Type: "exchange", Amount: "10.5",
+		BankFee: "0", Category: "Exchange", AccountID: 1, TransferAccountID: 2,
+		SourceAmount: "10.5", DestinationAmount: "800", ExchangeRate: "80",
+		SourceCurrency: "JPY", DestinationCurrency: "RUB", ExchangeRateDate: "2026-11-24",
+	}
+	validateImportRow(&base)
+	if len(base.Errors) == 0 {
+		t.Fatal("fractional JPY source amount should be rejected")
+	}
+	incorrect := importCSVRow{
+		Date: "2026-11-24", Title: "RUB exchange", Type: "exchange", Amount: "100000",
+		BankFee: "500", Category: "Exchange", AccountID: 1, TransferAccountID: 2,
+		SourceAmount: "100000", DestinationAmount: "1250", ExchangeRate: "80",
+		SourceCurrency: "RUB", DestinationCurrency: "USD", ExchangeRateDate: "2026-11-24",
+	}
+	validateImportRow(&incorrect)
+	if len(incorrect.Errors) == 0 {
+		t.Fatal("destination amount inconsistent with fee and rate should be rejected")
+	}
+}
