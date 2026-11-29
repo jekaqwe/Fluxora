@@ -117,10 +117,43 @@ func validateRecurringAccount(ctx context.Context, tx pgx.Tx, userID, accountID,
 	return selectedProduct, nil
 }
 
+func existingRecurringTransaction(ctx context.Context, tx pgx.Tx, userID, accountID, productID int64, title, kind, amount, category string, date time.Time, comment, key string) (int64, bool, error) {
+	var id int64
+	var samePayload bool
+	err := tx.QueryRow(ctx, `SELECT id,
+		title=$3 AND operation_type=$4 AND amount=$5::numeric AND category=$6
+		AND operation_date=$7::date AND account_id=$8 AND comment=$9
+		AND product_id IS NOT DISTINCT FROM $10::bigint
+		FROM transactions WHERE user_id=$1 AND idempotency_key=$2`,
+		userID, key, title, kind, amount, category, date, accountID, comment, nullableCashProduct(productID)).Scan(&id, &samePayload)
+	if err == pgx.ErrNoRows {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if !samePayload {
+		return 0, false, fmt.Errorf("idempotency key %q is already used for a different transaction", key)
+	}
+	return id, true, nil
+}
+
 func insertRecurringTransaction(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID int64, title, kind, amount, category string, date time.Time, comment, key string) (int64, error) {
+	if id, found, err := existingRecurringTransaction(ctx, tx, userID, accountID, productID, title, kind, amount, category, date, comment, key); err != nil {
+		return 0, err
+	} else if found {
+		return id, nil
+	}
 	selectedProduct, err := validateRecurringAccount(ctx, tx, userID, accountID, productID, kind, amount)
 	if err != nil {
 		return 0, err
+	}
+	// Recheck after acquiring the account/product locks so concurrent retries
+	// cannot be mistaken for an overdraft after the first request commits.
+	if id, found, err := existingRecurringTransaction(ctx, tx, userID, accountID, productID, title, kind, amount, category, date, comment, key); err != nil {
+		return 0, err
+	} else if found {
+		return id, nil
 	}
 	if kind == "expense" {
 		if err := validateExchangeSourceBalance(ctx, tx, userID, accountID, selectedProduct, amount, "0", 0); err != nil {
@@ -138,18 +171,12 @@ func insertRecurringTransaction(ctx context.Context, tx pgx.Tx, userID, accountI
 	if err != pgx.ErrNoRows {
 		return 0, err
 	}
-	err = tx.QueryRow(ctx, `SELECT id FROM transactions
-  WHERE user_id=$1 AND idempotency_key=$2 AND title=$3 AND operation_type=$4
-   AND amount=$5::numeric AND category=$6 AND operation_date=$7::date
-   AND account_id=$8 AND comment=$9 AND product_id IS NOT DISTINCT FROM $10::bigint`,
-		userID, key, title, kind, amount, category, date, accountID, comment, nullableCashProduct(productID)).Scan(&id)
-	if err == pgx.ErrNoRows {
-		return 0, fmt.Errorf("idempotency key %q is already used for a different transaction", key)
+	if existingID, found, lookupErr := existingRecurringTransaction(ctx, tx, userID, accountID, productID, title, kind, amount, category, date, comment, key); lookupErr != nil {
+		return 0, lookupErr
+	} else if found {
+		return existingID, nil
 	}
-	if err != nil {
-		return 0, err
-	}
-	return id, nil
+	return 0, fmt.Errorf("idempotency key %q is already used for a different transaction", key)
 }
 func recurringHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	if r.URL.Path != "/api/recurring" {
