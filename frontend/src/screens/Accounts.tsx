@@ -247,7 +247,7 @@ function Accounts() {
                       <span className="transaction-icon"><CreditCard size={15} /></span>
                       <span className="transaction-copy"><strong>{product.name}</strong><small>{product.type === "credit_card" ? "Кредитная карта" : "Дебетовая карта"}</small></span>
                       <span style={{ textAlign: "right" }}>
-                        <strong className="transaction-amount">{formatMoney(product.currentBalance)}</strong>
+                        <strong className="transaction-amount" style={{ color: product.type === "credit_card" && Number(product.creditDebt) > 0 ? "#f87171" : undefined }}>{formatMoney(product.currentBalance)}</strong>
                         {product.type === "credit_card" && <small style={{ display: "block", color: Number(product.creditDebt) > 0 ? "#f87171" : "var(--muted)" }}>Задолженность: {formatMoney(product.creditDebt)} · Доступно: {formatMoney(product.availableCredit)}</small>}
                       </span>
                       <button type="button" className="pure-button ghost" aria-label="Изменить продукт" onClick={() => beginEditProduct(product)}><Pencil size={14} /></button>
