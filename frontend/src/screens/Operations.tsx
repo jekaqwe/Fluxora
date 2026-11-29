@@ -181,7 +181,7 @@ function Operations() {
             transferAccountId:
               kind === "transfer" || kind === "debt_payment" ? Number(transferAccountId) : 0,
             productId: productId ? Number(productId) : 0,
-            transferProductId: kind === "transfer" && transferProductId ? Number(transferProductId) : 0,
+            transferProductId: (kind === "transfer" || kind === "debt_payment") && transferProductId ? Number(transferProductId) : 0,
             comment,
             ...(editingId === null
               ? { idempotencyKey: crypto.randomUUID() }
