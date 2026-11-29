@@ -57,6 +57,14 @@ func TestCSVRowFingerprintIncludesFinancialAndEndpointMetadata(t *testing.T) {
 		TransferCreditLimit: "0", TransferCreditDebt: "0", Comment: "test",
 	}
 	original := csvRowFingerprint(base)
+	caseVariant := base
+	caseVariant.Title = strings.ToUpper(base.Title)
+	caseVariant.Category = strings.ToUpper(base.Category)
+	caseVariant.BankName = strings.ToUpper(base.BankName)
+	caseVariant.TransferAccountName = strings.ToUpper(base.TransferAccountName)
+	if got := csvRowFingerprint(caseVariant); got != original {
+		t.Fatal("case-only differences must not change CSV duplicate fingerprints")
+	}
 	base.Errors = []string{"preview-only diagnostic"}
 	if got := csvRowFingerprint(base); got != original {
 		t.Fatal("preview diagnostics must not affect duplicate fingerprints")
