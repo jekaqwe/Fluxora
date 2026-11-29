@@ -197,9 +197,16 @@ function Operations() {
   const formatCurrencyTotals = (operation: "income" | "expense" | "difference") => {
     const totals = new Map<string, bigint>();
     for (const item of items) {
+      const fee = (item.type === "transfer" || item.type === "exchange")
+        ? cents(item.bankFee || "0")
+        : 0n;
       if (operation === "income" && item.type !== "income") continue;
-      if (operation === "expense" && item.type !== "expense") continue;
-      if (operation === "difference" && item.type !== "income" && item.type !== "expense") continue;
+      if (operation === "expense" && item.type !== "expense" && fee === 0n) continue;
+      if (operation === "difference" && item.type !== "income" && item.type !== "expense" && fee === 0n) continue;
+      if (item.type === "transfer" || item.type === "exchange") {
+        if (fee > 0n) totals.set("RUB", (totals.get("RUB") || 0n) - fee);
+        continue;
+      }
       const currency = accounts.find((account) => account.id === item.accountId)?.currency || "RUB";
       const signedAmount = item.type === "expense" ? -cents(item.amount) : cents(item.amount);
       totals.set(currency, (totals.get(currency) || 0n) + signedAmount);
