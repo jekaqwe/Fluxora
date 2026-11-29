@@ -40,6 +40,50 @@ func TestValidateImportRow(t *testing.T) {
 	}
 }
 
+func TestCSVRowFingerprintIncludesFinancialAndEndpointMetadata(t *testing.T) {
+	base := importCSVRow{
+		Date: "2026-11-24", Title: "Transfer", Type: "exchange", Amount: "100",
+		BankFee: "5", SourceAmount: "100", DestinationAmount: "95", ExchangeRate: "1",
+		SourceCurrency: "RUB", DestinationCurrency: "USD", ExchangeRateDate: "2026-11-23",
+		Category: "Exchange", AccountID: 1, TransferAccountID: 2, ProductID: 3, TransferProductID: 4,
+		BankName: "Bank A", ExternalAccountKey: "source-key", AccountName: "Main",
+		AccountStructure: "ordinary", Currency: "RUB", InitialBalance: "1000",
+		ProductName: "Debit", ProductType: "debit_card", ProductInitialBalance: "1000",
+		CreditLimit: "0", CreditDebt: "0", CashInitialBalance: "20",
+		TransferBankName: "Bank B", TransferExternalAccountKey: "destination-key",
+		TransferAccountName: "Foreign", TransferAccountStructure: "foreign", TransferCurrency: "USD",
+		TransferInitialBalance: "50", TransferProductName: "Destination card",
+		TransferProductType: "debit_card", TransferProductInitialBalance: "50",
+		TransferCreditLimit: "0", TransferCreditDebt: "0", Comment: "test",
+	}
+	original := csvRowFingerprint(base)
+	base.Errors = []string{"preview-only diagnostic"}
+	if got := csvRowFingerprint(base); got != original {
+		t.Fatal("preview diagnostics must not affect duplicate fingerprints")
+	}
+	mutations := []struct {
+		name string
+		edit func(*importCSVRow)
+	}{
+		{"bank fee", func(row *importCSVRow) { row.BankFee = "6" }},
+		{"destination amount", func(row *importCSVRow) { row.DestinationAmount = "94" }},
+		{"exchange rate date", func(row *importCSVRow) { row.ExchangeRateDate = "2026-11-24" }},
+		{"source opening balance", func(row *importCSVRow) { row.InitialBalance = "2000" }},
+		{"destination account key", func(row *importCSVRow) { row.TransferExternalAccountKey = "other-key" }},
+		{"destination credit limit", func(row *importCSVRow) { row.TransferCreditLimit = "5000" }},
+	}
+	for _, mutation := range mutations {
+		t.Run(mutation.name, func(t *testing.T) {
+			changed := base
+			changed.Errors = nil
+			mutation.edit(&changed)
+			if got := csvRowFingerprint(changed); got == original {
+				t.Fatalf("%s was omitted from CSV duplicate fingerprint", mutation.name)
+			}
+		})
+	}
+}
+
 func TestSafeCSVCell(t *testing.T) {
 	cases := map[string]string{
 		"=1+1":          "'=1+1",
