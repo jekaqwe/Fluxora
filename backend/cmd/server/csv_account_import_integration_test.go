@@ -160,7 +160,15 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Travel card','debit_card',1200) RETURNING id`,userID,importedAccountID).Scan(&travelProductID); err != nil { t.Fatal(err) }
 	var standaloneAccountID, standaloneProductID int64
 	if err := database.QueryRow(context.Background(), `INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name,external_account_key) VALUES($1,'Main account','bank',0,'RUB','ordinary','Example Bank','Main|RUB') RETURNING id`,userID).Scan(&standaloneAccountID); err != nil { t.Fatal(err) }
-	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Основная карта','debit_card',1000) RETURNING id`,userID,standaloneAccountID).Scan(&standaloneProductID); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Основная карта','debit_card',10000) RETURNING id`,userID,standaloneAccountID).Scan(&standaloneProductID); err != nil { t.Fatal(err) }
+	var creditProductID int64
+	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance,credit_limit,credit_debt) VALUES($1,$2,'Credit card','credit_card',0,100000,30000) RETURNING id`,userID,importedAccountID).Scan(&creditProductID); err != nil { t.Fatal(err) }
+	financialCSV := "date,title,type,amount,category,accountId,productId,transferAccountId,transferProductId\\n" +
+		fmt.Sprintf("2026-11-23,CSV credit purchase,expense,2000,Shopping,%d,%d,0,0\\n",importedAccountID,creditProductID) +
+		fmt.Sprintf("2026-11-26,CSV own transfer,transfer,1000,Transfer,%d,%d,%d,0\\n",standaloneAccountID,standaloneProductID,savingsAccountID) +
+		fmt.Sprintf("2026-11-27,CSV debt payment,debt_payment,5000,Debt payment,%d,%d,%d,%d\\n",standaloneAccountID,standaloneProductID,importedAccountID,creditProductID)
+	financialImport := csvImportIntegrationRequest(t,database,token,financialCSV)
+	if financialImport.Code != http.StatusOK { t.Fatalf("CSV transfer/debt round-trip setup: status %d, body %s",financialImport.Code,financialImport.Body.String()) }
 	exportRequest := httptest.NewRequest(http.MethodGet, "/api/export.csv", nil)
 	exportRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
 	exportResponse := httptest.NewRecorder()
@@ -169,7 +177,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("CSV export: status %d, body %s", exportResponse.Code, exportResponse.Body.String())
 	}
 	exportedRows, _, err := parseImportCSVWithMappingStats(exportResponse.Body.Bytes(), nil)
-	if err != nil || len(exportedRows) != 9 {
+	if err != nil || len(exportedRows) != 13 {
 		t.Fatalf("exported CSV could not be parsed back: rows=%d err=%v", len(exportedRows), err)
 	}
 	var exportedTinkoff, exportedExchange, exportedCashSnapshot, exportedCashMovement bool
@@ -221,8 +229,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	var portableResult map[string]int
 	if err := json.Unmarshal(portableImport.Body.Bytes(), &portableResult); err != nil { t.Fatal(err) }
-	if portableResult["imported"] != 3 || portableResult["metadataImported"] != 6 {
-		t.Fatalf("portable CSV import result = %#v, want three operations and six metadata records", portableResult)
+	if portableResult["imported"] != 6 || portableResult["metadataImported"] != 7 {
+		t.Fatalf("portable CSV import result = %#v, want six financial rows and seven metadata records", portableResult)
 	}
 	var portableDestinationName, portableDestinationCurrency string
 	if err := database.QueryRow(context.Background(), `
@@ -249,7 +257,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM transactions WHERE user_id=$1", portableUserID).Scan(&portableTransactions); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", portableUserID).Scan(&portableAccounts); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", portableUserID).Scan(&portableProducts); err != nil { t.Fatal(err) }
-	if portableTransactions != 2 || portableAccounts != 4 || portableProducts != 3 {
+	if portableTransactions != 5 || portableAccounts != 4 || portableProducts != 4 {
 		t.Fatalf("repeat portable import created duplicates: transactions=%d accounts=%d products=%d", portableTransactions, portableAccounts, portableProducts)
 	}
 	var dormantBalance string
