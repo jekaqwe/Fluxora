@@ -31,14 +31,26 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	}
 	var result dashboardResponse
 	err = database.QueryRow(r.Context(), `
-		SELECT COALESCE(SUM(a.initial_balance + COALESCE((SELECT SUM(CASE
-			WHEN t.operation_type = 'income' AND t.account_id = a.id THEN t.amount
-			WHEN t.operation_type = 'expense' AND t.account_id = a.id THEN -t.amount
-			WHEN t.operation_type = 'transfer' AND t.account_id = a.id THEN -t.amount
-			WHEN t.operation_type = 'transfer' AND t.transfer_account_id = a.id THEN t.amount
-			ELSE 0 END) FROM transactions t
-			WHERE t.user_id = a.user_id AND (t.account_id = a.id OR t.transfer_account_id = a.id)), 0)), 0)::text
-		FROM accounts a WHERE a.user_id = $1
+		SELECT (
+			COALESCE((SELECT SUM(a.initial_balance + COALESCE((SELECT SUM(CASE
+				WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
+				WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount
+				WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount
+				WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+				ELSE 0 END) FROM transactions t
+				WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0))
+				FROM accounts a WHERE a.user_id=$1 AND a.currency='RUB' AND a.structure_type<>'ordinary'),0)
+			+
+			COALESCE((SELECT SUM(p.initial_balance + COALESCE((SELECT SUM(CASE
+				WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
+				WHEN t.operation_type='expense' AND t.product_id=p.id THEN -t.amount
+				WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount
+				WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
+				ELSE 0 END) FROM transactions t
+				WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0))
+				FROM account_products p JOIN accounts a ON a.id=p.account_id
+				WHERE p.user_id=$1 AND a.currency='RUB' AND a.structure_type='ordinary'),0)
+		)::text
 	`, userID).Scan(&result.TotalBalance)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать общий баланс"}`, http.StatusInternalServerError)
@@ -60,7 +72,7 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	}
 	rows, err := database.Query(r.Context(), `
 		SELECT id, title, operation_type, amount::text, category, operation_date,
-		       account_id, transfer_account_id, comment, created_at
+		       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
 		FROM transactions WHERE user_id = $1
 		ORDER BY operation_date DESC, id DESC LIMIT 5
 	`, userID)
