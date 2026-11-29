@@ -140,6 +140,20 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("CSV round-trip lost bank/product or exchange history: %#v", exportedRows)
 	}
 
+	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк обновлён","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
+	accountEditRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", importedAccountID), bytes.NewReader(accountEditPayload))
+	accountEditRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	accountEditResponse := httptest.NewRecorder()
+	accountsHandler(accountEditResponse, accountEditRequest, database)
+	if accountEditResponse.Code != http.StatusOK {
+		t.Fatalf("PATCH imported account metadata: status %d, body %s", accountEditResponse.Code, accountEditResponse.Body.String())
+	}
+	var editedAccount accountResponse
+	if err := json.Unmarshal(accountEditResponse.Body.Bytes(), &editedAccount); err != nil { t.Fatal(err) }
+	if editedAccount.BankName != "Т-Банк обновлён" {
+		t.Fatalf("bank name was not editable: %#v", editedAccount)
+	}
+
 	row := importCSVRow{
 		BankName: "Example Bank", ExternalAccountKey: "Main|RUB", AccountName: "Main account",
 		AccountStructure: "ordinary", Currency: "RUB", InitialBalance: "1000.00",
