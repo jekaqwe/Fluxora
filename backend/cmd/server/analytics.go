@@ -236,19 +236,19 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
        WHEN t.operation_type='transfer' THEN -t.amount-t.bank_fee
        WHEN t.operation_type='exchange' THEN -t.source_amount
        ELSE 0 END AS net
-    FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+    FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id AND a.status='active'
     WHERE t.user_id=$1 AND a.currency=$5 AND t.operation_date >= $2::date AND t.operation_date < $3::date
     UNION ALL
     SELECT t.operation_date,
       CASE WHEN t.operation_type='transfer' THEN t.amount WHEN t.operation_type='exchange' THEN t.destination_amount ELSE 0 END AS net
-    FROM transactions t JOIN accounts a ON a.id=t.transfer_account_id AND a.user_id=t.user_id
+    FROM transactions t JOIN accounts a ON a.id=t.transfer_account_id AND a.user_id=t.user_id AND a.status='active'
     WHERE t.user_id=$1 AND a.currency=$5 AND t.operation_type IN ('transfer','exchange')
       AND t.operation_date >= $2::date AND t.operation_date < $3::date
     UNION ALL
     SELECT m.operation_date,
       CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END AS net
     FROM cash_wallet_movements m
-    JOIN accounts a ON a.id=COALESCE(m.account_id,(SELECT p.account_id FROM account_products p WHERE p.id=m.product_id))
+    JOIN accounts a ON a.id=COALESCE(m.account_id,(SELECT p.account_id FROM account_products p WHERE p.id=m.product_id)) AND a.status='active'
     WHERE m.user_id=$1 AND a.currency=$5 AND m.operation_date >= $2::date AND m.operation_date < $3::date
    ) movements GROUP BY operation_date
   ), running AS (
