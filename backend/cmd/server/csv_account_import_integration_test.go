@@ -80,6 +80,13 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if importResult["imported"] != 1 {
 		t.Fatalf("CSV import result = %#v, want one imported row", importResult)
 	}
+	debitProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, func() int64 {
+		var id int64
+		_ = database.QueryRow(context.Background(), "SELECT id FROM account_products WHERE user_id=$1 AND name='Основная карта' ORDER BY id LIMIT 1", userID).Scan(&id)
+		return id
+	}()))
+	if err != nil { t.Fatalf("read imported debit product balance: %v", err) }
+	assertExchangeDecimal(t, debitProduct.CurrentBalance, "-100")
 	var importedAccountID, importedProductID int64
 	if err := database.QueryRow(context.Background(), "SELECT id FROM accounts WHERE user_id=$1 AND bank_name='Т-Банк' AND external_account_key='Black|RUB'", userID).Scan(&importedAccountID); err != nil {
 		t.Fatalf("Tinkoff account was not auto-created: %v", err)
@@ -124,6 +131,29 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if exchangeImport.Code != http.StatusOK {
 		t.Fatalf("CSV exchange import: status %d, body %s", exchangeImport.Code, exchangeImport.Body.String())
 	}
+	var savingsBalance, usdBalance string
+	if err := database.QueryRow(context.Background(), `
+		SELECT (a.initial_balance + COALESCE(SUM(CASE
+			WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
+			WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount
+			WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount
+			WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
+			WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee
+			WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+			ELSE 0 END),0))::text
+		FROM accounts a LEFT JOIN transactions t ON t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)
+		WHERE a.id=$1 GROUP BY a.id
+	`, savingsAccountID).Scan(&savingsBalance); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), `
+		SELECT (a.initial_balance + COALESCE(SUM(CASE
+			WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
+			WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+			ELSE 0 END),0))::text
+		FROM accounts a LEFT JOIN transactions t ON t.user_id=a.user_id AND t.transfer_account_id=a.id
+		WHERE a.id=$1 GROUP BY a.id
+	`, usdAccountID).Scan(&usdBalance); err != nil { t.Fatal(err) }
+	assertExchangeDecimal(t, savingsBalance, "0")
+	assertExchangeDecimal(t, usdBalance, "1243.75")
 	exportRequest := httptest.NewRequest(http.MethodGet, "/api/export.csv", nil)
 	exportRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
 	exportResponse := httptest.NewRecorder()
@@ -195,6 +225,17 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	if portableDestinationName != "CSV USD" || portableDestinationCurrency != "USD" {
 		t.Fatalf("portable exchange linked wrong destination: %s %s", portableDestinationName, portableDestinationCurrency)
+	}
+	portableRepeat := csvImportIntegrationRequest(t, database, portableToken, exportResponse.Body.String())
+	if portableRepeat.Code != http.StatusBadRequest {
+		t.Fatalf("repeat portable import should be blocked as duplicate: status %d, body %s", portableRepeat.Code, portableRepeat.Body.String())
+	}
+	var portableTransactions, portableAccounts, portableProducts int
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM transactions WHERE user_id=$1", portableUserID).Scan(&portableTransactions); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", portableUserID).Scan(&portableAccounts); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", portableUserID).Scan(&portableProducts); err != nil { t.Fatal(err) }
+	if portableTransactions != 2 || portableAccounts != 3 || portableProducts != 1 {
+		t.Fatalf("repeat portable import created duplicates: transactions=%d accounts=%d products=%d", portableTransactions, portableAccounts, portableProducts)
 	}
 
 	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк обновлён","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
@@ -274,6 +315,10 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	assertExchangeDecimal(t, creditLimit, "100000")
 	assertExchangeDecimal(t, creditDebt, "30000")
+	creditProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, creditCard.ProductID))
+	if err != nil { t.Fatalf("read imported credit product: %v", err) }
+	assertExchangeDecimal(t, creditProduct.CreditDebt, "30000")
+	assertExchangeDecimal(t, creditProduct.AvailableCredit, "70000")
 
 	foreign := importCSVRow{
 		BankName: "Т-Банк", ExternalAccountKey: "USD account|USD", AccountName: "USD account",
