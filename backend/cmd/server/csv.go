@@ -964,8 +964,8 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			if item.ProductID>0 { productID=&item.ProductID }
 			if item.TransferProductID>0 { transferProductID=&item.TransferProductID }
 			var destinationAccountID *int64
-			if item.Type=="transfer" || item.Type=="debt_payment" { destinationAccountID=&item.TransferAccountID }
-			if message:=validateTransactionEndpoints(r.Context(),tx,userID,item.AccountID,productID,destinationAccountID,transferProductID,item.Type,item.Amount,"0"); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
+			if item.Type=="transfer" || item.Type=="debt_payment" || item.Type=="exchange" { destinationAccountID=&item.TransferAccountID }
+			if message:=validateTransactionEndpoints(r.Context(),tx,userID,item.AccountID,productID,destinationAccountID,transferProductID,item.Type,item.Amount,item.BankFee); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
 			if message:=validateProductOperationType(r.Context(),tx,userID,item.Type,productID,transferProductID); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
 			if item.Type=="expense" && productID!=nil {
 				if err:=ensureCreditLimit(r.Context(),tx,userID,*productID,item.Amount,0); err!=nil { http.Error(w,`{"error":"Покупка превышает доступный кредитный лимит"}`,409); return }
@@ -974,7 +974,24 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				if transferProductID==nil { http.Error(w,`{"error":"Для погашения долга выберите кредитный продукт"}`,400); return }
 				if err:=validateDebtPayment(r.Context(),tx,userID,item.AccountID,productID,*transferProductID,item.Amount,0); err!=nil { http.Error(w,`{"error":"Недостаточно средств или задолженности для погашения"}`,409); return }
 			}
-			tag, err := tx.Exec(r.Context(), `INSERT INTO transactions(user_id,account_id,transfer_account_id,product_id,transfer_product_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,NULLIF($3,0),$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12) ON CONFLICT(user_id,idempotency_key) DO NOTHING`, userID, item.AccountID, item.TransferAccountID, productID, transferProductID, item.Title, item.Type, item.Amount, item.Category, date, item.Comment, key)
+			if item.Type=="exchange" {
+				if err:=validateExchangeSourceBalance(r.Context(),tx,userID,item.AccountID,productID,item.Amount,0); err!=nil {
+					http.Error(w,`{"error":"Недостаточно средств на исходном счёте обмена"}`,409); return
+				}
+			}
+			tag, err := tx.Exec(r.Context(), `INSERT INTO transactions(
+				user_id,account_id,transfer_account_id,product_id,transfer_product_id,title,operation_type,amount,bank_fee,
+				source_amount,destination_amount,exchange_rate,source_currency,destination_currency,exchange_rate_date,
+				category,operation_date,comment,idempotency_key
+			) VALUES(
+				$1,$2,NULLIF($3,0),$4,$5,$6,$7,$8::numeric,$9::numeric,
+				NULLIF($10,'')::numeric,NULLIF($11,'')::numeric,NULLIF($12,'')::numeric,
+				NULLIF($13,''),NULLIF($14,''),NULLIF($15,'')::date,
+				$16,$17,$18,$19
+			) ON CONFLICT(user_id,idempotency_key) DO NOTHING`,
+				userID, item.AccountID, item.TransferAccountID, productID, transferProductID, item.Title, item.Type,
+				item.Amount, item.BankFee, item.SourceAmount, item.DestinationAmount, item.ExchangeRate,
+				item.SourceCurrency, item.DestinationCurrency, item.ExchangeRateDate, item.Category, date, item.Comment, key)
 			if err != nil {
 				http.Error(w, `{"error":"Не удалось импортировать строки"}`, 500)
 				return
