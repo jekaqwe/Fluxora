@@ -152,7 +152,7 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
    )
   `,id,userID).Scan(&hasFunds)
   if err != nil { http.Error(w, `{"error":"Не удалось проверить остаток продукта"}`, http.StatusInternalServerError); return }
-  if hasFunds { http.Error(w, `{"error":"Нельзя удалить продукт с остатком, кредитным лимитом или задолженностью. Сначала закройте продукт и обнулите его показатели."}`, http.StatusConflict); return }
+  if hasFunds { http.Error(w, `{"error":"Нельзя удалить продукт с остатком или задолженностью. Сначала обнулите его показатели."}`, http.StatusConflict); return }
   tag, err := database.Exec(r.Context(),"DELETE FROM account_products WHERE id=$1 AND user_id=$2",id,userID)
   if err != nil { http.Error(w, `{"error":"Нельзя удалить продукт, пока с ним связана история операций"}`, http.StatusConflict); return }
   if tag.RowsAffected()==0 { http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return }
