@@ -64,6 +64,9 @@ function Accounts() {
   const [cashProductId, setCashProductId] = useState("");
   const [cashAmount, setCashAmount] = useState("");
   const [cashTitle, setCashTitle] = useState("");
+  const [repayTarget, setRepayTarget] = useState<Product | null>(null);
+  const [repaySourceProductId, setRepaySourceProductId] = useState("");
+  const [repayAmount, setRepayAmount] = useState("");
   const [name, setName] = useState("");
   const [structureType, setStructureType] = useState<StructureType>("ordinary");
   const [currency, setCurrency] = useState<Currency>("RUB");
@@ -190,6 +193,50 @@ function Accounts() {
     setProductBalance(product.initialBalance);
     setCreditLimit(product.creditLimit);
     setCreditDebt(product.creditDebt);
+  };
+
+  const beginRepayment = (target: Product) => {
+    const source = Object.values(products).flat().find((product) => product.type === "debit_card" && product.id !== target.id);
+    setRepayTarget(target);
+    setRepaySourceProductId(String(source?.id || ""));
+    setRepayAmount("");
+  };
+
+  const submitRepayment = async () => {
+    if (!repayTarget || !repaySourceProductId) return;
+    const source = Object.values(products).flat().find((product) => String(product.id) === repaySourceProductId);
+    if (!source) return;
+    setError("");
+    setSaving(true);
+    try {
+      const response = await fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Погашение задолженности",
+          type: "debt_payment",
+          amount: repayAmount.replace(",", "."),
+          category: "Погашение кредита",
+          date: new Date().toISOString().slice(0, 10),
+          accountId: source.accountId,
+          transferAccountId: repayTarget.accountId,
+          productId: source.id,
+          transferProductId: repayTarget.id,
+          comment: "",
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Не удалось погасить задолженность");
+      setRepayTarget(null);
+      setRepaySourceProductId("");
+      setRepayAmount("");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ошибка погашения задолженности");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const moveCash = async () => {
@@ -343,6 +390,7 @@ function Accounts() {
                       <span style={{ textAlign: "right" }}>
                         <strong className="transaction-amount" style={{ color: product.type === "credit_card" && Number(product.creditDebt) > 0 ? "#f87171" : undefined }}>{formatMoney(product.currentBalance)}</strong>
                         {product.type === "credit_card" && <small style={{ display: "block", color: Number(product.creditDebt) > 0 ? "#f87171" : "var(--muted)" }}>Задолженность: {formatMoney(product.creditDebt)} · Лимит: {formatMoney(product.creditLimit)} · Доступно: {formatMoney(product.availableCredit)}</small>}
+                        {product.type === "credit_card" && Number(product.creditDebt) > 0 && <button type="button" className="pure-button secondary" style={{ marginTop: 6 }} onClick={() => beginRepayment(product)}>Погасить задолженность</button>}
                       </span>
                       <button type="button" className="pure-button ghost" aria-label="Изменить продукт" onClick={() => beginEditProduct(product)}><Pencil size={14} /></button>
                       <button type="button" className="pure-button ghost" aria-label="Удалить продукт" onClick={() => setConfirmDeleteId(product.id)}><Trash2 size={14} /></button>
@@ -356,6 +404,24 @@ function Accounts() {
           )}
         </Panel>
       </div>
+      {repayTarget && <div style={{ marginTop: 16 }}>
+        <Panel title="Погашение задолженности" subtitle={repayTarget.name}>
+          <div className="pure-grid two">
+            <label className="form-label">Списать с дебетового продукта
+              <select className="pure-select" value={repaySourceProductId} onChange={(e) => setRepaySourceProductId(e.target.value)}>
+                {Object.values(products).flat().filter((product) => product.type === "debit_card" && product.id !== repayTarget.id).map((product) => <option key={product.id} value={product.id}>{items.find((account) => account.id === product.accountId)?.name} · {product.name} · {formatMoney(product.currentBalance)}</option>)}
+              </select>
+            </label>
+            <label className="form-label">Сумма погашения, ₽
+              <input className="pure-input" inputMode="decimal" value={repayAmount} onChange={(e) => setRepayAmount(e.target.value)} placeholder="0.00" />
+            </label>
+          </div>
+          <div className="form-row" style={{ marginTop: 12 }}>
+            <button type="button" className="pure-button" disabled={saving || !repaySourceProductId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(repayAmount) || Number(repayAmount.replace(",", ".")) <= 0 || Number(repayAmount.replace(",", ".")) > Number(repayTarget.creditDebt)} onClick={() => void submitRepayment()}>{saving ? "Погашение…" : "Погасить"}</button>
+            <button type="button" className="pure-button ghost" onClick={() => setRepayTarget(null)}>Отмена</button>
+          </div>
+        </Panel>
+      </div>}
       {productAccountId !== null && <div style={{ marginTop: 16 }}>
         <Panel title={editingProduct ? "Изменить продукт" : "Новый продукт"} subtitle="Дебетовая карта хранит собственный остаток, кредитная карта отдельно хранит долг и лимит">
           <div className="pure-grid two">
