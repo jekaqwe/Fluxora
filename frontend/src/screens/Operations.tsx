@@ -14,12 +14,15 @@ import RecurringPanel from "./RecurringPanel";
 import CSVTools from "./CSVTools";
 
 type OperationType = "income" | "expense" | "transfer";
+type Product = { id: number; accountId: number; name: string; type: "debit_card" | "credit_card" };
 type Account = {
   id: number;
   name: string;
   type: string;
+  structureType: "ordinary" | "savings" | "foreign";
   initialBalance: string;
-  currency: "RUB";
+  currency: string;
+  products: Product[];
 };
 type Tx = {
   id: number;
@@ -30,6 +33,8 @@ type Tx = {
   date: string;
   accountId: number;
   transferAccountId?: number;
+  productId?: number;
+  transferProductId?: number;
   comment: string;
 };
 const cents = (value: string) => {
@@ -72,6 +77,8 @@ const typeLabels: Record<OperationType, string> = {
 function Operations() {
   const [items, setItems] = useState<Tx[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [productId, setProductId] = useState("");
+  const [transferProductId, setTransferProductId] = useState("");
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -98,16 +105,26 @@ function Operations() {
       ]);
       if (!txResponse.ok || !accountResponse.ok)
         throw new Error("Не удалось загрузить финансовые данные");
-      const [txData, accountData] = await Promise.all([
+      const [txData, rawAccounts] = await Promise.all([
         txResponse.json(),
         accountResponse.json(),
       ]);
+      const accountData: Account[] = await Promise.all(rawAccounts.map(async (account: Omit<Account, "products">) => {
+        if (account.structureType !== "ordinary") return { ...account, products: [] };
+        const response = await fetch(`/api/products?accountId=${account.id}`);
+        if (!response.ok) throw new Error("Не удалось загрузить продукты счетов");
+        return { ...account, products: await response.json() as Product[] };
+      }));
       setItems(txData);
       setAccounts(accountData);
-      if (accountData.length && !accountId)
+      if (accountData.length && !accountId) {
         setAccountId(String(accountData[0].id));
-      if (accountData.length > 1 && !transferAccountId)
+        setProductId(String(accountData[0].products[0]?.id || ""));
+      }
+      if (accountData.length > 1 && !transferAccountId) {
         setTransferAccountId(String(accountData[1].id));
+        setTransferProductId(String(accountData[1].products[0]?.id || ""));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка загрузки");
     }
@@ -162,6 +179,8 @@ function Operations() {
             accountId: Number(accountId),
             transferAccountId:
               kind === "transfer" ? Number(transferAccountId) : 0,
+            productId: productId ? Number(productId) : 0,
+            transferProductId: kind === "transfer" && transferProductId ? Number(transferProductId) : 0,
             comment,
             ...(editingId === null
               ? { idempotencyKey: crypto.randomUUID() }
@@ -197,6 +216,8 @@ function Operations() {
     setCategory(item.category);
     setDate(item.date);
     setAccountId(String(item.accountId));
+    setProductId(item.productId ? String(item.productId) : "");
+    setTransferProductId(item.transferProductId ? String(item.transferProductId) : "");
     setTransferAccountId(
       item.transferAccountId ? String(item.transferAccountId) : "",
     );
@@ -336,7 +357,11 @@ function Operations() {
                     <select
                       className="pure-select"
                       value={accountId}
-                      onChange={(e) => setAccountId(e.target.value)}
+                      onChange={(e) => {
+                        setAccountId(e.target.value);
+                        const next = accounts.find((a) => String(a.id) === e.target.value);
+                        setProductId(String(next?.products[0]?.id || ""));
+                      }}
                     >
                       {accounts.map((a) => (
                         <option key={a.id} value={a.id}>
@@ -345,13 +370,26 @@ function Operations() {
                       ))}
                     </select>
                   </label>
+                  {accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && (
+                    <label className="form-label">
+                      Продукт
+                      <select className="pure-select" value={productId} onChange={(e) => setProductId(e.target.value)}>
+                        <option value="">Выберите продукт</option>
+                        {(accounts.find((a) => String(a.id) === accountId)?.products || []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.type === "credit_card" ? " · кредитная" : ""}</option>)}
+                      </select>
+                    </label>
+                  )}
                   {kind === "transfer" && (
                     <label className="form-label">
                       На какой счёт
                       <select
                         className="pure-select"
                         value={transferAccountId}
-                        onChange={(e) => setTransferAccountId(e.target.value)}
+                        onChange={(e) => {
+                          setTransferAccountId(e.target.value);
+                          const next = accounts.find((a) => String(a.id) === e.target.value);
+                          setTransferProductId(String(next?.products[0]?.id || ""));
+                        }}
                       >
                         {accounts
                           .filter((a) => String(a.id) !== accountId)
@@ -360,6 +398,15 @@ function Operations() {
                               {a.name}
                             </option>
                           ))}
+                      </select>
+                    </label>
+                  )}
+                  {kind === "transfer" && accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && (
+                    <label className="form-label">
+                      Продукт получения
+                      <select className="pure-select" value={transferProductId} onChange={(e) => setTransferProductId(e.target.value)}>
+                        <option value="">Выберите продукт</option>
+                        {(accounts.find((a) => String(a.id) === transferAccountId)?.products || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
                     </label>
                   )}
@@ -380,8 +427,10 @@ function Operations() {
                       saving ||
                       !title.trim() ||
                       !isPositiveAmount(amount) ||
+                      (accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && !productId) ||
                       (kind === "transfer" &&
-                        (!transferAccountId || transferAccountId === accountId))
+                        (!transferAccountId || transferAccountId === accountId ||
+                         (accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && !transferProductId)))
                     }
                     onClick={() => void add()}
                   >
