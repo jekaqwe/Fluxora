@@ -759,6 +759,10 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			http.Error(w, `{"error":"Нельзя удалить операцию: это приведёт к отрицательному остатку или превышению кредитного лимита"}`, http.StatusConflict)
 			return
 		}
+		if _, err := tx.Exec(r.Context(), `UPDATE recurring_occurrences SET status='skipped',transaction_id=NULL WHERE transaction_id=$1 AND user_id=$2 AND status='confirmed'`, id, userID); err != nil {
+			http.Error(w, `{"error":"Не удалось обновить историю регулярных операций"}`, http.StatusInternalServerError)
+			return
+		}
 		if _, err := tx.Exec(r.Context(), "DELETE FROM transactions WHERE id = $1 AND user_id = $2", id, userID); err != nil {
 			http.Error(w, `{"error":"Не удалось удалить операцию"}`, http.StatusInternalServerError)
 			return
