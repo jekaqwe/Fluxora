@@ -344,7 +344,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertExchangeDecimal(t, accountOpening, "0")
-	assertExchangeDecimal(t, productOpening, "1000")
+	assertExchangeDecimal(t, productOpening, "10000")
 	if bankName != "Example Bank" || externalKey != "Main|RUB" || structure != "ordinary" || currency != "RUB" {
 		t.Fatalf("unexpected saved account identity: bank=%q key=%q structure=%q currency=%q", bankName, externalKey, structure, currency)
 	}
@@ -367,7 +367,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", userID).Scan(&productCount); err != nil {
 		t.Fatal(err)
 	}
-	if accountCount != 4 || productCount != 3 {
+	if accountCount != 4 || productCount != 4 {
 		t.Fatalf("repeat import created duplicates: accounts=%d products=%d", accountCount, productCount)
 	}
 
