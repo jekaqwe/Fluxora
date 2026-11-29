@@ -396,7 +396,7 @@ function Operations() {
                       placeholder="0.00"
                     />
                   </label>
-                  {(kind === "transfer" || kind === "exchange") && (
+                  {(kind === "exchange" || (kind === "transfer" && accounts.find((a) => String(a.id) === accountId)?.currency === "RUB")) && (
                     <label className="form-label">
                       Комиссия банка, ₽
                       <input className="pure-input" inputMode="decimal" value={bankFee} onChange={(e) => setBankFee(e.target.value)} placeholder="0.00" />
