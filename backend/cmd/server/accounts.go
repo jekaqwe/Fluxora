@@ -250,10 +250,14 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			(initial_balance + COALESCE((SELECT SUM(CASE
 			    WHEN t.operation_type = 'income' AND t.account_id = accounts.id THEN t.amount
 			    WHEN t.operation_type = 'expense' AND t.account_id = accounts.id THEN -t.amount
-			    WHEN t.operation_type = 'transfer' AND t.account_id = accounts.id THEN -t.amount
+			    WHEN t.operation_type = 'debt_payment' AND t.account_id = accounts.id THEN -t.amount
+			    WHEN t.operation_type = 'transfer' AND t.account_id = accounts.id THEN -t.amount - t.bank_fee
 			    WHEN t.operation_type = 'transfer' AND t.transfer_account_id = accounts.id THEN t.amount
+			    WHEN t.operation_type = 'exchange' AND t.account_id = accounts.id THEN -t.source_amount
+			    WHEN t.operation_type = 'exchange' AND t.transfer_account_id = accounts.id THEN t.destination_amount
 			    ELSE 0 END) FROM transactions t
-			    WHERE t.user_id = accounts.user_id AND (t.account_id = accounts.id OR t.transfer_account_id = accounts.id)), 0))::text,
+			    WHERE t.user_id = accounts.user_id AND (t.account_id = accounts.id OR t.transfer_account_id = accounts.id)), 0)
+			 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=accounts.user_id AND m.account_id=accounts.id),0))::text,
 			currency, structure_type, icon, color, status, created_at
 		`, accountID, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency, input.BankName, existingStructure, existingCurrency).Scan(
 			&item.ID, &item.Name, &item.BankName, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt,
