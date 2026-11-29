@@ -487,10 +487,10 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertExchangeDecimal(t, recurringProduct.CurrentBalance, "50")
+	assertExchangeDecimal(t, recurringProduct.CurrentBalance, "75")
 	overdraftRecurring := recurring
 	overdraftRecurring.Title = "Recurring overdraft test"
-	overdraftRecurring.Amount = "100"
+	overdraftRecurring.Amount = "150"
 	overdraftRecurring.NextDate = recurringDate
 	overdraftRecurringResponse := recurringIntegrationRequest(t, database, token, overdraftRecurring)
 	if overdraftRecurringResponse.Code != http.StatusCreated {
