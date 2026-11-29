@@ -453,7 +453,12 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			CreditLimit: normalizeImportAmount(value("creditLimit"), false),
 			CreditDebt: normalizeImportAmount(value("creditDebt"), false),
 			TransferBankName: value("transferBankName"), TransferExternalAccountKey: value("transferExternalAccountKey"),
-			TransferAccountName: value("transferAccountName"), TransferAccountStructure: normalizeImportedAccountStructure(value("transferAccountStructure"), strings.ToUpper(value("transferCurrency"))),
+			TransferAccountName: value("transferAccountName"),
+			TransferAccountStructure: func() string {
+				structure, transferCurrency := value("transferAccountStructure"), strings.ToUpper(strings.TrimSpace(value("transferCurrency")))
+				if structure != "" || transferCurrency != "" { return normalizeImportedAccountStructure(structure, transferCurrency) }
+				return ""
+			}(),
 			TransferCurrency: strings.ToUpper(strings.TrimSpace(value("transferCurrency"))), TransferInitialBalance: normalizeImportAmount(value("transferInitialBalance"), false),
 			TransferProductName: value("transferProductName"), TransferProductType: normalizeImportedProductType(value("transferProductType")),
 			TransferProductInitialBalance: normalizeImportAmount(value("transferProductInitialBalance"), false),
