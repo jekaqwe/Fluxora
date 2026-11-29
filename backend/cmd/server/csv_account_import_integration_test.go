@@ -1,7 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
 	"fmt"
 	"os"
 	"testing"
@@ -9,6 +15,22 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func csvImportIntegrationRequest(t *testing.T, database *pgxpool.Pool, token, csvText string) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	file, err := writer.CreateFormFile("file", "statement.csv")
+	if err != nil { t.Fatal(err) }
+	if _, err := file.Write([]byte(csvText)); err != nil { t.Fatal(err) }
+	if err := writer.Close(); err != nil { t.Fatal(err) }
+	request := httptest.NewRequest(http.MethodPost, "/api/import/confirm", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	csvHandler(response, request, database)
+	return response
+}
 
 func TestCSVAccountImportIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
@@ -35,6 +57,42 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	defer func() {
 		_, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", userID)
 	}()
+	token := "csv-import-integration-" + suffix
+	tokenHash := sha256.Sum256([]byte(token))
+	if _, err := database.Exec(context.Background(), "INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)", userID, hex.EncodeToString(tokenHash[:]), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Exercise the real multipart import endpoint with a Tinkoff statement.
+	statement := "\uFEFFИмя счёта;Дата операции;Сумма операции;Валюта операции;Сумма в валюте счёта;Валюта счёта;Статус;Категория по-умолчанию;Описание;Сообщение;Учёт в аналитике\n" +
+		"Black;24.11.2026 10:00:00;-100,00;RUB;-100,00;RUB;Ок;Покупки;Тестовая покупка;;Да\n"
+	imported := csvImportIntegrationRequest(t, database, token, statement)
+	if imported.Code != http.StatusOK {
+		t.Fatalf("CSV confirm: status %d, body %s", imported.Code, imported.Body.String())
+	}
+	var importResult map[string]int
+	if err := json.Unmarshal(imported.Body.Bytes(), &importResult); err != nil { t.Fatal(err) }
+	if importResult["imported"] != 1 {
+		t.Fatalf("CSV import result = %#v, want one imported row", importResult)
+	}
+	var importedAccountID, importedProductID int64
+	if err := database.QueryRow(context.Background(), "SELECT id FROM accounts WHERE user_id=$1 AND bank_name='Т-Банк' AND external_account_key='Black|RUB'", userID).Scan(&importedAccountID); err != nil {
+		t.Fatalf("Tinkoff account was not auto-created: %v", err)
+	}
+	if err := database.QueryRow(context.Background(), "SELECT id FROM account_products WHERE user_id=$1 AND account_id=$2 AND name='Основная карта' AND product_type='debit_card'", userID, importedAccountID).Scan(&importedProductID); err != nil {
+		t.Fatalf("default debit product was not auto-created: %v", err)
+	}
+	repeatedImport := csvImportIntegrationRequest(t, database, token, statement)
+	if repeatedImport.Code != http.StatusBadRequest {
+		t.Fatalf("repeated CSV import should be blocked as duplicate: status %d, body %s", repeatedImport.Code, repeatedImport.Body.String())
+	}
+	var importedRows, accountsAfterRepeat, productsAfterRepeat int
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM transactions WHERE user_id=$1", userID).Scan(&importedRows); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", userID).Scan(&accountsAfterRepeat); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", userID).Scan(&productsAfterRepeat); err != nil { t.Fatal(err) }
+	if importedRows != 1 || accountsAfterRepeat != 1 || productsAfterRepeat != 1 {
+		t.Fatalf("repeat CSV import created duplicates: transactions=%d accounts=%d products=%d", importedRows, accountsAfterRepeat, productsAfterRepeat)
+	}
 
 	row := importCSVRow{
 		BankName: "Т-Банк", ExternalAccountKey: "Black|RUB", AccountName: "Black",
