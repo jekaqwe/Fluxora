@@ -87,6 +87,14 @@ func main() {
 		accountsHandler(w, r, db)
 	})
 
+	// Продукты банковских счетов
+	http.HandleFunc("/api/products", func(w http.ResponseWriter, r *http.Request) {
+		productsHandler(w, r, db)
+	})
+	http.HandleFunc("/api/products/", func(w http.ResponseWriter, r *http.Request) {
+		productsHandler(w, r, db)
+	})
+
 	// Финансовые операции
 	http.HandleFunc("/api/transactions", func(w http.ResponseWriter, r *http.Request) {
 		transactionsHandler(w, r, db)
