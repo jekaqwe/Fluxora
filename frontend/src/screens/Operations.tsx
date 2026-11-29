@@ -423,7 +423,7 @@ function Operations() {
                       </select>
                     </label>
                   )}
-                  {(kind === "transfer" || kind === "debt_payment") && (
+                  {(kind === "transfer" || kind === "debt_payment" || kind === "exchange") && (
                     <label className="form-label">
                       На какой счёт
                       <select
@@ -449,7 +449,7 @@ function Operations() {
                       </select>
                     </label>
                   )}
-                  {(kind === "transfer" || kind === "debt_payment") && accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && (
+                  {(kind === "transfer" || kind === "debt_payment" || kind === "exchange") && accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && (
                     <label className="form-label">
                       Продукт получения
                       <select className="pure-select" value={transferProductId} onChange={(e) => setTransferProductId(e.target.value)}>
@@ -550,7 +550,7 @@ function Operations() {
         <div className="transaction-list operations-history-list">
           {paginatedVisible.map((item) => {
             const isIncome = item.type === "income";
-            const isTransfer = item.type === "transfer" || item.type === "debt_payment";
+            const isTransfer = item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange";
             const sourceAccount = accounts.find((a) => a.id === item.accountId);
             const destinationAccount = accounts.find((a) => a.id === item.transferAccountId);
             const account = sourceAccount?.name || "Счёт";
