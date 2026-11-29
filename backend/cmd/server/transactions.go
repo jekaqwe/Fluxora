@@ -146,6 +146,19 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	return ""
 }
 
+func prepareExchangeSnapshot(ctx context.Context, tx pgx.Tx, userID int64, sourceAccountID, destinationAccountID int64, amount, bankFee string) (string, string, string, string, string, string, error) {
+	var sourceCurrency, destinationCurrency string
+	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден исходный счёт") }
+	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", destinationAccountID, userID).Scan(&destinationCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден счёт получения") }
+	rateCurrency := sourceCurrency
+	if sourceCurrency == "RUB" { rateCurrency = destinationCurrency }
+	rate, err := getCBRExchangeRate(ctx, rateCurrency)
+	if err != nil { return "", "", "", "", "", "", err }
+	destinationAmount, err := calculateExchangeDestination(amount, bankFee, rate.Rate, sourceCurrency, destinationCurrency)
+	if err != nil { return "", "", "", "", "", "", err }
+	return amount, destinationAmount, rate.Rate, sourceCurrency, destinationCurrency, rate.RateDate, nil
+}
+
 func validateProductOperationType(ctx context.Context, tx pgx.Tx, userID int64, operationType string, sourceProductID, destinationProductID *int64) string {
 	if operationType != "transfer" && operationType != "exchange" && operationType != "income" { return "" }
 	var invalid bool
@@ -336,12 +349,21 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	
 		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
-			INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, bank_fee, category, operation_date, comment, idempotency_key)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10,$11,$12,$13)
+			var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate any
+		if input.Type == "exchange" && !idempotencyAlreadyUsed {
+			src, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeErr := prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
+			if exchangeErr != nil { http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway); return }
+			parsedRateDate, parseErr := time.Parse("2006-01-02", rateDate)
+			if parseErr != nil { http.Error(w, `{"error":"Некорректная дата курса"}`, http.StatusInternalServerError); return }
+			sourceAmount, destinationAmount, exchangeRate = src, dst, rate
+			sourceCurrency, destinationCurrency, exchangeRateDate = srcCurrency, dstCurrency, parsedRateDate
+		}
+		INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, bank_fee, category, operation_date, comment, idempotency_key, source_amount, destination_amount, exchange_rate, source_currency, destination_currency, exchange_rate_date)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10,$11,$12,$13,$14::numeric,$15::numeric,$16::numeric,$17,$18,$19::date)
 			ON CONFLICT (user_id, idempotency_key) DO NOTHING
 			RETURNING id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
 			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at, COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''), COALESCE(exchange_rate::text,''), COALESCE(source_currency,''), COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
-		`, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment, input.IdempotencyKey))
+		`, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment, input.IdempotencyKey, sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate))
 		created := true
 		if err == pgx.ErrNoRows {
 			created = false
@@ -503,12 +525,21 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			}
 		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
-			UPDATE transactions SET account_id=$3, transfer_account_id=$4, product_id=$5, transfer_product_id=$6,
-				title=$7, operation_type=$8, amount=$9::numeric, bank_fee=$10::numeric, category=$11, operation_date=$12, comment=$13, updated_at=NOW()
+			var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate any
+		if input.Type == "exchange" {
+			src, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeErr := prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
+			if exchangeErr != nil { http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway); return }
+			parsedRateDate, parseErr := time.Parse("2006-01-02", rateDate)
+			if parseErr != nil { http.Error(w, `{"error":"Некорректная дата курса"}`, http.StatusInternalServerError); return }
+			sourceAmount, destinationAmount, exchangeRate = src, dst, rate
+			sourceCurrency, destinationCurrency, exchangeRateDate = srcCurrency, dstCurrency, parsedRateDate
+		}
+		UPDATE transactions SET account_id=$3, transfer_account_id=$4, product_id=$5, transfer_product_id=$6,
+				title=$7, operation_type=$8, amount=$9::numeric, bank_fee=$10::numeric, category=$11, operation_date=$12, comment=$13, source_amount=$14::numeric, destination_amount=$15::numeric, exchange_rate=$16::numeric, source_currency=$17, destination_currency=$18, exchange_rate_date=$19::date, updated_at=NOW()
 			WHERE id=$1 AND user_id=$2
 			RETURNING id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
 			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at, COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''), COALESCE(exchange_rate::text,''), COALESCE(source_currency,''), COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
-		`, id, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment))
+		`, id, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment, sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate))
 		if err != nil {
 			http.Error(w, `{"error":"Операция не найдена или не удалось сохранить изменения"}`, http.StatusNotFound)
 			return
