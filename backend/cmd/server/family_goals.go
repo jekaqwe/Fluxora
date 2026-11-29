@@ -426,7 +426,23 @@ func familyGoalEntriesHandler(w http.ResponseWriter, r *http.Request, database *
 	}
 	if in.TransactionID > 0 {
 		var linkedID int64
-		if err := tx.QueryRow(r.Context(), `SELECT id FROM transactions WHERE id=$1 AND user_id=$2 AND amount=$3::numeric AND operation_type=CASE WHEN $4='withdrawal' THEN 'income' ELSE 'expense' END FOR UPDATE`, in.TransactionID, userID, in.Amount, in.EntryType).Scan(&linkedID); err != nil {
+		if err := tx.QueryRow(r.Context(), `
+			SELECT t.id
+			FROM transactions t
+			JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.id=$1 AND t.user_id=$2 AND t.amount=$3::numeric
+			  AND t.operation_type=CASE WHEN $4='withdrawal' THEN 'income' ELSE 'expense' END
+			  AND a.currency='RUB'
+			  AND (
+				(a.structure_type='ordinary' AND EXISTS (
+					SELECT 1 FROM account_products p
+					WHERE p.id=t.product_id AND p.account_id=a.id
+					  AND p.user_id=a.user_id AND p.product_type='debit_card'
+				))
+				OR (a.structure_type='savings' AND t.product_id IS NULL)
+			  )
+			FOR UPDATE OF t
+		`, in.TransactionID, userID, in.Amount, in.EntryType).Scan(&linkedID); err != nil {
 			http.Error(w, `{"error":"Связанная операция не найдена или её сумма и тип не совпадают с пополнением"}`, 400)
 			return
 		}
