@@ -147,6 +147,19 @@ func recurringIntegrationRequest(t *testing.T, database *pgxpool.Pool, token str
 	return response
 }
 
+func familyGoalEntryIntegrationRequest(t *testing.T, database *pgxpool.Pool, token string, userID, goalID int64, input familyGoalEntryPayload) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/family/goals/%d/entries", goalID), bytes.NewReader(encoded))
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	familyGoalsHandler(response, request, database, userID)
+	return response
+}
+
 func TestExchangeAPIIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
 		t.Skip("set FLUXORA_INTEGRATION_TESTS=1 after applying database migrations")
@@ -319,6 +332,57 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	archivedGoalEntry.IdempotencyKey = "goal-archived-" + suffix
 	if response := goalEntryIntegrationRequest(t, database, token, goalID, archivedGoalEntry); response.Code != http.StatusBadRequest {
 		t.Fatalf("goal contribution to archived account: status %d, body %s", response.Code, response.Body.String())
+	}
+
+	var familyID, familyGoalID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO families(name,owner_id) VALUES('Family goal integration',$1) RETURNING id
+	`, userID).Scan(&familyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO family_members(family_id,user_id,role) VALUES($1,$2,'owner')
+	`, familyID, userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO family_goals(family_id,created_by,title,target_amount,starting_amount,priority,status)
+		VALUES($1,$2,'Family goal payment integration',1000,0,'medium','active') RETURNING id
+	`, familyID, userID).Scan(&familyGoalID); err != nil {
+		t.Fatal(err)
+	}
+	overdraftFamilyEntry := familyGoalEntryPayload{
+		Amount: "100", EntryType: "contribution", AccountID: debtAccountID,
+		ProductID: debtProductID, IdempotencyKey: "family-overdraft-" + suffix,
+	}
+	if response := familyGoalEntryIntegrationRequest(t, database, token, userID, familyGoalID, overdraftFamilyEntry); response.Code != http.StatusConflict {
+		t.Fatalf("family goal contribution overdraft: status %d, body %s", response.Code, response.Body.String())
+	}
+	validFamilyEntry := overdraftFamilyEntry
+	validFamilyEntry.Amount = "25"
+	validFamilyEntry.IdempotencyKey = "family-valid-" + suffix
+	if response := familyGoalEntryIntegrationRequest(t, database, token, userID, familyGoalID, validFamilyEntry); response.Code != http.StatusCreated {
+		t.Fatalf("valid family goal contribution: status %d, body %s", response.Code, response.Body.String())
+	}
+	familyDebitProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, debtProductID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, familyDebitProduct.CurrentBalance, "25")
+	if response := familyGoalEntryIntegrationRequest(t, database, token, userID, familyGoalID, validFamilyEntry); response.Code != http.StatusOK {
+		t.Fatalf("idempotent family goal retry: status %d, body %s", response.Code, response.Body.String())
+	}
+	conflictingFamilyRetry := validFamilyEntry
+	conflictingFamilyRetry.ProductID = secondDebtProductID
+	if response := familyGoalEntryIntegrationRequest(t, database, token, userID, familyGoalID, conflictingFamilyRetry); response.Code != http.StatusConflict {
+		t.Fatalf("family goal key reused for another product: status %d, body %s", response.Code, response.Body.String())
+	}
+	archivedFamilyEntry := validFamilyEntry
+	archivedFamilyEntry.AccountID = archivedAccountID
+	archivedFamilyEntry.ProductID = 0
+	archivedFamilyEntry.IdempotencyKey = "family-archived-" + suffix
+	if response := familyGoalEntryIntegrationRequest(t, database, token, userID, familyGoalID, archivedFamilyEntry); response.Code != http.StatusBadRequest {
+		t.Fatalf("family goal contribution to archived account: status %d, body %s", response.Code, response.Body.String())
 	}
 
 	recurringDate := time.Now().UTC().Format("2006-01-02")
