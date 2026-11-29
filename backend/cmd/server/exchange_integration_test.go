@@ -956,4 +956,31 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertExchangeDecimal(t, foreignBudget.Spent, "0")
+	budgetListRequest := httptest.NewRequest(http.MethodGet, "/api/budgets", nil)
+	budgetListRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	budgetListResponse := httptest.NewRecorder()
+	budgetsHandler(budgetListResponse, budgetListRequest, database)
+	if budgetListResponse.Code != http.StatusOK {
+		t.Fatalf("list category budgets: status %d, body %s", budgetListResponse.Code, budgetListResponse.Body.String())
+	}
+	var listedBudgets []categoryBudget
+	if err := json.Unmarshal(budgetListResponse.Body.Bytes(), &listedBudgets); err != nil {
+		t.Fatal(err)
+	}
+	foundFeeBudget, foundForeignBudget := false, false
+	for _, budget := range listedBudgets {
+		switch budget.Category {
+		case "Банковская комиссия":
+			foundFeeBudget = true
+			if budget.Spent == "0.00" || budget.Spent == "0" {
+				t.Fatalf("GET budget omitted bank commissions: %#v", budget)
+			}
+		case foreignBudgetCategory:
+			foundForeignBudget = true
+			assertExchangeDecimal(t, budget.Spent, "0")
+		}
+	}
+	if !foundFeeBudget || !foundForeignBudget {
+		t.Fatalf("GET budget response missing expected categories: %#v", listedBudgets)
+	}
 }
