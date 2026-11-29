@@ -11,7 +11,8 @@ import {
   History,
 } from "lucide-react";
 
-type Account = { id: number; name: string };
+type Product = { id: number; name: string; type: "debit_card" | "credit_card" };
+type Account = { id: number; name: string; structureType: "ordinary" | "savings" | "foreign"; currency: string; status: string; products: Product[] };
 type Item = {
   id: number;
   title: string;
@@ -19,6 +20,7 @@ type Item = {
   amount: string;
   category: string;
   accountId?: number;
+  productId?: number;
   frequency: string;
   nextDate: string;
   endDate?: string;
@@ -67,6 +69,7 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Регулярные платежи");
   const [accountId, setAccountId] = useState("");
+  const [productId, setProductId] = useState("");
   const [frequency, setFrequency] = useState("monthly");
   const [nextDate, setNextDate] = useState(
     new Date().toISOString().slice(0, 10),
@@ -90,8 +93,19 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
     void load();
   }, []);
   // Счета загружаются родительским экраном асинхронно. Выбираем первый, когда они появятся.
+  const eligibleAccounts = accounts.filter(
+    (account) =>
+      account.status === "active" &&
+      account.currency === "RUB" &&
+      (account.structureType === "ordinary" || account.structureType === "savings"),
+  );
   useEffect(() => {
-    if (!accountId && accounts.length > 0) setAccountId(String(accounts[0].id));
+    if (!eligibleAccounts.some((account) => String(account.id) === accountId)) {
+      const first = eligibleAccounts[0];
+      setAccountId(first ? String(first.id) : "");
+      const debit = first?.products.find((product) => product.type === "debit_card");
+      setProductId(debit ? String(debit.id) : "");
+    }
   }, [accounts, accountId]);
   const activeItems = items.filter((item) => item.status !== "deleted");
   const deletedItems = items.filter((item) => item.status === "deleted");
@@ -141,6 +155,7 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
           amount: amount.replace(",", "."),
           category,
           accountId: Number(accountId),
+          productId: Number(productId || 0),
           frequency,
           nextDate,
           endDate,
@@ -170,6 +185,7 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
     setAmount(item.amount);
     setCategory(item.category);
     setAccountId(String(item.accountId || ""));
+    setProductId(String(item.productId || ""));
     setFrequency(item.frequency);
     setNextDate(item.nextDate);
     setEndDate(item.endDate || "");
@@ -178,11 +194,19 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
   const update = async (item: Item, status: "active" | "paused") => {
     const selected =
       item.accountId || Number(accountSelections[item.id] || accountId);
+    const selectedAccount = eligibleAccounts.find((account) => account.id === selected);
+    const selectedDebit = selectedAccount?.products.find((product) => product.type === "debit_card");
     try {
-      const r = await fetch(`/api/recurring/${item.id}`, {
+      const r = await fetch("/api/recurring/" + item.id, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, accountId: selected }),
+        body: JSON.stringify({
+          status,
+          accountId: selected,
+          productId: selectedAccount?.structureType === "ordinary"
+            ? (item.accountId === selected ? item.productId || selectedDebit?.id || 0 : selectedDebit?.id || 0)
+            : 0,
+        }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Не удалось обновить расписание");
@@ -355,15 +379,37 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
                     <select
                       className="pure-select"
                       value={accountId}
-                      onChange={(e) => setAccountId(e.target.value)}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setAccountId(nextId);
+                        const selected = eligibleAccounts.find((account) => account.id === Number(nextId));
+                        const debit = selected?.products.find((product) => product.type === "debit_card");
+                        setProductId(debit ? String(debit.id) : "");
+                      }}
                     >
-                      {accounts.map((a) => (
+                      {eligibleAccounts.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name}
                         </option>
                       ))}
                     </select>
                   </label>
+                  {eligibleAccounts.find((account) => account.id === Number(accountId))?.structureType === "ordinary" && (
+                    <label className="form-label">
+                      Дебетовая карта
+                      <select
+                        className="pure-select"
+                        value={productId}
+                        onChange={(e) => setProductId(e.target.value)}
+                      >
+                        {eligibleAccounts.find((account) => account.id === Number(accountId))?.products
+                          .filter((product) => product.type === "debit_card")
+                          .map((product) => (
+                            <option key={product.id} value={product.id}>{product.name}</option>
+                          ))}
+                      </select>
+                    </label>
+                  )}
                   <label className="form-label">
                     Периодичность
                     <select
@@ -403,6 +449,7 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
                         saving ||
                         !title.trim() ||
                         !accountId ||
+                        (eligibleAccounts.find((account) => account.id === Number(accountId))?.structureType === "ordinary" && !productId) ||
                         !Number.isFinite(Number(amount.replace(",", "."))) ||
                         Number(amount.replace(",", ".")) <= 0
                       }
@@ -469,7 +516,7 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
                           }
                         >
                           <option value="">Счёт для возобновления</option>
-                          {accounts.map((a) => (
+                          {eligibleAccounts.map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name}
                             </option>
