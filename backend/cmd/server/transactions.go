@@ -511,6 +511,65 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			sourceAmount, destinationAmount, exchangeRate = src, dst, rate
 			sourceCurrency, destinationCurrency, exchangeRateDate = srcCurrency, dstCurrency, parsedRateDate
 		}
+
+		// Replacing an incoming ledger entry must not remove funds that later
+		// operations have already spent from its original destination.
+		var oldIncomingAccountID int64
+		var oldIncomingProductID *int64
+		hasOldIncoming := false
+		switch existingType {
+		case "income":
+			oldIncomingAccountID = existingSourceAccountID
+			if existingSourceProductID.Valid { value := existingSourceProductID.Int64; oldIncomingProductID = &value }
+			hasOldIncoming = true
+		case "transfer", "exchange":
+			if existingDestinationAccountID.Valid {
+				oldIncomingAccountID = existingDestinationAccountID.Int64
+				if existingDestinationProductID.Valid { value := existingDestinationProductID.Int64; oldIncomingProductID = &value }
+				hasOldIncoming = true
+			}
+		}
+		if hasOldIncoming {
+			newIncomingAccountID := int64(0)
+			var newIncomingProductID *int64
+			newIncomingAmount := "0"
+			switch input.Type {
+			case "income":
+				newIncomingAccountID, newIncomingProductID, newIncomingAmount = input.AccountID, productID, input.Amount
+			case "transfer":
+				if transferID != nil {
+					newIncomingAccountID, newIncomingProductID, newIncomingAmount = *transferID, transferProductID, input.Amount
+				}
+			case "exchange":
+				if transferID != nil {
+					newIncomingAccountID, newIncomingProductID = *transferID, transferProductID
+					if value, ok := destinationAmount.(string); ok { newIncomingAmount = value }
+				}
+			}
+			sameProduct := oldIncomingProductID == nil && newIncomingProductID == nil
+			if oldIncomingProductID != nil && newIncomingProductID != nil && *oldIncomingProductID == *newIncomingProductID {
+				sameProduct = true
+			}
+			if oldIncomingAccountID == newIncomingAccountID && sameProduct && newIncomingAmount != "0" {
+				newIncomingAmount = "-" + normalizeDecimal(newIncomingAmount)
+			} else {
+				newIncomingAmount = "0"
+			}
+			if err := validateExchangeSourceBalance(r.Context(), tx, userID, oldIncomingAccountID, oldIncomingProductID, newIncomingAmount, "0", id); err != nil {
+				http.Error(w, `{"error":"Изменение операции приведёт к отрицательному остатку на счёте, который ранее получил средства"}`, http.StatusConflict)
+				return
+			}
+		}
+		if existingType == "debt_payment" && existingDestinationProductID.Valid {
+			oldCreditProductID := existingDestinationProductID.Int64
+			sameDebtDestination := input.Type == "debt_payment" && transferProductID != nil && *transferProductID == oldCreditProductID
+			if !sameDebtDestination {
+				if err := ensureCreditLimit(r.Context(), tx, userID, oldCreditProductID, "0", id); err != nil {
+					http.Error(w, `{"error":"Изменение операции приведёт к превышению кредитного лимита на исходной карте"}`, http.StatusConflict)
+					return
+				}
+			}
+		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
 			INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, bank_fee, category, operation_date, comment, idempotency_key, source_amount, destination_amount, exchange_rate, source_currency, destination_currency, exchange_rate_date)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10,$11,$12,$13,$14::numeric,$15::numeric,$16::numeric,$17,$18,$19::date)
@@ -651,11 +710,18 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			return
 		}
 		var existingType, existingSourceCurrency, existingDestinationCurrency, existingRate, existingRateDate string
+		var existingSourceAccountID int64
+		var existingDestinationAccountID, existingSourceProductID, existingDestinationProductID pgtype.Int8
+		var existingAmount, existingDestinationAmount string
 		if err := tx.QueryRow(r.Context(), `
 			SELECT operation_type, COALESCE(source_currency,''), COALESCE(destination_currency,''),
-			       COALESCE(exchange_rate::text,''), COALESCE(exchange_rate_date::text,'')
+			       COALESCE(exchange_rate::text,''), COALESCE(exchange_rate_date::text,''),
+			       account_id, transfer_account_id, product_id, transfer_product_id,
+			       amount::text, COALESCE(destination_amount::text,'')
 			FROM transactions WHERE id=$1 AND user_id=$2
-		`, id, userID).Scan(&existingType, &existingSourceCurrency, &existingDestinationCurrency, &existingRate, &existingRateDate); err != nil {
+		`, id, userID).Scan(&existingType, &existingSourceCurrency, &existingDestinationCurrency, &existingRate, &existingRateDate,
+			&existingSourceAccountID, &existingDestinationAccountID, &existingSourceProductID, &existingDestinationProductID,
+			&existingAmount, &existingDestinationAmount); err != nil {
 			http.Error(w, `{"error":"Не удалось прочитать текущую операцию"}`, http.StatusInternalServerError)
 			return
 		}
