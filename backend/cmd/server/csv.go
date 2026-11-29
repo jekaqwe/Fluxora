@@ -1205,8 +1205,14 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			// balance, so do not reject historical debit expenses or transfers
 			// merely because the imported ledger temporarily goes below zero.
 			if item.Type=="expense" && productID!=nil {
-				if err:=ensureCreditLimit(r.Context(),tx,userID,*productID,item.Amount,0); err!=nil {
-					http.Error(w,`{"error":"Покупка превышает доступный кредитный лимит"}`,409); return
+				var isCreditCard bool
+				if err:=tx.QueryRow(r.Context(),"SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2",*productID,userID).Scan(&isCreditCard); err!=nil {
+					http.Error(w,`{"error":"Не удалось определить тип банковского продукта"}`,500); return
+				}
+				if isCreditCard {
+					if err:=ensureCreditLimit(r.Context(),tx,userID,*productID,item.Amount,0); err!=nil {
+						http.Error(w,`{"error":"Покупка превышает доступный кредитный лимит"}`,409); return
+					}
 				}
 			}
 			if item.Type=="debt_payment" {
