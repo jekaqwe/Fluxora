@@ -55,13 +55,13 @@ func exchangeIntegrationBalances(t *testing.T, database *pgxpool.Pool, token str
 	t.Helper()
 	accountRequest := httptest.NewRequest(http.MethodGet, "/api/accounts", nil)
 	accountRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
-	accountResponse := httptest.NewRecorder()
-	accountsHandler(accountResponse, accountRequest, database)
-	if accountResponse.Code != http.StatusOK {
-		t.Fatalf("GET /api/accounts: status %d, body %s", accountResponse.Code, accountResponse.Body.String())
+	accountRecorder := httptest.NewRecorder()
+	accountsHandler(accountRecorder, accountRequest, database)
+	if accountRecorder.Code != http.StatusOK {
+		t.Fatalf("GET /api/accounts: status %d, body %s", accountRecorder.Code, accountRecorder.Body.String())
 	}
 	var accounts []accountResponse
-	if err := json.Unmarshal(accountResponse.Body.Bytes(), &accounts); err != nil {
+	if err := json.Unmarshal(accountRecorder.Body.Bytes(), &accounts); err != nil {
 		t.Fatal(err)
 	}
 	var rubBalance, usdBalance string
