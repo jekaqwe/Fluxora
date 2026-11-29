@@ -169,6 +169,19 @@ func recurringOccurrenceActionIntegrationRequest(t *testing.T, database *pgxpool
 	return response
 }
 
+func accountIntegrationRequest(t *testing.T, database *pgxpool.Pool, token string, method, path string, input accountPayload) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(method, path, bytes.NewReader(encoded))
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	accountsHandler(response, request, database)
+	return response
+}
+
 func TestExchangeAPIIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
 		t.Skip("set FLUXORA_INTEGRATION_TESTS=1 after applying database migrations")
@@ -548,14 +561,14 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		Name: "Fractional JPY", Type: "bank", InitialBalance: "10.5",
 		StructureType: "foreign", Currency: "JPY",
 	}
-	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/accounts", &fractionalJPYAccount); response.Code != http.StatusBadRequest {
+	if response := accountIntegrationRequest(t, database, token, http.MethodPost, "/api/accounts", fractionalJPYAccount); response.Code != http.StatusBadRequest {
 		t.Fatalf("create fractional JPY account: status %d, body %s", response.Code, response.Body.String())
 	}
 	fractionalJPYEdit := accountPayload{
 		Name: "JPY test account", Type: "bank", InitialBalance: "2000.5",
 		StructureType: "foreign", Currency: "JPY",
 	}
-	if response := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/accounts/%d", jpyAccountID), &fractionalJPYEdit); response.Code != http.StatusBadRequest {
+	if response := accountIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/accounts/%d", jpyAccountID), fractionalJPYEdit); response.Code != http.StatusBadRequest {
 		t.Fatalf("edit JPY account with fractional balance: status %d, body %s", response.Code, response.Body.String())
 	}
 
