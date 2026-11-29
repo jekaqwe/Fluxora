@@ -14,6 +14,13 @@ type PreviewRow = {
   transferAccountId: number;
   productId: number;
   transferProductId: number;
+  transferBankName: string;
+  transferExternalAccountKey: string;
+  transferAccountName: string;
+  transferAccountStructure: string;
+  transferCurrency: string;
+  transferProductName: string;
+  transferProductType: string;
   bankName: string;
   accountName: string;
   accountStructure: string;
@@ -62,8 +69,19 @@ const fields = [
   { key: "sourceCurrency", label: "Исходная валюта", required: false },
   { key: "destinationCurrency", label: "Валюта зачисления", required: false },
   { key: "exchangeRateDate", label: "Дата курса", required: false },
-  { key: "transferAccountId", label: "Счёт получения", required: false },
-  { key: "transferProductId", label: "Продукт получения", required: false },
+  { key: "transferAccountId", label: "Существующий счёт получения", required: false },
+  { key: "transferProductId", label: "Существующий продукт получения", required: false },
+  { key: "transferAccountName", label: "Название счёта получения", required: false },
+  { key: "transferBankName", label: "Банк получателя", required: false },
+  { key: "transferExternalAccountKey", label: "Внешний ID счёта получателя", required: false },
+  { key: "transferAccountStructure", label: "Тип счёта получателя", required: false },
+  { key: "transferCurrency", label: "Валюта счёта получателя", required: false },
+  { key: "transferInitialBalance", label: "Начальный баланс счёта получателя", required: false },
+  { key: "transferProductName", label: "Название продукта получателя", required: false },
+  { key: "transferProductType", label: "Тип продукта получателя", required: false },
+  { key: "transferProductInitialBalance", label: "Начальный баланс продукта получателя", required: false },
+  { key: "transferCreditLimit", label: "Кредитный лимит получателя", required: false },
+  { key: "transferCreditDebt", label: "Кредитная задолженность получателя", required: false },
   { key: "comment", label: "Комментарий", required: false },
 ];
 
@@ -413,6 +431,9 @@ export default function CSVTools({
                 <small>
                   {row.date} · {row.type} · {row.accountName || (row.accountId ? "Счёт #" + row.accountId : "Новый счёт")}
                   {row.productName ? " · " + row.productName : ""}
+                  {(row.type === "transfer" || row.type === "debt_payment" || row.type === "exchange") && row.transferAccountName
+                    ? " → " + row.transferAccountName + (row.transferProductName ? " · " + row.transferProductName : "")
+                    : ""}
                   {row.bankFee && Number(row.bankFee) > 0 ? " · комиссия " + row.bankFee + " RUB" : ""}
                   {row.type === "exchange" ? " · курс " + row.exchangeRate + " от " + row.exchangeRateDate : ""}
                 </small>
