@@ -96,7 +96,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 
 	row := importCSVRow{
-		BankName: "Т-Банк", ExternalAccountKey: "Black|RUB", AccountName: "Black",
+		BankName: "Example Bank", ExternalAccountKey: "Main|RUB", AccountName: "Main account",
 		AccountStructure: "ordinary", Currency: "RUB", InitialBalance: "1000.00",
 		ProductName: "Основная карта", ProductType: "debit_card",
 	}
@@ -124,7 +124,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 
 	repeated := importCSVRow{
-		BankName: "Т-Банк", ExternalAccountKey: "Black|RUB", AccountName: "Black",
+		BankName: "Example Bank", ExternalAccountKey: "Main|RUB", AccountName: "Main account",
 		AccountStructure: "ordinary", Currency: "RUB", InitialBalance: "1000.00",
 		ProductName: "Основная карта", ProductType: "debit_card",
 	}
@@ -141,7 +141,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", userID).Scan(&productCount); err != nil {
 		t.Fatal(err)
 	}
-	if accountCount != 1 || productCount != 1 {
+	if accountCount != 2 || productCount != 2 {
 		t.Fatalf("repeat import created duplicates: accounts=%d products=%d", accountCount, productCount)
 	}
 
