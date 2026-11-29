@@ -127,10 +127,55 @@ func hasNonZeroFraction(value string) bool {
 }
 
 func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, sourceAmount, bankFee string) string {
-	// JPY has no minor unit. Reject fractional source amounts rather than silently truncating them.
+	// Lock both endpoints in ID order so opposite-direction transfers cannot
+	// deadlock while acquiring their account rows.
+	lockAccount := func(accountID int64) (string, string, error) {
+		var structure, currency string
+		err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", accountID, userID).Scan(&structure, &currency)
+		return structure, currency, err
+	}
 	var sourceStructure, sourceCurrency string
-	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", sourceAccountID, userID).Scan(&sourceStructure, &sourceCurrency); err != nil {
-		return "Исходный счёт не найден"
+	var destinationStructure, destinationCurrency string
+	if destinationAccountID == nil {
+		var err error
+		sourceStructure, sourceCurrency, err = lockAccount(sourceAccountID)
+		if err != nil {
+			return "Исходный счёт не найден"
+		}
+	} else if sourceAccountID == *destinationAccountID {
+		var err error
+		sourceStructure, sourceCurrency, err = lockAccount(sourceAccountID)
+		if err != nil {
+			return "Исходный счёт не найден"
+		}
+		destinationStructure, destinationCurrency = sourceStructure, sourceCurrency
+	} else {
+		firstID, secondID := sourceAccountID, *destinationAccountID
+		sourceIsFirst := sourceAccountID < *destinationAccountID
+		if firstID > secondID {
+			firstID, secondID = secondID, firstID
+		}
+		firstStructure, firstCurrency, err := lockAccount(firstID)
+		if err != nil {
+			if sourceIsFirst {
+				return "Исходный счёт не найден"
+			}
+			return "Счёт получения не найден"
+		}
+		secondStructure, secondCurrency, err := lockAccount(secondID)
+		if err != nil {
+			if sourceIsFirst {
+				return "Счёт получения не найден"
+			}
+			return "Исходный счёт не найден"
+		}
+		if sourceIsFirst {
+			sourceStructure, sourceCurrency = firstStructure, firstCurrency
+			destinationStructure, destinationCurrency = secondStructure, secondCurrency
+		} else {
+			sourceStructure, sourceCurrency = secondStructure, secondCurrency
+			destinationStructure, destinationCurrency = firstStructure, firstCurrency
+		}
 	}
 	if sourceCurrency == "JPY" && hasNonZeroFraction(sourceAmount) {
 		return "Для счёта в JPY сумма должна быть целым числом"
