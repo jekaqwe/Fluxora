@@ -231,6 +231,20 @@ func validateProductOperationType(ctx context.Context, tx pgx.Tx, userID int64, 
 }
 
 func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationProductID int64, amount string, excludeTransactionID int64) error {
+	var lockedAccountID int64
+	if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", sourceAccountID, userID).Scan(&lockedAccountID); err != nil {
+		return fmt.Errorf("исходный счёт не найден")
+	}
+	if sourceProductID != nil {
+		var lockedSourceProductID int64
+		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 FOR UPDATE", *sourceProductID, sourceAccountID, userID).Scan(&lockedSourceProductID); err != nil {
+			return fmt.Errorf("исходный продукт не найден")
+		}
+	}
+	var lockedTargetProductID int64
+	if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND user_id=$2 AND product_type='credit_card' FOR UPDATE", destinationProductID, userID).Scan(&lockedTargetProductID); err != nil {
+		return fmt.Errorf("кредитная карта не найдена")
+	}
 	var valid bool
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS (
@@ -282,6 +296,10 @@ func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID
 }
 
 func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, amount string, excludeTransactionID int64) error {
+	var lockedProductID int64
+	if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND user_id=$2 AND product_type='credit_card' FOR UPDATE", productID, userID).Scan(&lockedProductID); err != nil {
+		return fmt.Errorf("кредитная карта не найдена")
+	}
 	var exceeds bool
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS (
