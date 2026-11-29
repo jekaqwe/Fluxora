@@ -211,10 +211,12 @@ function Operations() {
       .map(([currency, value]) => {
         const precision = currency === "JPY" ? 0 : 2;
         const divisor = 10n ** BigInt(2 - precision);
-        const minor = value / divisor;
-        const whole = minor / (10n ** BigInt(precision));
-        const fraction = precision === 0 ? "" : "," + (minor % (10n ** BigInt(precision))).toString().padStart(precision, "0");
-        return `${new Intl.NumberFormat("ru-RU").format(whole)}${fraction} ${currency}`;
+        const absoluteMinor = (value < 0n ? -value : value) / divisor;
+        const scale = 10n ** BigInt(precision);
+        const whole = absoluteMinor / scale;
+        const fraction = precision === 0 ? "" : "," + (absoluteMinor % scale).toString().padStart(precision, "0");
+        const sign = value < 0n ? "−" : "";
+        return `${sign}${new Intl.NumberFormat("ru-RU").format(whole)}${fraction} ${currency}`;
       })
       .join(" · ");
   };
