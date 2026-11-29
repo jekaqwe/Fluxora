@@ -71,7 +71,7 @@ const moneyInCurrency = (value: string, currency: string) => {
   return `${negative ? "−" : ""}${formattedWhole}${formattedFraction} ${currency}`;
 };
 const moneyByCurrency = (values: Record<string, string> | undefined) => {
-  const entries = Object.entries(values || {}).filter(([, value]) => value !== "0" && value !== "0.00");
+  const entries = Object.entries(values || {});
   return entries.length
     ? entries.sort(([a], [b]) => a.localeCompare(b)).map(([currency, value]) => moneyInCurrency(value, currency)).join(" · ")
     : "0 RUB";
