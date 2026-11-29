@@ -134,6 +134,19 @@ func goalEntryIntegrationRequest(t *testing.T, database *pgxpool.Pool, token str
 	return response
 }
 
+func recurringIntegrationRequest(t *testing.T, database *pgxpool.Pool, token string, input recurringPayload) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/recurring", bytes.NewReader(encoded))
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	recurringHandler(response, request, database)
+	return response
+}
+
 func TestExchangeAPIIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
 		t.Skip("set FLUXORA_INTEGRATION_TESTS=1 after applying database migrations")
@@ -306,6 +319,61 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	archivedGoalEntry.IdempotencyKey = "goal-archived-" + suffix
 	if response := goalEntryIntegrationRequest(t, database, token, goalID, archivedGoalEntry); response.Code != http.StatusBadRequest {
 		t.Fatalf("goal contribution to archived account: status %d, body %s", response.Code, response.Body.String())
+	}
+
+	recurringDate := time.Now().UTC().Format("2006-01-02")
+	recurring := recurringPayload{
+		Title: "Recurring debit test", Type: "expense", Amount: "25",
+		Category: "Regular", AccountID: debtAccountID, ProductID: secondDebtProductID,
+		Frequency: "daily", NextDate: recurringDate, Status: "active",
+	}
+	recurringResponseRecorder := recurringIntegrationRequest(t, database, token, recurring)
+	if recurringResponseRecorder.Code != http.StatusCreated {
+		t.Fatalf("create recurring debit operation: status %d, body %s", recurringResponseRecorder.Code, recurringResponseRecorder.Body.String())
+	}
+	var recurringItem recurringResponse
+	if err := json.Unmarshal(recurringResponseRecorder.Body.Bytes(), &recurringItem); err != nil {
+		t.Fatal(err)
+	}
+	processOneRecurring(database, recurringItem.ID, time.Now().UTC().Truncate(24*time.Hour))
+	recurringProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, secondDebtProductID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, recurringProduct.CurrentBalance, "50")
+	overdraftRecurring := recurring
+	overdraftRecurring.Title = "Recurring overdraft test"
+	overdraftRecurring.Amount = "100"
+	overdraftRecurring.NextDate = recurringDate
+	overdraftRecurringResponse := recurringIntegrationRequest(t, database, token, overdraftRecurring)
+	if overdraftRecurringResponse.Code != http.StatusCreated {
+		t.Fatalf("create overdraft recurring schedule: status %d, body %s", overdraftRecurringResponse.Code, overdraftRecurringResponse.Body.String())
+	}
+	var overdraftRecurringItem recurringResponse
+	if err := json.Unmarshal(overdraftRecurringResponse.Body.Bytes(), &overdraftRecurringItem); err != nil {
+		t.Fatal(err)
+	}
+	processOneRecurring(database, overdraftRecurringItem.ID, time.Now().UTC().Truncate(24*time.Hour))
+	var recurringStatus string
+	if err := database.QueryRow(context.Background(), "SELECT status FROM recurring_operations WHERE id=$1", overdraftRecurringItem.ID).Scan(&recurringStatus); err != nil {
+		t.Fatal(err)
+	}
+	if recurringStatus != "paused" {
+		t.Fatalf("overdraft recurring status = %q, want paused", recurringStatus)
+	}
+	var pendingOccurrence bool
+	if err := database.QueryRow(context.Background(), "SELECT EXISTS(SELECT 1 FROM recurring_occurrences WHERE recurring_id=$1 AND status='pending')", overdraftRecurringItem.ID).Scan(&pendingOccurrence); err != nil {
+		t.Fatal(err)
+	}
+	if !pendingOccurrence {
+		t.Fatal("overdraft recurring operation did not preserve a pending occurrence")
+	}
+	archivedRecurring := recurring
+	archivedRecurring.Title = "Archived recurring test"
+	archivedRecurring.AccountID = archivedAccountID
+	archivedRecurring.ProductID = 0
+	if response := recurringIntegrationRequest(t, database, token, archivedRecurring); response.Code != http.StatusBadRequest {
+		t.Fatalf("create recurring operation on archived account: status %d, body %s", response.Code, response.Body.String())
 	}
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
