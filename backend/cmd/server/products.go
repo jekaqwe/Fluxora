@@ -106,9 +106,9 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
    tx, err := database.Begin(r.Context())
    if err != nil { http.Error(w, `{"error":"Не удалось начать создание продукта"}`, http.StatusInternalServerError); return }
    defer tx.Rollback(r.Context())
-   var accountExists bool
-   err = tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2 AND structure_type='ordinary' AND status='active')", input.AccountID, userID).Scan(&accountExists)
-   if err != nil || !accountExists { http.Error(w, `{"error":"Обычный счёт не найден"}`, http.StatusBadRequest); return }
+   var lockedAccountID int64
+   err = tx.QueryRow(r.Context(), "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND structure_type='ordinary' AND status='active' FOR UPDATE", input.AccountID, userID).Scan(&lockedAccountID)
+   if err != nil { http.Error(w, `{"error":"Обычный счёт не найден"}`, http.StatusBadRequest); return }
    var count int
    if err := tx.QueryRow(r.Context(), "SELECT COUNT(*) FROM account_products WHERE account_id=$1 AND user_id=$2", input.AccountID, userID).Scan(&count); err != nil { http.Error(w, `{"error":"Не удалось проверить лимит продуктов"}`, http.StatusInternalServerError); return }
    if count >= 5 { http.Error(w, `{"error":"В одном счёте может быть не более 5 продуктов"}`, http.StatusConflict); return }
