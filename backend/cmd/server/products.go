@@ -172,6 +172,18 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
   if err := tx.QueryRow(r.Context(), "SELECT account_id FROM account_products WHERE id=$1 AND user_id=$2", id, userID).Scan(&accountID); err != nil {
    http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return
   }
+  recurringRows, err := tx.Query(r.Context(), "SELECT id FROM recurring_operations WHERE product_id=$1 AND user_id=$2 ORDER BY id FOR UPDATE", id, userID)
+  if err != nil { http.Error(w, `{"error":"Не удалось заблокировать регулярные операции продукта"}`, http.StatusInternalServerError); return }
+  for recurringRows.Next() {
+   var recurringID int64
+   if err := recurringRows.Scan(&recurringID); err != nil {
+    recurringRows.Close()
+    http.Error(w, `{"error":"Не удалось прочитать регулярные операции продукта"}`, http.StatusInternalServerError)
+    return
+   }
+  }
+  recurringRows.Close()
+  if err := recurringRows.Err(); err != nil { http.Error(w, `{"error":"Не удалось прочитать регулярные операции продукта"}`, http.StatusInternalServerError); return }
   var lockedAccountID int64
   if err := tx.QueryRow(r.Context(), "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&lockedAccountID); err != nil {
    http.Error(w, `{"error":"Счёт продукта не найден"}`, http.StatusNotFound); return
