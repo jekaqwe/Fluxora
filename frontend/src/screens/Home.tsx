@@ -341,9 +341,7 @@ function Home() {
                           {item.name}
                         </span>
                         <strong className="category-legend-value">
-                          {item.type === "exchange"
-                            ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}`
-                            : moneyInCurrency(item.amount, item.currency || "RUB")} ·{" "}
+                          {money(item.amount)} ·{" "}
                           {shares[index].toFixed(1).replace(".", ",")}%
                         </strong>
                       </div>
@@ -397,7 +395,9 @@ function Home() {
                             : item.type === "expense"
                               ? "−"
                               : "↔ "}
-                          {money(item.amount)}
+                          {item.type === "exchange"
+                            ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}`
+                            : moneyInCurrency(item.amount, item.currency || "RUB")}
                         </strong>
                       </div>
                     );
