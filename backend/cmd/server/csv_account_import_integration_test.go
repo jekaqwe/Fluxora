@@ -352,7 +352,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 
 	// Metadata-only re-import must not overwrite opening balances that already
 	// belong to an existing profile, even if the backup contains stale values.
-	csvReader := csv.NewReader(strings.NewReader(strings.TrimPrefix(portableExportResponse.Body.String(), "\\uFEFF")))
+	csvReader := csv.NewReader(strings.NewReader(strings.TrimPrefix(portableExportResponse.Body.String(), "\uFEFF")))
+	csvReader.FieldsPerRecord = -1
 	csvRecords, err := csvReader.ReadAll()
 	if err != nil { t.Fatalf("read portable export for metadata test: %v", err) }
 	headerIndex := make(map[string]int, len(csvRecords[0]))
