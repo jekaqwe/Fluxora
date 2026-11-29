@@ -751,6 +751,9 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 	}
 	row.AccountStructure = structure
 	row.Currency = currency
+	if currency == "JPY" && hasNonZeroFraction(row.Amount) {
+		return fmt.Errorf("Операции со счётом в JPY должны иметь целую сумму")
+	}
 	if create {
 		var lockedAccountID int64
 		if err := database.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", row.AccountID, userID).Scan(&lockedAccountID); err != nil {
