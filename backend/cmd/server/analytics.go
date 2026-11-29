@@ -33,6 +33,7 @@ type analyticsTransaction struct {
 
 type analyticsResponse struct {
 	Period          string                  `json:"period"`
+	Currency        string                  `json:"currency"`
 	From            string                  `json:"from"`
 	To              string                  `json:"to"`
 	Income          string                  `json:"income"`
@@ -47,6 +48,15 @@ type analyticsResponse struct {
 	Categories      []analyticsCategory     `json:"categories"`
 	Trend           []analyticsPoint        `json:"trend"`
 	Largest         []analyticsTransaction  `json:"largest"`
+}
+
+func supportedAnalyticsCurrency(currency string) bool {
+	switch currency {
+	case "RUB", "USD", "EUR", "JPY", "CNY":
+		return true
+	default:
+		return false
+	}
 }
 
 func analyticsRange(r *http.Request) (time.Time, time.Time, string, bool) {
@@ -89,13 +99,19 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		http.Error(w, `{"error":"Пользователь не авторизован"}`, http.StatusUnauthorized)
 		return
 	}
+	currency := r.URL.Query().Get("currency")
+	if currency == "" { currency = "RUB" }
+	if !supportedAnalyticsCurrency(currency) {
+		http.Error(w, `{"error":"Неподдерживаемая валюта аналитики"}`, http.StatusBadRequest)
+		return
+	}
 	from, to, period, ok := analyticsRange(r)
 	if !ok {
 		http.Error(w, `{"error":"Укажите корректный период аналитики"}`, http.StatusBadRequest)
 		return
 	}
 
-	result := analyticsResponse{Period: period, From: from.Format("2006-01-02"), To: to.AddDate(0, 0, -1).Format("2006-01-02"),
+	result := analyticsResponse{Period: period, Currency: currency, From: from.Format("2006-01-02"), To: to.AddDate(0, 0, -1).Format("2006-01-02"),
 		Categories: make([]analyticsCategory, 0), Trend: make([]analyticsPoint, 0), Largest: make([]analyticsTransaction, 0), BalanceTrend: make([]analyticsBalancePoint, 0), Insights: make([]string, 0)}
 	err = database.QueryRow(r.Context(), `
 		SELECT
@@ -106,8 +122,8 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 			COALESCE(AVG(amount) FILTER (WHERE operation_type = 'expense'), 0)::numeric(20,2)::text
 		FROM transactions t
 		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency='RUB'
-	`, userID, from, to).Scan(&result.Income, &result.Expense, &result.Net, &result.AverageExpense)
+		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$4
+	`, userID, from, to, currency).Scan(&result.Income, &result.Expense, &result.Net, &result.AverageExpense)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать аналитику"}`, http.StatusInternalServerError)
 		return
@@ -123,8 +139,8 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
     COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0))::text
   FROM transactions t
   JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-  WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency='RUB'
- `, userID, previousFrom, from).Scan(&result.PreviousIncome, &result.PreviousExpense, &result.PreviousNet)
+  WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$4
+ `, userID, previousFrom, from, currency).Scan(&result.PreviousIncome, &result.PreviousExpense, &result.PreviousNet)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать предыдущий период"}`, http.StatusInternalServerError)
 		return
@@ -134,10 +150,10 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		SELECT category, SUM(amount)::text, COUNT(*)
 		FROM transactions t
 		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency='RUB'
+		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency=$4
 		  AND t.operation_date >= $2::date AND t.operation_date < $3::date
 		GROUP BY t.category ORDER BY SUM(t.amount) DESC
-	`, userID, from, to)
+	`, userID, from, to, currency)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать категории"}`, http.StatusInternalServerError)
 		return
@@ -165,10 +181,10 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		       COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0)::text
 		FROM transactions t
 		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency='RUB'
+		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$4
 		GROUP BY date_trunc($4, t.operation_date::timestamp)
 		ORDER BY date_trunc($4, t.operation_date::timestamp)
-	`, userID, from, to, bucket)
+	`, userID, from, to, bucket, currency)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать динамику"}`, http.StatusInternalServerError)
 		return
@@ -189,9 +205,9 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
    SELECT generate_series($2::date, $3::date - 1, interval '1 day')::date AS day
   ), opening AS (
    SELECT
-    COALESCE((SELECT SUM(initial_balance) FROM accounts WHERE user_id=$1 AND currency='RUB' AND status='active' AND structure_type<>'ordinary'),0) +
+    COALESCE((SELECT SUM(initial_balance) FROM accounts WHERE user_id=$1 AND currency=$5 AND status='active' AND structure_type<>'ordinary'),0) +
     COALESCE((SELECT SUM(p.initial_balance) FROM account_products p JOIN accounts a ON a.id=p.account_id
-      WHERE p.user_id=$1 AND a.currency='RUB' AND a.status='active' AND a.structure_type='ordinary' AND p.product_type='debit_card'),0) +
+      WHERE p.user_id=$1 AND a.currency=$5 AND a.status='active' AND a.structure_type='ordinary' AND p.product_type='debit_card'),0) +
     COALESCE((SELECT SUM(net) FROM (
       SELECT CASE
        WHEN t.operation_type='income' AND (a.structure_type<>'ordinary' OR EXISTS (SELECT 1 FROM account_products p WHERE p.id=t.product_id AND p.product_type='debit_card')) THEN t.amount
@@ -201,15 +217,15 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
        WHEN t.operation_type='exchange' THEN -t.source_amount
        ELSE 0 END AS net
       FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-      WHERE t.user_id=$1 AND a.currency='RUB' AND t.operation_date<$2
+      WHERE t.user_id=$1 AND a.currency=$5 AND t.operation_date<$2
       UNION ALL
       SELECT CASE WHEN t.operation_type='transfer' THEN t.amount WHEN t.operation_type='exchange' THEN t.destination_amount ELSE 0 END AS net
       FROM transactions t JOIN accounts a ON a.id=t.transfer_account_id AND a.user_id=t.user_id
-      WHERE t.user_id=$1 AND a.currency='RUB' AND t.operation_type IN ('transfer','exchange') AND t.operation_date<$2
+      WHERE t.user_id=$1 AND a.currency=$5 AND t.operation_type IN ('transfer','exchange') AND t.operation_date<$2
     ) historical_transactions),0) +
     COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END)
       FROM cash_wallet_movements m JOIN accounts a ON a.id=COALESCE(m.account_id,(SELECT p.account_id FROM account_products p WHERE p.id=m.product_id))
-      WHERE m.user_id=$1 AND a.currency='RUB' AND m.operation_date<$2),0) AS amount
+      WHERE m.user_id=$1 AND a.currency=$5 AND m.operation_date<$2),0) AS amount
   ), daily AS (
    SELECT operation_date, SUM(net) AS net FROM (
     SELECT t.operation_date,
@@ -221,19 +237,19 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
        WHEN t.operation_type='exchange' THEN -t.source_amount
        ELSE 0 END AS net
     FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-    WHERE t.user_id=$1 AND a.currency='RUB' AND t.operation_date >= $2::date AND t.operation_date < $3::date
+    WHERE t.user_id=$1 AND a.currency=$5 AND t.operation_date >= $2::date AND t.operation_date < $3::date
     UNION ALL
     SELECT t.operation_date,
       CASE WHEN t.operation_type='transfer' THEN t.amount WHEN t.operation_type='exchange' THEN t.destination_amount ELSE 0 END AS net
     FROM transactions t JOIN accounts a ON a.id=t.transfer_account_id AND a.user_id=t.user_id
-    WHERE t.user_id=$1 AND a.currency='RUB' AND t.operation_type IN ('transfer','exchange')
+    WHERE t.user_id=$1 AND a.currency=$5 AND t.operation_type IN ('transfer','exchange')
       AND t.operation_date >= $2::date AND t.operation_date < $3::date
     UNION ALL
     SELECT m.operation_date,
       CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END AS net
     FROM cash_wallet_movements m
     JOIN accounts a ON a.id=COALESCE(m.account_id,(SELECT p.account_id FROM account_products p WHERE p.id=m.product_id))
-    WHERE m.user_id=$1 AND a.currency='RUB' AND m.operation_date >= $2::date AND m.operation_date < $3::date
+    WHERE m.user_id=$1 AND a.currency=$5 AND m.operation_date >= $2::date AND m.operation_date < $3::date
    ) movements GROUP BY operation_date
   ), running AS (
    SELECT c.day, o.amount + SUM(COALESCE(d.net,0)) OVER (ORDER BY c.day) AS balance
@@ -241,7 +257,7 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
   )
   SELECT TO_CHAR(date_trunc($4,day::timestamp),'YYYY-MM-DD'), (ARRAY_AGG(balance ORDER BY day DESC))[1]::text
   FROM running GROUP BY date_trunc($4,day::timestamp) ORDER BY date_trunc($4,day::timestamp)
- `, userID, from, to, bucket)
+ `, userID, from, to, bucket, currency)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать динамику баланса"}`, http.StatusInternalServerError)
 		return
@@ -266,7 +282,7 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		SELECT title, amount::text, operation_date::text
 		FROM transactions t
 		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency='RUB'
+		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency=$4
 		  AND t.operation_date >= $2::date AND t.operation_date < $3::date
 		ORDER BY t.amount DESC, t.operation_date DESC LIMIT 5
 	`, userID, from, to)
@@ -295,7 +311,7 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		result.Insights = append(result.Insights, "Самая затратная категория: "+result.Categories[0].Name+".")
 	}
 	if result.AverageExpense != "0" && result.AverageExpense != "0.00" {
-		result.Insights = append(result.Insights, "Средний расход на одну операцию: "+result.AverageExpense+" ₽.")
+		result.Insights = append(result.Insights, "Средний расход на одну операцию: "+result.AverageExpense+" "+currency+".")
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }
