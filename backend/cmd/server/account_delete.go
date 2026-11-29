@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -218,6 +219,11 @@ func deleteAccountHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 	if !ledgerCommitted {
 		message += " ВНИМАНИЕ: не удалось подтвердить запись журнала удаления. Не восстанавливайте резервную копию до устранения этой проблемы."
 	}
+	http.SetCookie(w, &http.Cookie{
+		Name: "fluxora_session", Value: "", Path: "/", HttpOnly: true,
+		Secure: os.Getenv("COOKIE_SECURE") == "true", SameSite: http.SameSiteLaxMode,
+		Expires: time.Unix(1, 0), MaxAge: -1,
+	})
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": message, "cleanupWarning": cleanupFailed, "ledgerWarning": !ledgerCommitted})
 }
 

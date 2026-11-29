@@ -240,6 +240,7 @@ func updateProfileHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 
 func avatarHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	userID, err := authenticatedUserID(r, database)
 	if err != nil {
 		http.Error(w, `{"error":"Пользователь не авторизован"}`, http.StatusUnauthorized)
