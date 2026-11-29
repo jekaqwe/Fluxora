@@ -248,6 +248,30 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if portableDestinationName != "CSV USD" || portableDestinationCurrency != "USD" {
 		t.Fatalf("portable exchange linked wrong destination: %s %s", portableDestinationName, portableDestinationCurrency)
 	}
+
+	// Verify the foreign-currency destination balance and immutable FX snapshot
+	// survived the transfer to a different profile.
+	var portableUSDBalance, portableExchangeFee, portableExchangeRate, portableExchangeDate string
+	if err := database.QueryRow(context.Background(), `
+		SELECT a.initial_balance + COALESCE(SUM(CASE
+			WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
+			ELSE 0 END),0),
+			(SELECT bank_fee::text FROM transactions WHERE user_id=a.user_id AND title='CSV exchange'),
+			(SELECT exchange_rate::text FROM transactions WHERE user_id=a.user_id AND title='CSV exchange'),
+			(SELECT exchange_rate_date::text FROM transactions WHERE user_id=a.user_id AND title='CSV exchange')
+		FROM accounts a
+		LEFT JOIN transactions t ON t.user_id=a.user_id AND t.transfer_account_id=a.id
+		WHERE a.user_id=$1 AND a.name='CSV USD'
+		GROUP BY a.id,a.initial_balance
+	`, portableUserID).Scan(&portableUSDBalance, &portableExchangeFee, &portableExchangeRate, &portableExchangeDate); err != nil {
+		t.Fatalf("read portable foreign balance and FX snapshot: %v", err)
+	}
+	assertExchangeDecimal(t, portableUSDBalance, "1243.75")
+	assertExchangeDecimal(t, portableExchangeFee, "500")
+	assertExchangeDecimal(t, portableExchangeRate, "80")
+	if portableExchangeDate != "2026-11-23" {
+		t.Fatalf("portable exchange rate date = %q, want 2026-11-23", portableExchangeDate)
+	}
 	portableRepeat := csvImportIntegrationRequest(t, database, portableToken, exportResponse.Body.String())
 	if portableRepeat.Code != http.StatusBadRequest {
 		t.Fatalf("repeat portable import should be blocked as duplicate: status %d, body %s", portableRepeat.Code, portableRepeat.Body.String())
