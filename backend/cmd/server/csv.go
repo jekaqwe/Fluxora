@@ -697,6 +697,12 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		}
 		return nil
 	}
+	if create {
+		var lockedAccountID int64
+		if err := database.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", row.AccountID, userID).Scan(&lockedAccountID); err != nil {
+			return fmt.Errorf("Не удалось заблокировать счёт для создания продукта")
+		}
+	}
 
 	if row.ProductID > 0 {
 		var exists bool
