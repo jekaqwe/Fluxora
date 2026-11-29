@@ -708,20 +708,34 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		}
 		structure = row.AccountStructure
 		currency = row.Currency
-		var foundID int64
-		var lookupErr error
-		if row.BankName != "" && row.ExternalAccountKey != "" {
-			lookupErr = database.QueryRow(ctx, `
-				SELECT id FROM accounts
-				WHERE user_id=$1 AND status='active' AND lower(bank_name)=lower($2) AND external_account_key=$3
-			`, userID, row.BankName, row.ExternalAccountKey).Scan(&foundID)
-		} else {
-			lookupErr = database.QueryRow(ctx, `
-				SELECT id FROM accounts
-				WHERE user_id=$1 AND status='active' AND lower(name)=lower($2) AND currency=$3 AND structure_type=$4
-				  AND COALESCE(lower(bank_name),'')=lower($5)
-				ORDER BY id LIMIT 1
-			`, userID, row.AccountName, currency, structure, row.BankName).Scan(&foundID)
+		lookupAccount := func() (int64, error) {
+			var foundID int64
+			var lookupErr error
+			if row.BankName != "" && row.ExternalAccountKey != "" {
+				lookupErr = database.QueryRow(ctx, `
+					SELECT id FROM accounts
+					WHERE user_id=$1 AND status='active' AND lower(bank_name)=lower($2) AND external_account_key=$3
+				`, userID, row.BankName, row.ExternalAccountKey).Scan(&foundID)
+			} else {
+				lookupErr = database.QueryRow(ctx, `
+					SELECT id FROM accounts
+					WHERE user_id=$1 AND status='active' AND lower(name)=lower($2) AND currency=$3 AND structure_type=$4
+					  AND COALESCE(lower(bank_name),'')=lower($5)
+					ORDER BY id LIMIT 1
+				`, userID, row.AccountName, currency, structure, row.BankName).Scan(&foundID)
+			}
+			return foundID, lookupErr
+		}
+		foundID, lookupErr := lookupAccount()
+		if lookupErr == pgx.ErrNoRows && create {
+			// Serialize account creation for this user, then repeat the lookup.
+			// Another import may have created the same account while this one
+			// was waiting for the user row lock.
+			var lockedUserID int64
+			if err := database.QueryRow(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&lockedUserID); err != nil {
+				return fmt.Errorf("Не удалось заблокировать профиль для создания счёта")
+			}
+			foundID, lookupErr = lookupAccount()
 		}
 		if lookupErr == nil {
 			row.AccountID = foundID
@@ -734,10 +748,6 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		} else if lookupErr != pgx.ErrNoRows {
 			return fmt.Errorf("Не удалось найти банковский счёт")
 		} else if create {
-			var lockedUserID int64
-			if err := database.QueryRow(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&lockedUserID); err != nil {
-				return fmt.Errorf("Не удалось заблокировать профиль для создания счёта")
-			}
 			var totalCount, ordinaryCount, savingsCount, foreignCount int
 			if err := database.QueryRow(ctx, `
 				SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'),
@@ -763,12 +773,13 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			}
 			accountType := "bank"
 			if structure == "savings" { accountType = "savings" }
-			err := database.QueryRow(ctx, `
+			if err := database.QueryRow(ctx, `
 				INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,icon,color,bank_name,external_account_key)
 				VALUES($1,$2,$3,$4::numeric,$5,$6,'wallet','#64748b',NULLIF($7,''),NULLIF($8,''))
 				RETURNING id
-			`, userID, row.AccountName, accountType, initialBalance, currency, structure, row.BankName, row.ExternalAccountKey).Scan(&row.AccountID)
-			if err != nil { return fmt.Errorf("Не удалось создать банковский счёт из CSV") }
+			`, userID, row.AccountName, accountType, initialBalance, currency, structure, row.BankName, row.ExternalAccountKey).Scan(&row.AccountID); err != nil {
+				return fmt.Errorf("Не удалось создать банковский счёт из CSV")
+			}
 		}
 	}
 	row.AccountStructure = structure

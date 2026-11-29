@@ -15,6 +15,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"sync"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -37,6 +40,27 @@ func csvImportEndpointRequest(t *testing.T, database *pgxpool.Pool, token, csvTe
 
 func csvImportIntegrationRequest(t *testing.T, database *pgxpool.Pool, token, csvText string) *httptest.ResponseRecorder {
 	return csvImportEndpointRequest(t, database, token, csvText, "/api/import/confirm")
+}
+
+type csvAccountLookupBarrier struct {
+	ready   sync.WaitGroup
+	release chan struct{}
+}
+
+type barrierCSVImportDB struct {
+	csvImportDB
+	barrier *csvAccountLookupBarrier
+	once    sync.Once
+}
+
+func (d *barrierCSVImportDB) QueryRow(ctx context.Context, query string, args ...any) pgx.Row {
+	if strings.Contains(query, "external_account_key=$3") {
+		d.once.Do(func() {
+			d.barrier.ready.Done()
+			<-d.barrier.release
+		})
+	}
+	return d.csvImportDB.QueryRow(ctx, query, args...)
 }
 
 func TestCSVAccountImportIntegration(t *testing.T) {
@@ -552,5 +576,51 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	fractionalJPYTransaction := importCSVRow{AccountID: jpyCSVAccountID, Type: "expense", Amount: "1.5"}
 	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &fractionalJPYTransaction, true); err == nil {
 		t.Fatal("CSV import accepted a fractional JPY transaction amount")
+	}
+
+	var concurrentUserID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO users(first_name,last_name,username,email,password_hash)
+		VALUES('CSV','Concurrent',$1,$2,'unused') RETURNING id
+	`, "csvconcurrent"+suffix, "csvconcurrent"+suffix+"@example.com").Scan(&concurrentUserID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", concurrentUserID) }()
+	barrier := &csvAccountLookupBarrier{release: make(chan struct{})}
+	barrier.ready.Add(2)
+	type concurrentResult struct { accountID, productID int64; err error }
+	results := make(chan concurrentResult, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			tx, err := database.Begin(context.Background())
+			if err != nil { results <- concurrentResult{err: err}; return }
+			defer tx.Rollback(context.Background())
+			row := importCSVRow{
+				BankName: "Concurrent Bank", ExternalAccountKey: "csv-concurrent-" + suffix,
+				AccountName: "Concurrent account", AccountStructure: "ordinary", Currency: "RUB",
+				ProductName: "Concurrent debit", ProductType: "debit_card",
+				InitialBalance: "0", ProductInitialBalance: "100", CreditLimit: "0", CreditDebt: "0",
+			}
+			db := &barrierCSVImportDB{csvImportDB: tx, barrier: barrier}
+			err = resolveCSVAccountAndProduct(context.Background(), db, concurrentUserID, &row, true)
+			if err == nil { err = tx.Commit(context.Background()) }
+			results <- concurrentResult{accountID: row.AccountID, productID: row.ProductID, err: err}
+		}()
+	}
+	barrier.ready.Wait()
+	close(barrier.release)
+	var first concurrentResult
+	for i := 0; i < 2; i++ {
+		result := <-results
+		if result.err != nil { t.Fatalf("concurrent CSV import: %v", result.err) }
+		if i == 0 { first = result } else if result.accountID != first.accountID || result.productID != first.productID {
+			t.Fatalf("concurrent imports resolved different account/product pairs: %#v and %#v", first, result)
+		}
+	}
+	var concurrentAccounts, concurrentProducts int
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1 AND external_account_key=$2", concurrentUserID, "csv-concurrent-"+suffix).Scan(&concurrentAccounts); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1 AND account_id=$2", concurrentUserID, first.accountID).Scan(&concurrentProducts); err != nil { t.Fatal(err) }
+	if concurrentAccounts != 1 || concurrentProducts != 1 {
+		t.Fatalf("concurrent CSV imports created accounts=%d products=%d, want one each", concurrentAccounts, concurrentProducts)
 	}
 }
