@@ -48,9 +48,9 @@ const parseCents = (value: string) => {
 const formatCents = (value: bigint, currency: Currency = "RUB") => {
   const negative = value < 0n;
   const absolute = negative ? -value : value;
-  return (negative ? "−" : "") +
-    new Intl.NumberFormat("ru-RU").format(absolute / 100n) + "," +
-    (absolute % 100n).toString().padStart(2, "0") + " " + currency;
+  const whole = currency === "JPY" ? absolute / 100n : absolute / 100n;
+  const fraction = currency === "JPY" ? "" : "," + (absolute % 100n).toString().padStart(2, "0");
+  return (negative ? "−" : "") + new Intl.NumberFormat("ru-RU").format(whole) + fraction + " " + currency;
 };
 const formatMoney = (value: string, currency: Currency = "RUB") => formatCents(parseCents(value), currency);
 
@@ -284,25 +284,37 @@ function Accounts() {
     }
   };
 
-  const rubleTotal = useMemo(() => items
-    .filter((item) => item.status === "active" && item.currency === "RUB")
-    .reduce((sum, item) => {
-      if (item.structureType === "ordinary") {
-        return sum + (products[item.id] || []).reduce((productSum, product) => {
-          return productSum + parseCents(product.currentBalance);
-        }, 0n);
-      }
-      return sum + parseCents(item.currentBalance);
-    }, 0n), [items, products]);
+  const currencyTotals = useMemo(() => {
+    const totals = new Map<Currency, bigint>();
+    for (const item of items.filter((account) => account.status === "active")) {
+      const accountBalance = item.structureType === "ordinary"
+        ? (products[item.id] || []).filter((product) => product.type === "debit_card")
+            .reduce((sum, product) => sum + parseCents(product.currentBalance), 0n)
+        : parseCents(item.currentBalance);
+      totals.set(item.currency, (totals.get(item.currency) || 0n) + accountBalance);
+    }
+    return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [items, products]);
+  const rubleTotal = currencyTotals.find(([currency]) => currency === "RUB")?.[1] || 0n;
   const rubleTotalText = formatCents(rubleTotal);
+  const foreignTotals = currencyTotals.filter(([currency]) => currency !== "RUB");
   const totalCreditDebt = Object.values(products).flat().reduce((sum, product) => sum + parseCents(product.creditDebt), 0n);
 
   return (
     <div className="pure-page" style={{ padding: 16 }}>
       <PageHeading title="Счета" subtitle="Банковские счета, продукты и накопления" />
       <div className="pure-grid two">
-        <Panel title="Общий баланс в рублях" subtitle="Иностранные счета пока отображаются отдельно">
+        <Panel title="Общий баланс в рублях" subtitle="Остатки в разных валютах не складываются">
           <div style={{ fontSize: 30, fontWeight: 700 }}>{rubleTotalText}</div>
+          {foreignTotals.length > 0 && (
+            <div style={{ marginTop: 10, display: "grid", gap: 5 }}>
+              {foreignTotals.map(([currency, amount]) => (
+                <div key={currency} className="muted" style={{ fontSize: 13 }}>
+                  {formatCents(amount, currency)}
+                </div>
+              ))}
+            </div>
+          )}
           <p className="muted" style={{ fontSize: 11 }}>{items.filter((item) => item.status === "active").length} активных счетов</p>
           {totalCreditDebt > 0n && <p role="alert" style={{ color: "#f87171", fontSize: 12, marginTop: 8 }}>Есть незакрытая задолженность по кредитным картам: {formatCents(totalCreditDebt)}</p>}
         </Panel>
