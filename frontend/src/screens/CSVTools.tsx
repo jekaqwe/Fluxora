@@ -24,6 +24,7 @@ type PreviewRow = {
   exchangeRate: string;
   sourceCurrency: string;
   destinationCurrency: string;
+  exchangeRateDate: string;
   productName: string;
   productType: string;
   comment: string;
@@ -54,6 +55,13 @@ const fields = [
   { key: "productInitialBalance", label: "Начальный баланс продукта", required: false },
   { key: "creditLimit", label: "Кредитный лимит", required: false },
   { key: "creditDebt", label: "Кредитная задолженность", required: false },
+  { key: "bankFee", label: "Комиссия банка (RUB)", required: false },
+  { key: "sourceAmount", label: "Исходная сумма обмена", required: false },
+  { key: "destinationAmount", label: "Сумма зачисления", required: false },
+  { key: "exchangeRate", label: "Курс обмена", required: false },
+  { key: "sourceCurrency", label: "Исходная валюта", required: false },
+  { key: "destinationCurrency", label: "Валюта зачисления", required: false },
+  { key: "exchangeRateDate", label: "Дата курса", required: false },
   { key: "transferAccountId", label: "Счёт получения", required: false },
   { key: "transferProductId", label: "Продукт получения", required: false },
   { key: "comment", label: "Комментарий", required: false },
