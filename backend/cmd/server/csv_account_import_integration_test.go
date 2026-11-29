@@ -521,4 +521,15 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &fractionalJPYRow, true); err == nil {
 		t.Fatal("CSV import accepted a fractional JPY opening balance")
 	}
+	var jpyCSVAccountID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'JPY CSV account','bank',100,'JPY','foreign') RETURNING id
+	`, userID).Scan(&jpyCSVAccountID); err != nil {
+		t.Fatal(err)
+	}
+	fractionalJPYTransaction := importCSVRow{AccountID: jpyCSVAccountID, Type: "expense", Amount: "1.5"}
+	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &fractionalJPYTransaction, true); err == nil {
+		t.Fatal("CSV import accepted a fractional JPY transaction amount")
+	}
 }
