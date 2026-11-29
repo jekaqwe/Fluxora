@@ -15,6 +15,7 @@ var accountAmountPattern = regexp.MustCompile(`^-?(?:0|[1-9][0-9]{0,17})(?:\.[0-
 
 type accountPayload struct {
 	Name           string `json:"name"`
+	BankName       string `json:"bankName"`
 	Type           string `json:"type"`
 	InitialBalance string `json:"initialBalance"`
 	StructureType string `json:"structureType"`
@@ -150,8 +151,8 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		var item accountResponse
 		err = database.QueryRow(r.Context(), `
-			INSERT INTO accounts (user_id, name, account_type, initial_balance, structure_type, currency, icon, color)
-			VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8)
+			INSERT INTO accounts (user_id, name, account_type, initial_balance, structure_type, currency, icon, color, bank_name)
+			VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8, NULLIF($9,''))
 			RETURNING id, name, COALESCE(bank_name,''), account_type, initial_balance::text,
 			(initial_balance + COALESCE((SELECT SUM(CASE
 			    WHEN t.operation_type = 'income' AND t.account_id = accounts.id THEN t.amount
@@ -161,8 +162,8 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			    ELSE 0 END) FROM transactions t
 			    WHERE t.user_id = accounts.user_id AND (t.account_id = accounts.id OR t.transfer_account_id = accounts.id)), 0))::text,
 			currency, structure_type, icon, color, status, created_at
-		`, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency, input.Icon, input.Color).Scan(
-			&item.ID, &item.Name, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt,
+		`, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency, input.Icon, input.Color, input.BankName).Scan(
+			&item.ID, &item.Name, &item.BankName, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt,
 		)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось создать счёт"}`, http.StatusInternalServerError)
@@ -215,9 +216,9 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		}
 		var item accountResponse
 		err := database.QueryRow(r.Context(), `
-			UPDATE accounts SET name = $3, account_type = $4, initial_balance = $5::numeric, structure_type = COALESCE(NULLIF($6,''), structure_type), currency = COALESCE(NULLIF($7,''), currency), updated_at = NOW()
+			UPDATE accounts SET name = $3, account_type = $4, initial_balance = $5::numeric, structure_type = COALESCE(NULLIF($6,''), structure_type), currency = COALESCE(NULLIF($7,''), currency), bank_name = NULLIF($8,''), updated_at = NOW()
 			WHERE id = $1 AND user_id = $2
-			RETURNING id, name, account_type, initial_balance::text,
+			RETURNING id, name, COALESCE(bank_name,''), account_type, initial_balance::text,
 			(initial_balance + COALESCE((SELECT SUM(CASE
 			    WHEN t.operation_type = 'income' AND t.account_id = accounts.id THEN t.amount
 			    WHEN t.operation_type = 'expense' AND t.account_id = accounts.id THEN -t.amount
@@ -226,8 +227,8 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			    ELSE 0 END) FROM transactions t
 			    WHERE t.user_id = accounts.user_id AND (t.account_id = accounts.id OR t.transfer_account_id = accounts.id)), 0))::text,
 			currency, structure_type, icon, color, status, created_at
-		`, accountID, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency).Scan(
-			&item.ID, &item.Name, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt,
+		`, accountID, userID, input.Name, input.Type, input.InitialBalance, input.StructureType, input.Currency, input.BankName).Scan(
+			&item.ID, &item.Name, &item.BankName, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt,
 		)
 		if err != nil {
 			http.Error(w, `{"error":"Счёт не найден или не удалось сохранить изменения"}`, http.StatusNotFound)
