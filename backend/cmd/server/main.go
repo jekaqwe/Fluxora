@@ -95,6 +95,11 @@ func main() {
 		productsHandler(w, r, db)
 	})
 
+	// Единый кошелёк наличных
+	http.HandleFunc("/api/cash-wallet", func(w http.ResponseWriter, r *http.Request) {
+		cashWalletHandler(w, r, db)
+	})
+
 	// Финансовые операции
 	http.HandleFunc("/api/transactions", func(w http.ResponseWriter, r *http.Request) {
 		transactionsHandler(w, r, db)
