@@ -123,7 +123,7 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 		`,input.ProductID,userID).Scan(&available)
 	} else {
 		err=tx.QueryRow(r.Context(),`
-			SELECT (a.initial_balance+COALESCE((SELECT SUM(CASE WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)+COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0))::text
+			SELECT (a.initial_balance+COALESCE((SELECT SUM(CASE WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='debt_payment' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)+COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0))::text
 			FROM accounts a WHERE a.id=$1 AND a.user_id=$2
 		`,input.AccountID,userID).Scan(&available)
 	}
