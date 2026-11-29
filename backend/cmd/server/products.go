@@ -165,17 +165,32 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
  id, err := strconv.ParseInt(rawID,10,64)
  if err != nil || id<=0 || strings.Contains(rawID,"/") { http.Error(w, `{"error":"Некорректный идентификатор продукта"}`, http.StatusBadRequest); return }
  if r.Method == http.MethodDelete {
+  tx, err := database.Begin(r.Context())
+  if err != nil { http.Error(w, `{"error":"Не удалось начать удаление продукта"}`, http.StatusInternalServerError); return }
+  defer tx.Rollback(r.Context())
+  var accountID int64
+  if err := tx.QueryRow(r.Context(), "SELECT account_id FROM account_products WHERE id=$1 AND user_id=$2", id, userID).Scan(&accountID); err != nil {
+   http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return
+  }
+  var lockedAccountID int64
+  if err := tx.QueryRow(r.Context(), "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&lockedAccountID); err != nil {
+   http.Error(w, `{"error":"Счёт продукта не найден"}`, http.StatusNotFound); return
+  }
+  var lockedProductID int64
+  if err := tx.QueryRow(r.Context(), "SELECT id FROM account_products WHERE id=$1 AND user_id=$2 FOR UPDATE", id, userID).Scan(&lockedProductID); err != nil {
+   http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return
+  }
   var hasFunds bool
-  err := database.QueryRow(r.Context(), `
+  err = tx.QueryRow(r.Context(), `
    SELECT EXISTS (
     SELECT 1 FROM account_products p WHERE p.id=$1 AND p.user_id=$2 AND (
      p.initial_balance + COALESCE((SELECT SUM(CASE
       WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
       WHEN t.operation_type IN ('expense','debt_payment') AND t.product_id=p.id THEN -t.amount
       WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount
-			               WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount - t.bank_fee
+      WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount - t.bank_fee
       WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount
-			               WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
+      WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
       ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
      + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0) <> 0
      OR p.credit_debt <> 0
@@ -184,9 +199,10 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
   `,id,userID).Scan(&hasFunds)
   if err != nil { http.Error(w, `{"error":"Не удалось проверить остаток продукта"}`, http.StatusInternalServerError); return }
   if hasFunds { http.Error(w, `{"error":"Нельзя удалить продукт с остатком или задолженностью. Сначала обнулите его показатели."}`, http.StatusConflict); return }
-  tag, err := database.Exec(r.Context(),"DELETE FROM account_products WHERE id=$1 AND user_id=$2",id,userID)
+  tag, err := tx.Exec(r.Context(),"DELETE FROM account_products WHERE id=$1 AND user_id=$2",id,userID)
   if err != nil { http.Error(w, `{"error":"Нельзя удалить продукт, пока с ним связана история операций"}`, http.StatusConflict); return }
   if tag.RowsAffected()==0 { http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return }
+  if err := tx.Commit(r.Context()); err != nil { http.Error(w, `{"error":"Не удалось завершить удаление продукта"}`, http.StatusInternalServerError); return }
   _ = json.NewEncoder(w).Encode(map[string]bool{"success":true})
   return
  }
@@ -197,6 +213,14 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
  tx, err := database.Begin(r.Context())
  if err != nil { http.Error(w, `{"error":"Не удалось начать изменение продукта"}`, http.StatusInternalServerError); return }
  defer tx.Rollback(r.Context())
+ var accountID int64
+ if err := tx.QueryRow(r.Context(),"SELECT account_id FROM account_products WHERE id=$1 AND user_id=$2",id,userID).Scan(&accountID); err != nil {
+  http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return
+ }
+ var lockedAccountID int64
+ if err := tx.QueryRow(r.Context(),"SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE",accountID,userID).Scan(&lockedAccountID); err != nil {
+  http.Error(w, `{"error":"Счёт продукта не найден"}`, http.StatusNotFound); return
+ }
  var existingType string
  if err := tx.QueryRow(r.Context(),"SELECT product_type FROM account_products WHERE id=$1 AND user_id=$2 FOR UPDATE",id,userID).Scan(&existingType); err != nil {
   http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return
