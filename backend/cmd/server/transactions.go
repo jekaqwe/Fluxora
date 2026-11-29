@@ -223,11 +223,6 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
-		var destinationAccountID *int64
-		if transferID != nil { destinationAccountID = transferID }
-		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
-			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
-		}
 		if input.Type == "expense" && productID != nil {
 			if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, 0); err != nil {
 				if strings.Contains(err.Error(), "доступный кредитный лимит") { http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict) } else { http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError) }
@@ -382,6 +377,11 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 				http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return
 			}
 			transferProductID = &input.TransferProductID
+		}
+		var destinationAccountID *int64
+		if transferID != nil { destinationAccountID = transferID }
+		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if input.Type == "expense" && productID != nil {
 			if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, id); err != nil {
