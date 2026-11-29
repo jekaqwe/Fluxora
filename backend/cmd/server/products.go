@@ -182,10 +182,12 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
   http.Error(w, `{"error":"Тип банковского продукта задаётся при создании и не может быть изменён"}`, http.StatusConflict); return
  }
  var item productResponse
- err = tx.QueryRow(r.Context(),"UPDATE account_products SET name=$3,initial_balance=$4::numeric,credit_limit=$5::numeric,credit_debt=$6::numeric,icon=$7,color=$8,updated_at=NOW() WHERE id=$1 AND user_id=$2 RETURNING id,account_id,name,product_type,initial_balance::text,initial_balance::text,credit_limit::text,credit_debt::text,(credit_limit-credit_debt)::text,icon,color,created_at",
-  id,userID,input.Name,input.InitialBalance,input.CreditLimit,input.CreditDebt,input.Icon,input.Color).Scan(
-  &item.ID,&item.AccountID,&item.Name,&item.Type,&item.InitialBalance,&item.CurrentBalance,&item.CreditLimit,&item.CreditDebt,&item.AvailableCredit,&item.Icon,&item.Color,&item.CreatedAt)
+ _, err = tx.Exec(r.Context(),"UPDATE account_products SET name=$3,initial_balance=$4::numeric,credit_limit=$5::numeric,credit_debt=$6::numeric,icon=$7,color=$8,updated_at=NOW() WHERE id=$1 AND user_id=$2",
+  id,userID,input.Name,input.InitialBalance,input.CreditLimit,input.CreditDebt,input.Icon,input.Color)
  if err != nil { http.Error(w, `{"error":"Продукт не найден или данные некорректны"}`, http.StatusNotFound); return }
+ err = tx.QueryRow(r.Context(), productSelect+" WHERE p.id=$1 AND p.user_id=$2", id, userID).Scan(
+  &item.ID,&item.AccountID,&item.Name,&item.Type,&item.InitialBalance,&item.CurrentBalance,&item.CreditLimit,&item.CreditDebt,&item.AvailableCredit,&item.Icon,&item.Color,&item.CreatedAt)
+ if err != nil { http.Error(w, `{"error":"Не удалось обновить данные продукта"}`, http.StatusInternalServerError); return }
  if err := tx.Commit(r.Context()); err != nil { http.Error(w, `{"error":"Не удалось сохранить изменения продукта"}`, http.StatusInternalServerError); return }
  _ = json.NewEncoder(w).Encode(item)
 }
