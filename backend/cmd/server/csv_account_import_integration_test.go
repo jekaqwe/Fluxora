@@ -190,6 +190,20 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("repeat import created duplicates: accounts=%d products=%d", accountCount, productCount)
 	}
 
+	creditCard := importCSVRow{
+		AccountID: row.AccountID, ProductName: "Credit card", ProductType: "credit_card",
+		ProductInitialBalance: "0", CreditLimit: "100000", CreditDebt: "30000",
+	}
+	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &creditCard, true); err != nil {
+		t.Fatalf("create credit card product from CSV metadata: %v", err)
+	}
+	var creditLimit, creditDebt string
+	if err := database.QueryRow(context.Background(), "SELECT credit_limit::text,credit_debt::text FROM account_products WHERE id=$1", creditCard.ProductID).Scan(&creditLimit, &creditDebt); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, creditLimit, "100000")
+	assertExchangeDecimal(t, creditDebt, "30000")
+
 	foreign := importCSVRow{
 		BankName: "Т-Банк", ExternalAccountKey: "USD account|USD", AccountName: "USD account",
 		AccountStructure: "foreign", Currency: "USD", InitialBalance: "250.00",
