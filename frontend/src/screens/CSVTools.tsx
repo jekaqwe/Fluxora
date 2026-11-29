@@ -62,6 +62,7 @@ const fields = [
   { key: "productInitialBalance", label: "Начальный баланс продукта", required: false },
   { key: "creditLimit", label: "Кредитный лимит", required: false },
   { key: "creditDebt", label: "Кредитная задолженность", required: false },
+  { key: "cashInitialBalance", label: "Начальный остаток наличных", required: false },
   { key: "bankFee", label: "Комиссия банка (RUB)", required: false },
   { key: "sourceAmount", label: "Исходная сумма обмена", required: false },
   { key: "destinationAmount", label: "Сумма зачисления", required: false },
