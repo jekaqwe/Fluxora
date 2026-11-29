@@ -226,7 +226,7 @@ function Analytics() {
     <div className="pure-page" style={{ padding: 16 }}>
       <PageHeading
         title="Аналитика"
-        subtitle="Рублёвые показатели. Иностранные валюты анализируются отдельно."
+        subtitle="Сейчас показываются рублёвые операции. Разные валюты не суммируются."
       />
       <div className="filter-pills" style={{ marginBottom: 16 }}>
         {(
