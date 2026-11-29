@@ -19,28 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var csvExchangeRatePattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,10})?package main
-
-import (
-	"context"
-	"crypto/sha256"
-	"encoding/csv"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"regexp"
-	"strconv"
-	"strings"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
-)
-
-)
+var csvExchangeRatePattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,10})?$`)
 
 const (
 	csvTinkoffTypeMapping = "__tinkoff_type_from_amount__"
