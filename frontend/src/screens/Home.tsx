@@ -15,18 +15,27 @@ import QuickEntry from "./QuickEntry";
 type Tx = {
   id: number;
   title: string;
-  type: "income" | "expense" | "transfer";
+  type: "income" | "expense" | "transfer" | "debt_payment" | "exchange";
   amount: string;
   category: string;
   date: string;
   accountId: number;
   transferAccountId?: number;
+  currency?: string;
+  sourceAmount?: string;
+  destinationAmount?: string;
+  sourceCurrency?: string;
+  destinationCurrency?: string;
 };
 type Dashboard = {
   totalBalance: string;
+  currencyBalances: Record<string, string>;
   monthIncome: string;
   monthExpense: string;
   monthNet: string;
+  monthIncomeByCurrency: Record<string, string>;
+  monthExpenseByCurrency: Record<string, string>;
+  monthNetByCurrency: Record<string, string>;
   recent: Tx[];
 };
 type Category = { name: string; amount: string; count: number };
@@ -51,6 +60,21 @@ const money = (value: string) => {
     (cents % 100n).toString().padStart(2, "0") +
     " ₽"
   );
+};
+const moneyInCurrency = (value: string, currency: string) => {
+  const negative = value.startsWith("-");
+  const [whole, fraction = ""] = value.replace("-", "").split(".");
+  const precision = currency === "JPY" ? 0 : 2;
+  const amount = BigInt(whole || "0");
+  const formattedWhole = new Intl.NumberFormat("ru-RU").format(amount);
+  const formattedFraction = precision === 0 ? "" : "," + (fraction + "00").slice(0, 2);
+  return `${negative ? "−" : ""}${formattedWhole}${formattedFraction} ${currency}`;
+};
+const moneyByCurrency = (values: Record<string, string> | undefined) => {
+  const entries = Object.entries(values || {}).filter(([, value]) => value !== "0" && value !== "0.00");
+  return entries.length
+    ? entries.sort(([a], [b]) => a.localeCompare(b)).map(([currency, value]) => moneyInCurrency(value, currency)).join(" · ")
+    : "0 RUB";
 };
 const colors = [
   "#3478f6",
@@ -160,24 +184,24 @@ function Home() {
           <div className="pure-grid four" style={{ marginTop: 16 }}>
             <Stat
               label="Общий баланс"
-              value={money(dashboard.totalBalance)}
+              value={moneyByCurrency(dashboard.currencyBalances)}
               icon={<Wallet size={17} />}
             />
             <Stat
               label="Доходы за месяц"
-              value={money(dashboard.monthIncome)}
+              value={moneyByCurrency(dashboard.monthIncomeByCurrency)}
               tone="mint"
               icon={<ArrowDownLeft size={17} />}
             />
             <Stat
               label="Расходы за месяц"
-              value={money(dashboard.monthExpense)}
+              value={moneyByCurrency(dashboard.monthExpenseByCurrency)}
               tone="violet"
               icon={<ArrowUpRight size={17} />}
             />
             <Stat
               label="Разница за месяц"
-              value={money(dashboard.monthNet)}
+              value={moneyByCurrency(dashboard.monthNetByCurrency)}
               tone="blue"
               icon={<Wallet size={17} />}
             />
@@ -317,7 +341,9 @@ function Home() {
                           {item.name}
                         </span>
                         <strong className="category-legend-value">
-                          {money(item.amount)} ·{" "}
+                          {item.type === "exchange"
+                            ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}`
+                            : moneyInCurrency(item.amount, item.currency || "RUB")} ·{" "}
                           {shares[index].toFixed(1).replace(".", ",")}%
                         </strong>
                       </div>
@@ -339,7 +365,7 @@ function Home() {
                     const Icon =
                       item.type === "income"
                         ? ArrowDownLeft
-                        : item.type === "transfer"
+                        : item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange"
                           ? ArrowLeftRight
                           : item.category === "Транспорт"
                             ? Car
@@ -349,7 +375,7 @@ function Home() {
                     const tone =
                       item.type === "income"
                         ? "mint"
-                        : item.type === "transfer"
+                        : item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange"
                           ? "violet"
                           : "";
                     return (
@@ -387,18 +413,18 @@ function Home() {
               <div className="legend-row">
                 <span>Доходы</span>
                 <strong className="positive">
-                  {money(dashboard.monthIncome)}
+                  {moneyByCurrency(dashboard.monthIncomeByCurrency)}
                 </strong>
               </div>
               <div className="legend-row" style={{ marginTop: 12 }}>
                 <span>Расходы</span>
                 <strong className="negative">
-                  {money(dashboard.monthExpense)}
+                  {moneyByCurrency(dashboard.monthExpenseByCurrency)}
                 </strong>
               </div>
               <div className="legend-row" style={{ marginTop: 12 }}>
                 <span>Чистый результат</span>
-                <strong>{money(dashboard.monthNet)}</strong>
+                <strong>{moneyByCurrency(dashboard.monthNetByCurrency)}</strong>
               </div>
               <div className="empty-note" style={{ marginTop: 16 }}>
                 Переводы между вашими счетами не увеличивают доходы и расходы.
