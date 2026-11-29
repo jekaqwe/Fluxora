@@ -373,7 +373,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		accountStructure := value("accountStructure")
 		if special["accountStructure"] == csvTinkoffStructureValue {
 			accountStructure = inferTinkoffAccountStructure(accountName, currency)
-		} else {
+		} else if accountStructure != "" || currency != "" {
 			accountStructure = normalizeImportedAccountStructure(accountStructure, currency)
 		}
 		externalAccountKey := value("externalAccountKey")
@@ -620,10 +620,13 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 	}
 	row.AccountStructure = structure
 	row.Currency = currency
+	if structure == "ordinary" && row.ProductInitialBalance == "" {
+		row.ProductInitialBalance = row.InitialBalance
+	}
 
 	if structure != "ordinary" {
-		if row.ProductID > 0 || row.ProductName != "" {
-			if row.ProductID > 0 { return fmt.Errorf("У накопительного и иностранного счёта не должно быть банковского продукта") }
+		if row.ProductID > 0 {
+			return fmt.Errorf("У накопительного и иностранного счёта не должно быть банковского продукта")
 		}
 		return nil
 	}
