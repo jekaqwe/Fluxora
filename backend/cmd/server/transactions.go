@@ -796,17 +796,17 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			http.Error(w, `{"error":"Операция не найдена"}`, http.StatusNotFound)
 			return
 		}
-		var existingType, existingSourceCurrency, existingDestinationCurrency, existingRate, existingRateDate string
+		var existingType, existingSourceCurrency, existingDestinationCurrency, existingRate, existingRateDate, existingOperationDate string
 		var existingSourceAccountID int64
 		var existingDestinationAccountID, existingSourceProductID, existingDestinationProductID pgtype.Int8
 		var existingAmount, existingDestinationAmount string
 		if err := tx.QueryRow(r.Context(), `
 			SELECT operation_type, COALESCE(source_currency,''), COALESCE(destination_currency,''),
-			       COALESCE(exchange_rate::text,''), COALESCE(exchange_rate_date::text,''),
+			       COALESCE(exchange_rate::text,''), COALESCE(exchange_rate_date::text,''), operation_date::text,
 			       account_id, transfer_account_id, product_id, transfer_product_id,
 			       amount::text, COALESCE(destination_amount::text,'')
 			FROM transactions WHERE id=$1 AND user_id=$2
-		`, id, userID).Scan(&existingType, &existingSourceCurrency, &existingDestinationCurrency, &existingRate, &existingRateDate,
+		`, id, userID).Scan(&existingType, &existingSourceCurrency, &existingDestinationCurrency, &existingRate, &existingRateDate, &existingOperationDate,
 			&existingSourceAccountID, &existingDestinationAccountID, &existingSourceProductID, &existingDestinationProductID,
 			&existingAmount, &existingDestinationAmount); err != nil {
 			http.Error(w, `{"error":"Не удалось прочитать текущую операцию"}`, http.StatusInternalServerError)
@@ -822,6 +822,15 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		if err := lockTransactionAccountsInOrder(r.Context(), tx, userID, accountIDsToLock...); err != nil {
 			http.Error(w, `{"error":"Не удалось заблокировать счета операции"}`, http.StatusConflict)
+			return
+		}
+		var isRecurringTransaction bool
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM recurring_occurrences WHERE transaction_id=$1 AND user_id=$2)", id, userID).Scan(&isRecurringTransaction); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить регулярную операцию"}`, http.StatusInternalServerError)
+			return
+		}
+		if isRecurringTransaction && date.Format("2006-01-02") != existingOperationDate {
+			http.Error(w, `{"error":"Дату созданной регулярной операции можно менять только через расписание"}`, http.StatusConflict)
 			return
 		}
 		var linkedToDebt bool
@@ -986,10 +995,6 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		`, id, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment, sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate))
 		if err != nil {
 			http.Error(w, `{"error":"Операция не найдена или не удалось сохранить изменения"}`, http.StatusNotFound)
-			return
-		}
-		if _, err := tx.Exec(r.Context(), `UPDATE recurring_occurrences SET occurrence_date=$2 WHERE transaction_id=$1 AND user_id=$3 AND status='confirmed'`, id, date, userID); err != nil {
-			http.Error(w, `{"error":"Не удалось синхронизировать дату регулярной операции"}`, http.StatusConflict)
 			return
 		}
 		if err := tx.Commit(r.Context()); err != nil {
