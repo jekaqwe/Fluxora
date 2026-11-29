@@ -96,6 +96,18 @@ func exchangeIntegrationBalances(t *testing.T, database *pgxpool.Pool, token str
 	return rubBalance, rubProductBalance, usdBalance
 }
 
+
+func cashIntegrationRequest(t *testing.T, database *pgxpool.Pool, token string, input cashMovementPayload) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(input)
+	if err != nil { t.Fatal(err) }
+	request := httptest.NewRequest(http.MethodPost, "/api/cash-wallet", bytes.NewReader(encoded))
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	cashWalletHandler(response, request, database)
+	return response
+}
+
 func TestExchangeAPIIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
 		t.Skip("set FLUXORA_INTEGRATION_TESTS=1 after applying database migrations")
@@ -308,5 +320,33 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	insufficient.IdempotencyKey = "insufficient-" + suffix
 	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &insufficient); response.Code != http.StatusConflict {
 		t.Fatalf("insufficient source balance: status %d, body %s", response.Code, response.Body.String())
+	}
+
+	// Cash withdrawals must use the same balance calculation as account/product
+	// views, including transfer fees and both sides of currency exchanges.
+	var savingsAccountID int64
+	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'RUB savings test','savings',0,'RUB','savings') RETURNING id", userID).Scan(&savingsAccountID); err != nil { t.Fatal(err) }
+	feeTransfer := transactionPayload{
+		Title: "Transfer with fee", Type: "transfer", Amount: "10000", BankFee: "500",
+		Category: "Transfer", Date: operationDate, AccountID: rubAccountID,
+		TransferAccountID: savingsAccountID, ProductID: rubProductID, IdempotencyKey: "cash-fee-transfer-" + suffix,
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &feeTransfer); response.Code != http.StatusCreated {
+		t.Fatalf("fee-bearing transfer: status %d, body %s", response.Code, response.Body.String())
+	}
+	cashExchange := transactionPayload{
+		Title: "Exchange before cash withdrawal", Type: "exchange", Amount: "10000", BankFee: "500",
+		Category: "Exchange", Date: operationDate, AccountID: rubAccountID,
+		TransferAccountID: usdAccountID, ProductID: rubProductID, IdempotencyKey: "cash-fx-" + suffix,
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &cashExchange); response.Code != http.StatusCreated {
+		t.Fatalf("exchange before cash withdrawal: status %d, body %s", response.Code, response.Body.String())
+	}
+	cashWithdrawal := cashMovementPayload{
+		Type: "withdrawal", AccountID: rubAccountID, ProductID: rubProductID,
+		Amount: "79501", Date: operationDate, Title: "Must be rejected", IdempotencyKey: "cash-overdraw-" + suffix,
+	}
+	if response := cashIntegrationRequest(t, database, token, cashWithdrawal); response.Code != http.StatusConflict {
+		t.Fatalf("cash withdrawal exceeded post-fee and post-exchange balance: status %d, body %s", response.Code, response.Body.String())
 	}
 }
