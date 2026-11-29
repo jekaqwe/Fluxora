@@ -658,29 +658,6 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var foreignGoalTransactionID int64
-	if err := database.QueryRow(context.Background(), `
-		INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,idempotency_key)
-		VALUES($1,$2,'Foreign goal link test','expense',25,'Test',CURRENT_DATE,$3)
-		RETURNING id
-	`, userID, usdAccountID, "foreign-goal-link-"+suffix).Scan(&foreignGoalTransactionID); err != nil {
-		t.Fatal(err)
-	}
-	foreignLinkedGoalEntry := goalEntryPayload{
-		Type: "contribution", Amount: "25", TransactionID: foreignGoalTransactionID,
-		IdempotencyKey: "goal-foreign-linked-" + suffix,
-	}
-	if response := goalEntryIntegrationRequest(t, database, token, goalID, foreignLinkedGoalEntry); response.Code != http.StatusBadRequest {
-		t.Fatalf("foreign-currency transaction must not be linked to RUB goal: status %d, body %s", response.Code, response.Body.String())
-	}
-	foreignLinkedFamilyEntry := familyGoalEntryPayload{
-		Amount: "25", EntryType: "contribution", TransactionID: foreignGoalTransactionID,
-		IdempotencyKey: "family-goal-foreign-linked-" + suffix,
-	}
-	if response := familyGoalEntryIntegrationRequest(t, database, token, userID, familyGoalID, foreignLinkedFamilyEntry); response.Code != http.StatusBadRequest {
-		t.Fatalf("foreign-currency transaction must not be linked to RUB family goal: status %d, body %s", response.Code, response.Body.String())
-	}
-
 	fractionalJPYAccount := accountPayload{
 		Name: "Fractional JPY", Type: "bank", InitialBalance: "10.5",
 		StructureType: "foreign", Currency: "JPY",
@@ -1058,4 +1035,28 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if !foundFeeBudget || !foundForeignBudget {
 		t.Fatalf("GET budget response missing expected categories: %#v", listedBudgets)
 	}
+
+	var foreignGoalTransactionID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,idempotency_key)
+		VALUES($1,$2,'Foreign goal link test','expense',25,'Test',CURRENT_DATE,$3)
+		RETURNING id
+	`, userID, usdAccountID, "foreign-goal-link-"+suffix).Scan(&foreignGoalTransactionID); err != nil {
+		t.Fatal(err)
+	}
+	foreignLinkedGoalEntry := goalEntryPayload{
+		Type: "contribution", Amount: "25", TransactionID: foreignGoalTransactionID,
+		IdempotencyKey: "goal-foreign-linked-" + suffix,
+	}
+	if response := goalEntryIntegrationRequest(t, database, token, goalID, foreignLinkedGoalEntry); response.Code != http.StatusBadRequest {
+		t.Fatalf("foreign-currency transaction must not be linked to RUB goal: status %d, body %s", response.Code, response.Body.String())
+	}
+	foreignLinkedFamilyEntry := familyGoalEntryPayload{
+		Amount: "25", EntryType: "contribution", TransactionID: foreignGoalTransactionID,
+		IdempotencyKey: "family-goal-foreign-linked-" + suffix,
+	}
+	if response := familyGoalEntryIntegrationRequest(t, database, token, userID, familyGoalID, foreignLinkedFamilyEntry); response.Code != http.StatusBadRequest {
+		t.Fatalf("foreign-currency transaction must not be linked to RUB family goal: status %d, body %s", response.Code, response.Body.String())
+	}
+
 }
