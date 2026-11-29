@@ -175,19 +175,21 @@ func updateProfileHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 	}
 
 	if input.Username != nil {
-		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(78124019)"); err != nil {
+		// Use the same identity lock as registration and email changes so a
+		// concurrent update cannot claim the same case-insensitive identifier.
+		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended('fluxora-identity:' || LOWER($1), 0))", *input.Username); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить логин"}`, http.StatusInternalServerError)
 			return
 		}
-		var usernameExists bool
+		var identityExists bool
 		if err := tx.QueryRow(r.Context(),
-			"SELECT EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2)",
+			"SELECT EXISTS (SELECT 1 FROM users WHERE (LOWER(username) = LOWER($1) AND id <> $2) OR LOWER(email) = LOWER($1))",
 			*input.Username, userID,
-		).Scan(&usernameExists); err != nil {
+		).Scan(&identityExists); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить логин"}`, http.StatusInternalServerError)
 			return
 		}
-		if usernameExists {
+		if identityExists {
 			http.Error(w, `{"error":"Этот логин уже занят"}`, http.StatusConflict)
 			return
 		}

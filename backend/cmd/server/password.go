@@ -14,6 +14,7 @@ type passwordChangePayload struct {
 
 func passwordChangeHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
 		return

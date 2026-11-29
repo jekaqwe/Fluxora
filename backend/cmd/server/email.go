@@ -107,8 +107,14 @@ func emailChangeHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			http.Error(w, `{"error":"Укажите корректный email"}`, 400)
 			return
 		}
+		tx, err := database.Begin(r.Context())
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось подготовить подтверждение"}`, 500)
+			return
+		}
+		defer tx.Rollback(r.Context())
 		var current string
-		if err := database.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1`, userID).Scan(&current); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&current); err != nil {
 			http.Error(w, `{"error":"Пользователь не найден"}`, 404)
 			return
 		}
@@ -116,18 +122,27 @@ func emailChangeHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			http.Error(w, `{"error":"Это уже текущий email"}`, 400)
 			return
 		}
+		// Serialize identity changes with registration and username updates.
+		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended('fluxora-identity:' || LOWER($1), 0))", in.Email); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить email"}`, 500)
+			return
+		}
+		var taken bool
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE (LOWER(email)=LOWER($1) AND id<>$2) OR LOWER(username)=LOWER($1))`, in.Email, userID).Scan(&taken); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить email"}`, 500)
+			return
+		}
+		if taken {
+			http.Error(w, `{"error":"Этот email уже используется"}`, 409)
+			return
+		}
 		var recent bool
-		if err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM email_change_requests WHERE user_id=$1 AND created_at>NOW()-INTERVAL '1 minute')`, userID).Scan(&recent); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM email_change_requests WHERE user_id=$1 AND created_at>NOW()-INTERVAL '1 minute')`, userID).Scan(&recent); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить запросы email"}`, 500)
 			return
 		}
 		if recent {
 			http.Error(w, `{"error":"Подождите минуту перед повторной отправкой"}`, 429)
-			return
-		}
-		var taken bool
-		if err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE LOWER(email)=LOWER($1) AND id<>$2)`, in.Email, userID).Scan(&taken); err != nil || taken {
-			http.Error(w, `{"error":"Этот email уже используется"}`, 409)
 			return
 		}
 		tokenBytes := make([]byte, 32)
@@ -138,17 +153,20 @@ func emailChangeHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		token := hex.EncodeToString(tokenBytes)
 		sum := sha256.Sum256([]byte(token))
 		tokenHash := hex.EncodeToString(sum[:])
-		if _, err := database.Exec(r.Context(), `DELETE FROM email_change_requests WHERE user_id=$1`, userID); err != nil {
+		if _, err := tx.Exec(r.Context(), `DELETE FROM email_change_requests WHERE user_id=$1`, userID); err != nil {
 			http.Error(w, `{"error":"Не удалось подготовить подтверждение"}`, 500)
 			return
 		}
-		_, err = database.Exec(r.Context(), `INSERT INTO email_change_requests(user_id,new_email,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '30 minutes')`, userID, in.Email, tokenHash)
-		if err != nil {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO email_change_requests(user_id,new_email,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '30 minutes')`, userID, in.Email, tokenHash); err != nil {
 			http.Error(w, `{"error":"Не удалось создать запрос смены email"}`, 500)
 			return
 		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, `{"error":"Не удалось сохранить запрос смены email"}`, 500)
+			return
+		}
 		if err := sendEmailChangeMessage(in.Email, token); err != nil {
-			_, _ = database.Exec(r.Context(), `DELETE FROM email_change_requests WHERE user_id=$1`, userID)
+			_, _ = database.Exec(r.Context(), `DELETE FROM email_change_requests WHERE user_id=$1 AND token_hash=$2`, userID, tokenHash)
 			http.Error(w, `{"error":"Не удалось отправить письмо. Проверьте SMTP-настройки сервера."}`, 503)
 			return
 		}
@@ -177,18 +195,42 @@ func emailChangeHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			return
 		}
 		defer tx.Rollback(r.Context())
+		var lockedUserID int64
+		if err := tx.QueryRow(r.Context(), `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&lockedUserID); err != nil {
+			http.Error(w, `{"error":"Пользователь не найден"}`, 404)
+			return
+		}
 		var newEmail string
 		err = tx.QueryRow(r.Context(), `SELECT new_email FROM email_change_requests WHERE user_id=$1 AND token_hash=$2 AND expires_at>NOW() FOR UPDATE`, userID, tokenHash).Scan(&newEmail)
 		if err != nil {
 			http.Error(w, `{"error":"Код неверный или срок его действия истёк"}`, 400)
 			return
 		}
+		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended('fluxora-identity:' || LOWER($1), 0))", newEmail); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить email"}`, 500)
+			return
+		}
+		var identityExists bool
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE (LOWER(email)=LOWER($1) AND id<>$2) OR LOWER(username)=LOWER($1))`, newEmail, userID).Scan(&identityExists); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить email"}`, 500)
+			return
+		}
+		if identityExists {
+			http.Error(w, `{"error":"Этот email уже используется"}`, 409)
+			return
+		}
 		if _, err := tx.Exec(r.Context(), `UPDATE users SET email=$2 WHERE id=$1`, userID, newEmail); err != nil {
 			http.Error(w, `{"error":"Этот email уже используется"}`, 409)
 			return
 		}
-		_, _ = tx.Exec(r.Context(), `DELETE FROM email_change_requests WHERE user_id=$1`, userID)
-		_, _ = tx.Exec(r.Context(), `INSERT INTO notifications(user_id,notification_type,title,message,related_type) VALUES($1,'account_email','Email изменён','Адрес электронной почты успешно изменён.','account')`, userID)
+		if _, err := tx.Exec(r.Context(), `DELETE FROM email_change_requests WHERE user_id=$1`, userID); err != nil {
+			http.Error(w, `{"error":"Не удалось завершить запрос смены email"}`, 500)
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `INSERT INTO notifications(user_id,notification_type,title,message,related_type) VALUES($1,'account_email','Email изменён','Адрес электронной почты успешно изменён.','account')`, userID); err != nil {
+			http.Error(w, `{"error":"Не удалось сохранить уведомление о смене email"}`, 500)
+			return
+		}
 		if err := tx.Commit(r.Context()); err != nil {
 			http.Error(w, `{"error":"Не удалось завершить смену email"}`, 500)
 			return
