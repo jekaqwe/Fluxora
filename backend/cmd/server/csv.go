@@ -83,7 +83,9 @@ func csvSuggestedMapping(headers []string) map[string]string {
 		"amount":            {"amount", "sum", "value", "сумма", "значение"},
 		"category":          {"category", "категория"},
 		"accountId":         {"accountid", "account", "счет", "счёт", "счетid", "счётid", "основнойсчет"},
+		"productId":         {"productid", "product", "продукт", "продуктid", "карта", "картаid"},
 		"transferAccountId": {"transferaccountid", "transferaccount", "счетперевода", "счётперевода", "счетполучения", "счётполучения"},
+		"transferProductId": {"transferproductid", "transferproduct", "продуктполучения", "картаполучения"},
 		"comment":           {"comment", "note", "комментарий", "примечание"},
 	}
 	normalized := make(map[string]string, len(headers))
@@ -412,7 +414,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			}
 			accountFilter = parsed
 		}
-		rows, err := database.Query(r.Context(), `SELECT operation_date::text,title,operation_type,amount::text,category,account_id,COALESCE(transfer_account_id,0),comment FROM transactions WHERE user_id=$1 AND ($2::date IS NULL OR operation_date >= $2::date) AND ($3::date IS NULL OR operation_date <= $3::date) AND ($4::bigint=0 OR account_id=$4 OR transfer_account_id=$4) AND ($5='' OR category=$5) ORDER BY operation_date,id`, userID, fromValue, toValue, accountFilter, r.URL.Query().Get("category"))
+		rows, err := database.Query(r.Context(), `SELECT operation_date::text,title,operation_type,amount::text,category,account_id,COALESCE(transfer_account_id,0),COALESCE(product_id,0),COALESCE(transfer_product_id,0),comment FROM transactions WHERE user_id=$1 AND ($2::date IS NULL OR operation_date >= $2::date) AND ($3::date IS NULL OR operation_date <= $3::date) AND ($4::bigint=0 OR account_id=$4 OR transfer_account_id=$4) AND ($5='' OR category=$5) ORDER BY operation_date,id`, userID, fromValue, toValue, accountFilter, r.URL.Query().Get("category"))
 		if err != nil {
 			http.Error(w, `Не удалось подготовить экспорт`, 500)
 			return
@@ -422,15 +424,15 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		w.Header().Set("Content-Disposition", `attachment; filename="fluxora-transactions.csv"`)
 		_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
 		writer := csv.NewWriter(w)
-		_ = writer.Write([]string{"date", "title", "type", "amount", "category", "accountId", "transferAccountId", "comment"})
+		_ = writer.Write([]string{"date", "title", "type", "amount", "category", "accountId", "transferAccountId", "productId", "transferProductId", "comment"})
 		for rows.Next() {
 			var record []string
 			var date, title, kind, amount, category, comment string
-			var account, transfer int64
-			if err := rows.Scan(&date, &title, &kind, &amount, &category, &account, &transfer, &comment); err != nil {
+			var account, transfer, product, transferProduct int64
+			if err := rows.Scan(&date, &title, &kind, &amount, &category, &account, &transfer, &product, &transferProduct, &comment); err != nil {
 				return
 			}
-			record = []string{date, safeCSVCell(title), kind, amount, safeCSVCell(category), strconv.FormatInt(account, 10), strconv.FormatInt(transfer, 10), safeCSVCell(comment)}
+			record = []string{date, safeCSVCell(title), kind, amount, safeCSVCell(category), strconv.FormatInt(account, 10), strconv.FormatInt(transfer, 10), strconv.FormatInt(product, 10), strconv.FormatInt(transferProduct, 10), safeCSVCell(comment)}
 			_ = writer.Write(record)
 		}
 		writer.Flush()
