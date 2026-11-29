@@ -80,7 +80,7 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 		return time.Time{}, nil, "Сумма должна быть положительным числом с точностью до двух знаков"
 	}
 	if !accountAmountPattern.MatchString(input.BankFee) || strings.HasPrefix(input.BankFee, "-") { return time.Time{}, nil, "Комиссия должна быть неотрицательной суммой в рублях" }
-	if input.Type != "transfer" && input.Type != "exchange" && input.BankFee != "0" && input.BankFee != "0.0" && input.BankFee != "0.00" { return time.Time{}, nil, "Комиссия допустима только для перевода" }
+	if input.Type != "transfer" && input.Type != "exchange" && input.BankFee != "0" && input.BankFee != "0.0" && input.BankFee != "0.00" { return time.Time{}, nil, "Комиссия допустима только для перевода или обмена валют" }
 	if input.Category == "" || len([]rune(input.Category)) > 80 || len([]rune(input.Comment)) > 1000 {
 		return time.Time{}, nil, "Проверьте категорию и комментарий"
 	}
