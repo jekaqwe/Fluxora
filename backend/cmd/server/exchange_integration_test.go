@@ -186,7 +186,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 
 	duplicate := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &rubToUSD)
-	if duplicate.Code != http.StatusCreated {
+	if duplicate.Code != http.StatusOK {
 		t.Fatalf("idempotent POST: status %d, body %s", duplicate.Code, duplicate.Body.String())
 	}
 	var duplicateItem transactionResponse
@@ -195,6 +195,11 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 	if duplicateItem.ID != first.ID {
 		t.Fatalf("idempotent POST created a second transaction: first=%d duplicate=%d", first.ID, duplicateItem.ID)
+	}
+	conflictingRetry := rubToUSD
+	conflictingRetry.Amount = "99999"
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &conflictingRetry); response.Code != http.StatusConflict {
+		t.Fatalf("idempotency key reused with different payload: status %d, body %s", response.Code, response.Body.String())
 	}
 
 	rateValue = "90,00"
