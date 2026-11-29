@@ -477,7 +477,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatalf("delete recurring transaction: status %d, body %s", deleteRecurringTransactionResponse.Code, deleteRecurringTransactionResponse.Body.String())
 	}
 	var skippedOccurrence bool
-	if err := database.QueryRow(context.Background(), "SELECT status='skipped' AND transaction_id IS NULL FROM recurring_occurrences WHERE recurring_id=$1 AND occurrence_date=CURRENT_DATE", recurringItem.ID).Scan(&skippedOccurrence); err != nil {
+	if err := database.QueryRow(context.Background(), "SELECT status='skipped' AND transaction_id IS NULL FROM recurring_occurrences WHERE recurring_id=$1 ORDER BY occurrence_date DESC LIMIT 1", recurringItem.ID).Scan(&skippedOccurrence); err != nil {
 		t.Fatal(err)
 	}
 	if !skippedOccurrence {
