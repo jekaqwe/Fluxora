@@ -499,7 +499,7 @@ func occurrenceAction(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		var idValue int64
 		productValue := int64(0)
 		if productID.Valid { productValue = productID.Int64 }
-		idValue, err = insertRecurringTransaction(r.Context(), tx, userID, accountID.Int64, productValue, title, kind, amount, category, parsed, "Создано из регулярной операции", "recurring:"+strconv.FormatInt(recurringID, 10)+":"+date)
+		idValue, err = insertRecurringTransaction(r.Context(), tx, userID, accountID.Int64, productValue, title, kind, amount, category, parsed, "Автоматическая регулярная операция", "recurring:"+strconv.FormatInt(recurringID, 10)+":"+date)
 		if err != nil {
 			http.Error(w, `{"error":"Ключ регулярной операции уже занят другой финансовой записью или не удалось создать операцию"}`, 409)
 			return
