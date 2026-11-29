@@ -280,15 +280,22 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
-		if input.Type == "debt_payment" {
-			if transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest); return }
-			if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, 0); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
+		var idempotencyAlreadyUsed bool
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND idempotency_key=$2)", userID, input.IdempotencyKey).Scan(&idempotencyAlreadyUsed); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, http.StatusInternalServerError); return
 		}
-		if input.Type == "expense" && productID != nil {
-			if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, 0); err != nil {
-				if strings.Contains(err.Error(), "доступный кредитный лимит") { http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict) } else { http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError) }
-				return
+		if !idempotencyAlreadyUsed {
+			if input.Type == "debt_payment" {
+				if transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest); return }
+				if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, 0); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
 			}
+			if input.Type == "expense" && productID != nil {
+				if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, 0); err != nil {
+					if strings.Contains(err.Error(), "доступный кредитный лимит") { http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict) } else { http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError) }
+					return
+				}
+			}
+	
 		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
 			INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, category, operation_date, comment, idempotency_key)
