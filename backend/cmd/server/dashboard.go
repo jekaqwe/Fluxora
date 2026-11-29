@@ -120,16 +120,32 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	end := start.AddDate(0, 1, 0)
 	monthRows, err := database.Query(r.Context(), `
-		SELECT a.currency,
-		       COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='income'),0)::text,
-		       COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='expense'),0)::text,
-		       (COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='income'),0) -
-		        COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='expense'),0))::text
-		FROM transactions t
-		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id=$1 AND t.operation_date >= $2::date AND t.operation_date < $3::date
-		GROUP BY a.currency
-		ORDER BY a.currency
+		WITH operation_totals AS (
+			SELECT a.currency,
+			       COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='income'),0) AS income,
+			       COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='expense'),0) AS expense
+			FROM transactions t
+			JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_date >= $2::date AND t.operation_date < $3::date
+			GROUP BY a.currency
+		), fee_totals AS (
+			SELECT COALESCE(SUM(bank_fee),0) AS fee
+			FROM transactions
+			WHERE user_id=$1 AND operation_type IN ('transfer','exchange')
+			  AND bank_fee>0 AND operation_date >= $2::date AND operation_date < $3::date
+		), currencies AS (
+			SELECT currency FROM operation_totals
+			UNION
+			SELECT 'RUB' WHERE EXISTS (SELECT 1 FROM fee_totals WHERE fee>0)
+		)
+		SELECT c.currency,
+		       COALESCE(o.income,0)::text,
+		       (COALESCE(o.expense,0)+CASE WHEN c.currency='RUB' THEN f.fee ELSE 0 END)::text,
+		       (COALESCE(o.income,0)-COALESCE(o.expense,0)-CASE WHEN c.currency='RUB' THEN f.fee ELSE 0 END)::text
+		FROM currencies c
+		LEFT JOIN operation_totals o ON o.currency=c.currency
+		CROSS JOIN fee_totals f
+		ORDER BY c.currency
 	`, userID, start, end)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать показатели месяца"}`, http.StatusInternalServerError)
