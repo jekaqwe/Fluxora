@@ -353,8 +353,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			}
 	
 		}
-		item, err := scanTransaction(tx.QueryRow(r.Context(), `
-			var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate any
+		var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate any
 		if input.Type == "exchange" && !idempotencyAlreadyUsed {
 			src, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeErr := prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
 			if exchangeErr != nil { http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway); return }
@@ -363,7 +362,8 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			sourceAmount, destinationAmount, exchangeRate = src, dst, rate
 			sourceCurrency, destinationCurrency, exchangeRateDate = srcCurrency, dstCurrency, parsedRateDate
 		}
-		INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, bank_fee, category, operation_date, comment, idempotency_key, source_amount, destination_amount, exchange_rate, source_currency, destination_currency, exchange_rate_date)
+		item, err := scanTransaction(tx.QueryRow(r.Context(), `
+			INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, bank_fee, category, operation_date, comment, idempotency_key, source_amount, destination_amount, exchange_rate, source_currency, destination_currency, exchange_rate_date)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10,$11,$12,$13,$14::numeric,$15::numeric,$16::numeric,$17,$18,$19::date)
 			ON CONFLICT (user_id, idempotency_key) DO NOTHING
 			RETURNING id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
