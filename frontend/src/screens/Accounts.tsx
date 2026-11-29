@@ -224,7 +224,10 @@ function Accounts() {
   };
 
   const beginRepayment = (target: Product) => {
-    const source = Object.values(products).flat().find((product) => product.type === "debit_card" && product.id !== target.id);
+    const source = Object.values(products).flat().find((product) =>
+      product.type === "debit_card" && product.id !== target.id &&
+      items.some((account) => account.id === product.accountId && account.currency === "RUB" && account.status === "active")
+    );
     setRepayTarget(target);
     const savings = items.find((account) => account.structureType === "savings" && account.currency === "RUB" && account.status === "active");
     setRepaySourceId(source ? `product:${source.id}` : savings ? `account:${savings.id}` : "");
@@ -236,8 +239,10 @@ function Accounts() {
     const [sourceKind, sourceRawID] = repaySourceId.split(":");
     const sourceID = Number(sourceRawID);
     const sourceProduct = sourceKind === "product" ? Object.values(products).flat().find((product) => product.id === sourceID) : undefined;
-    const sourceAccount = sourceKind === "account" ? items.find((account) => account.id === sourceID && account.structureType === "savings") : items.find((account) => account.id === sourceProduct?.accountId);
-    if (!sourceAccount || (sourceKind === "product" && !sourceProduct)) return;
+    const sourceAccount = sourceKind === "account"
+      ? items.find((account) => account.id === sourceID && account.structureType === "savings" && account.currency === "RUB" && account.status === "active")
+      : items.find((account) => account.id === sourceProduct?.accountId && account.currency === "RUB" && account.status === "active");
+    if (!sourceAccount || (sourceKind === "product" && (!sourceProduct || sourceProduct.type !== "debit_card"))) return;
     setError("");
     setSaving(true);
     try {
@@ -461,7 +466,7 @@ function Accounts() {
           <div className="pure-grid two">
             <label className="form-label">Источник погашения
               <select className="pure-select" value={repaySourceId} onChange={(e) => setRepaySourceId(e.target.value)}>
-                {Object.values(products).flat().filter((product) => product.type === "debit_card" && product.id !== repayTarget.id).map((product) => <option key={`product:${product.id}`} value={`product:${product.id}`}>{items.find((account) => account.id === product.accountId)?.name} · {product.name} · {formatMoney(product.currentBalance)}</option>)}
+                {Object.values(products).flat().filter((product) => product.type === "debit_card" && product.id !== repayTarget.id && items.some((account) => account.id === product.accountId && account.currency === "RUB" && account.status === "active")).map((product) => <option key={`product:${product.id}`} value={`product:${product.id}`}>{items.find((account) => account.id === product.accountId)?.name} · {product.name} · {formatMoney(product.currentBalance)}</option>)}
                 {items.filter((account) => account.structureType === "savings" && account.currency === "RUB" && account.status === "active").map((account) => <option key={`account:${account.id}`} value={`account:${account.id}`}>{account.name} · Накопительный · {formatMoney(account.currentBalance)}</option>)}
               </select>
             </label>
