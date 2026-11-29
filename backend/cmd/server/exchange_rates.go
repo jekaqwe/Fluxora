@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+var cbrDailyRatesURL = "https://www.cbr.ru/scripts/XML_daily.asp"
+
 type cbrDailyRates struct {
 	XMLName xml.Name       `xml:"ValCurs"`
 	Date    string         `xml:"Date,attr"`
@@ -51,7 +53,7 @@ func getCBRExchangeRate(ctx context.Context, currency string) (exchangeRateRespo
 		return exchangeRateResponse{}, fmt.Errorf("неподдерживаемая валюта")
 	}
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.cbr.ru/scripts/XML_daily.asp", nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, cbrDailyRatesURL, nil)
 	if err != nil {
 		return exchangeRateResponse{}, err
 	}
