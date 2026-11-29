@@ -87,6 +87,9 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	if input.AccountID <= 0 {
 		return time.Time{}, nil, "Выберите счёт"
 	}
+	if input.ProductID < 0 || input.TransferProductID < 0 {
+		return time.Time{}, nil, "Некорректный банковский продукт"
+	}
 	parsedDate, err := time.Parse("2006-01-02", input.Date)
 	if err != nil {
 		return time.Time{}, nil, "Укажите корректную дату операции"
@@ -94,8 +97,8 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	var transferID *int64
 	switch input.Type {
 	case "income", "expense":
-		if input.TransferAccountID != 0 {
-			return time.Time{}, nil, "Для дохода или расхода нельзя указывать второй счёт"
+		if input.TransferAccountID != 0 || input.TransferProductID != 0 {
+			return time.Time{}, nil, "Для дохода или расхода нельзя указывать второй счёт или продукт"
 		}
 	case "transfer", "exchange":
 		if input.TransferAccountID <= 0 {
