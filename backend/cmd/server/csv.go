@@ -82,6 +82,22 @@ type importCSVRow struct {
 
 func csvRowFingerprint(row importCSVRow) string {
 	row.Errors = nil
+	row.Title = strings.ToLower(row.Title)
+	row.Category = strings.ToLower(row.Category)
+	row.BankName = strings.ToLower(row.BankName)
+	row.AccountName = strings.ToLower(row.AccountName)
+	row.AccountStructure = strings.ToLower(row.AccountStructure)
+	row.ProductName = strings.ToLower(row.ProductName)
+	row.ProductType = strings.ToLower(row.ProductType)
+	row.TransferBankName = strings.ToLower(row.TransferBankName)
+	row.TransferAccountName = strings.ToLower(row.TransferAccountName)
+	row.TransferAccountStructure = strings.ToLower(row.TransferAccountStructure)
+	row.TransferProductName = strings.ToLower(row.TransferProductName)
+	row.TransferProductType = strings.ToLower(row.TransferProductType)
+	row.Currency = strings.ToUpper(row.Currency)
+	row.TransferCurrency = strings.ToUpper(row.TransferCurrency)
+	row.SourceCurrency = strings.ToUpper(row.SourceCurrency)
+	row.DestinationCurrency = strings.ToUpper(row.DestinationCurrency)
 	encoded, _ := json.Marshal(row)
 	return string(encoded)
 }
