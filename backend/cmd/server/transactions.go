@@ -874,12 +874,10 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			if oldIncomingProductID != nil && newIncomingProductID != nil && *oldIncomingProductID == *newIncomingProductID {
 				sameProduct = true
 			}
-			if oldIncomingAccountID == newIncomingAccountID && sameProduct && newIncomingAmount != "0" {
-				newIncomingAmount = "-" + normalizeDecimal(newIncomingAmount)
-			} else {
+			if oldIncomingAccountID != newIncomingAccountID || !sameProduct {
 				newIncomingAmount = "0"
 			}
-			if err := validateExchangeSourceBalance(r.Context(), tx, userID, oldIncomingAccountID, oldIncomingProductID, newIncomingAmount, "0", id); err != nil {
+			if err := incomingBalanceReplacementSafe(r.Context(), tx, userID, oldIncomingAccountID, oldIncomingProductID, id, newIncomingAmount); err != nil {
 				http.Error(w, `{"error":"Изменение операции приведёт к отрицательному остатку на счёте, который ранее получил средства"}`, http.StatusConflict)
 				return
 			}
