@@ -20,6 +20,8 @@ type transactionPayload struct {
 	Date              string `json:"date"`
 	AccountID         int64  `json:"accountId"`
 	TransferAccountID int64  `json:"transferAccountId"`
+	ProductID int64 `json:"productId"`
+	TransferProductID int64 `json:"transferProductId"`
 	Comment           string `json:"comment"`
 	IdempotencyKey    string `json:"idempotencyKey"`
 }
@@ -33,21 +35,22 @@ type transactionResponse struct {
 	Date              string    `json:"date"`
 	AccountID         int64     `json:"accountId"`
 	TransferAccountID *int64    `json:"transferAccountId,omitempty"`
+	ProductID *int64 `json:"productId,omitempty"`
+	TransferProductID *int64 `json:"transferProductId,omitempty"`
 	Comment           string    `json:"comment"`
 	CreatedAt         time.Time `json:"createdAt"`
 }
 
 func scanTransaction(row interface{ Scan(...any) error }) (transactionResponse, error) {
 	var item transactionResponse
-	var transferID pgtype.Int8
+	var transferID, productID, transferProductID pgtype.Int8
 	var date time.Time
 	err := row.Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.Category, &date,
-		&item.AccountID, &transferID, &item.Comment, &item.CreatedAt)
+		&item.AccountID, &transferID, &productID, &transferProductID, &item.Comment, &item.CreatedAt)
 	item.Date = date.Format("2006-01-02")
-	if transferID.Valid {
-		value := transferID.Int64
-		item.TransferAccountID = &value
-	}
+	if transferID.Valid { value := transferID.Int64; item.TransferAccountID = &value }
+	if productID.Valid { value := productID.Int64; item.ProductID = &value }
+	if transferProductID.Valid { value := transferProductID.Int64; item.TransferProductID = &value }
 	return item, err
 }
 
@@ -112,7 +115,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	case http.MethodGet:
 		rows, err := database.Query(r.Context(), `
 			SELECT id, title, operation_type, amount::text, category, operation_date,
-			       account_id, transfer_account_id, comment, created_at
+			       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
 			FROM transactions WHERE user_id = $1
 			ORDER BY operation_date DESC, id DESC LIMIT 500
 		`, userID)
@@ -164,17 +167,26 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		if transferID != nil {
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2)", *transferID, userID).Scan(&exists); err != nil || !exists {
-				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest)
-				return
+				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest); return
 			}
 		}
+		var productID, transferProductID *int64
+		if input.ProductID > 0 {
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest); return }
+			productID = &input.ProductID
+		}
+		if input.TransferProductID > 0 {
+			if transferID == nil { http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest); return }
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return }
+			transferProductID = &input.TransferProductID
+		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
-			INSERT INTO transactions (user_id, account_id, transfer_account_id, title, operation_type, amount, category, operation_date, comment, idempotency_key)
-			VALUES ($1,$2,$3,$4,$5,$6::numeric,$7,$8,$9,$10)
+			INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, category, operation_date, comment, idempotency_key)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12)
 			ON CONFLICT (user_id, idempotency_key) DO NOTHING
 			RETURNING id, title, operation_type, amount::text, category, operation_date,
 			          account_id, transfer_account_id, comment, created_at
-		`, userID, input.AccountID, transferID, input.Title, input.Type, input.Amount, input.Category, date, input.Comment, input.IdempotencyKey))
+		`, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.Category, date, input.Comment, input.IdempotencyKey))
 		created := true
 		if err == pgx.ErrNoRows {
 			created = false
@@ -190,7 +202,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		if !created {
 			var samePayload bool
-			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM transactions WHERE id=$1 AND title=$2 AND operation_type=$3 AND amount=$4::numeric AND category=$5 AND operation_date=$6::date AND account_id=$7 AND transfer_account_id IS NOT DISTINCT FROM $8::bigint AND comment=$9)`, item.ID, input.Title, input.Type, input.Amount, input.Category, date, input.AccountID, transferID, input.Comment).Scan(&samePayload); err != nil {
+			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM transactions WHERE id=$1 AND title=$2 AND operation_type=$3 AND amount=$4::numeric AND category=$5 AND operation_date=$6::date AND account_id=$7 AND transfer_account_id IS NOT DISTINCT FROM $8::bigint AND product_id IS NOT DISTINCT FROM $9::bigint AND transfer_product_id IS NOT DISTINCT FROM $10::bigint AND comment=$11)`, item.ID, input.Title, input.Type, input.Amount, input.Category, date, input.AccountID, transferID, productID, transferProductID, input.Comment).Scan(&samePayload); err != nil {
 				http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, http.StatusInternalServerError)
 				return
 			}
