@@ -29,3 +29,8 @@ func TestValidateProductRejectsNonZeroCreditFieldsOnDebit(t *testing.T) {
 		t.Fatal("debit product must reject a non-zero credit limit")
 	}
 }
+
+func TestValidateProductRejectsCreditDebtAboveLimit(t *testing.T) {
+	credit := productPayload{AccountID: 1, Name: "Credit", Type: "credit_card", InitialBalance: "0", CreditLimit: "100000", CreditDebt: "100000.01"}
+	if message := validateProduct(&credit); message == "" { t.Fatal("credit debt above limit must be rejected") }
+}
