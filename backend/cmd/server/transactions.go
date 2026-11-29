@@ -129,7 +129,7 @@ func hasNonZeroFraction(value string) bool {
 func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, sourceAmount, bankFee string) string {
 	// JPY has no minor unit. Reject fractional source amounts rather than silently truncating them.
 	var sourceStructure, sourceCurrency string
-	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceStructure, &sourceCurrency); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", sourceAccountID, userID).Scan(&sourceStructure, &sourceCurrency); err != nil {
 		return "Исходный счёт не найден"
 	}
 	if sourceCurrency == "JPY" && hasNonZeroFraction(sourceAmount) {
@@ -158,7 +158,7 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 
 func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, amount, additionalFee string, excludeTransactionID int64) error {
 	var structureType string
-	if err := tx.QueryRow(ctx, "SELECT structure_type FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&structureType); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT structure_type FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", accountID, userID).Scan(&structureType); err != nil {
 		return fmt.Errorf("исходный счёт не найден")
 	}
 	var available bool
@@ -203,7 +203,7 @@ func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accou
 
 func prepareExchangeSnapshot(ctx context.Context, tx pgx.Tx, userID int64, sourceAccountID, destinationAccountID int64, amount, bankFee string) (string, string, string, string, string, string, error) {
 	var sourceCurrency, destinationCurrency string
-	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден исходный счёт") }
+	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", sourceAccountID, userID).Scan(&sourceCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден исходный счёт") }
 	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", destinationAccountID, userID).Scan(&destinationCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден счёт получения") }
 	rateCurrency := sourceCurrency
 	if sourceCurrency == "RUB" { rateCurrency = destinationCurrency }
@@ -232,7 +232,7 @@ func validateProductOperationType(ctx context.Context, tx pgx.Tx, userID int64, 
 
 func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationProductID int64, amount string, excludeTransactionID int64) error {
 	var lockedAccountID int64
-	if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", sourceAccountID, userID).Scan(&lockedAccountID); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", sourceAccountID, userID).Scan(&lockedAccountID); err != nil {
 		return fmt.Errorf("исходный счёт не найден")
 	}
 	if sourceProductID != nil {
