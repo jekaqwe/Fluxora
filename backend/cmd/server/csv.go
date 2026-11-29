@@ -601,6 +601,12 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 				return fmt.Errorf("Достигнут лимит счетов Fluxora для автоматического импорта")
 			}
 			initialBalance := row.InitialBalance
+			if structure == "ordinary" {
+				if row.ProductInitialBalance == "" {
+					row.ProductInitialBalance = initialBalance
+				}
+				initialBalance = "0"
+			}
 			if initialBalance == "" { initialBalance = "0" }
 			accountType := "bank"
 			if structure == "savings" { accountType = "savings" }
