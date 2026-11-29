@@ -158,6 +158,9 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if _, err := database.Exec(context.Background(), `INSERT INTO cash_wallet_movements(user_id,account_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,'deposit',50,'2026-11-25','CSV cash deposit','cash-csv-test')`, userID, savingsAccountID); err != nil { t.Fatal(err) }
 	var travelProductID int64
 	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Travel card','debit_card',1200) RETURNING id`,userID,importedAccountID).Scan(&travelProductID); err != nil { t.Fatal(err) }
+	var standaloneAccountID, standaloneProductID int64
+	if err := database.QueryRow(context.Background(), `INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name,external_account_key) VALUES($1,'Main account','bank',0,'RUB','ordinary','Example Bank','Main|RUB') RETURNING id`,userID).Scan(&standaloneAccountID); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Основная карта','debit_card',1000) RETURNING id`,userID,standaloneAccountID).Scan(&standaloneProductID); err != nil { t.Fatal(err) }
 	exportRequest := httptest.NewRequest(http.MethodGet, "/api/export.csv", nil)
 	exportRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
 	exportResponse := httptest.NewRecorder()
@@ -166,7 +169,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("CSV export: status %d, body %s", exportResponse.Code, exportResponse.Body.String())
 	}
 	exportedRows, _, err := parseImportCSVWithMappingStats(exportResponse.Body.Bytes(), nil)
-	if err != nil || len(exportedRows) != 8 {
+	if err != nil || len(exportedRows) != 9 {
 		t.Fatalf("exported CSV could not be parsed back: rows=%d err=%v", len(exportedRows), err)
 	}
 	var exportedTinkoff, exportedExchange, exportedCashSnapshot, exportedCashMovement bool
@@ -218,8 +221,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	var portableResult map[string]int
 	if err := json.Unmarshal(portableImport.Body.Bytes(), &portableResult); err != nil { t.Fatal(err) }
-	if portableResult["imported"] != 3 || portableResult["metadataImported"] != 5 {
-		t.Fatalf("portable CSV import result = %#v, want three operations and five metadata records", portableResult)
+	if portableResult["imported"] != 3 || portableResult["metadataImported"] != 6 {
+		t.Fatalf("portable CSV import result = %#v, want three operations and six metadata records", portableResult)
 	}
 	var portableDestinationName, portableDestinationCurrency string
 	if err := database.QueryRow(context.Background(), `
@@ -246,12 +249,15 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM transactions WHERE user_id=$1", portableUserID).Scan(&portableTransactions); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", portableUserID).Scan(&portableAccounts); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", portableUserID).Scan(&portableProducts); err != nil { t.Fatal(err) }
-	if portableTransactions != 2 || portableAccounts != 3 || portableProducts != 2 {
+	if portableTransactions != 2 || portableAccounts != 4 || portableProducts != 3 {
 		t.Fatalf("repeat portable import created duplicates: transactions=%d accounts=%d products=%d", portableTransactions, portableAccounts, portableProducts)
 	}
 	var dormantBalance string
 	if err := database.QueryRow(context.Background(), `SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Black' AND p.name='Travel card'`,portableUserID).Scan(&dormantBalance); err != nil { t.Fatalf("standalone product snapshot was not imported: %v",err) }
 	assertExchangeDecimal(t,dormantBalance,"1200")
+	var standaloneBalance string
+	if err := database.QueryRow(context.Background(), `SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Main account' AND p.name='Основная карта'`,portableUserID).Scan(&standaloneBalance); err != nil { t.Fatalf("standalone account snapshot was not imported: %v",err) }
+	assertExchangeDecimal(t,standaloneBalance,"1000")
 
 	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк обновлён","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
 	accountEditRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", importedAccountID), bytes.NewReader(accountEditPayload))
