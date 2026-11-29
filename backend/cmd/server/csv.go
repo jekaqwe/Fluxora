@@ -474,7 +474,7 @@ func normalizeImportedProductType(value string) string {
 	}
 }
 
-func hasNonZeroFraction(value string) bool {
+func csvHasNonZeroFraction(value string) bool {
 	parts := strings.SplitN(strings.TrimSpace(value), ".", 2)
 	return len(parts) == 2 && strings.Trim(parts[1], "0") != ""
 }
@@ -583,7 +583,7 @@ func validateImportRow(row *importCSVRow) {
 		if row.SourceAmount != "" && normalizeCSVAmount(row.SourceAmount) != normalizeCSVAmount(row.Amount) {
 			row.Errors = append(row.Errors, "Сумма операции не совпадает с исходной суммой обмена")
 		}
-		if row.SourceCurrency == "JPY" && hasNonZeroFraction(row.SourceAmount) {
+		if row.SourceCurrency == "JPY" && csvHasNonZeroFraction(row.SourceAmount) {
 			row.Errors = append(row.Errors, "Исходная сумма в JPY должна быть целой")
 		}
 		if _, err := parseImportDate(row.ExchangeRateDate); err != nil {
