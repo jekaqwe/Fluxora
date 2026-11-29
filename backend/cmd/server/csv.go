@@ -511,6 +511,9 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 							_ = database.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)",row.TransferProductID,row.TransferAccountID,userID).Scan(&validProduct)
 							if row.TransferProductID<=0 || !validProduct { row.Errors=append(row.Errors,"Выберите продукт счёта получения") }
 						} else if row.TransferProductID>0 { row.Errors=append(row.Errors,"У счёта получения нет продуктов") }
+						if row.Type=="transfer" && row.TransferAccountID==row.AccountID && (row.ProductID<=0 || row.TransferProductID<=0 || row.ProductID==row.TransferProductID) {
+							row.Errors=append(row.Errors,"Для перевода внутри одного счёта выберите два разных продукта")
+						}
 					}
 				}
 			}
