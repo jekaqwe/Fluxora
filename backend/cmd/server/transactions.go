@@ -166,7 +166,7 @@ func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID
 				 + COALESCE((SELECT SUM(CASE
 					WHEN t.operation_type='income' AND t.product_id=source_product.id THEN t.amount
 					WHEN t.operation_type IN ('expense','debt_payment') AND t.product_id=source_product.id THEN -t.amount
-					WHEN t.operation_type='transfer' AND t.product_id=source_product.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.product_id=source_product.id THEN -t.amount - t.bank_fee
 					WHEN t.operation_type='transfer' AND t.transfer_product_id=source_product.id THEN t.amount
 					ELSE 0 END) FROM transactions t
 					WHERE t.user_id=source_product.user_id AND (t.product_id=source_product.id OR t.transfer_product_id=source_product.id) AND t.id<>$6),0)
@@ -177,7 +177,7 @@ func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID
 				 + COALESCE((SELECT SUM(CASE
 					WHEN t.operation_type='income' AND t.account_id=source_account.id THEN t.amount
 					WHEN t.operation_type IN ('expense','debt_payment') AND t.account_id=source_account.id THEN -t.amount
-					WHEN t.operation_type='transfer' AND t.account_id=source_account.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.account_id=source_account.id THEN -t.amount - t.bank_fee
 					WHEN t.operation_type='transfer' AND t.transfer_account_id=source_account.id THEN t.amount
 					ELSE 0 END) FROM transactions t
 					WHERE t.user_id=source_account.user_id AND (t.account_id=source_account.id OR t.transfer_account_id=source_account.id) AND t.id<>$6),0)
