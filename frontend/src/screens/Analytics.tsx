@@ -404,7 +404,7 @@ function Analytics() {
         )}
       </Panel>
       )}
-      {data && (
+      {data && data.currency === currency && (
         <>
           <div className="pure-grid three" style={{ marginTop: 16 }}>
             <Stat
