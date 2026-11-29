@@ -381,7 +381,16 @@ function Operations() {
                     <select
                       className="pure-select"
                       value={kind}
-                      onChange={(e) => setKind(e.target.value as OperationType)}
+                      onChange={(e) => {
+                        const nextKind = e.target.value as OperationType;
+                        setKind(nextKind);
+                        if (nextKind === "exchange") {
+                          const source = accounts.find((a) => String(a.id) === accountId);
+                          const destination = accounts.find((a) => String(a.id) === transferAccountId);
+                          setProductId(String(source?.products.find((p) => p.type === "debit_card")?.id || ""));
+                          setTransferProductId(String(destination?.products.find((p) => p.type === "debit_card")?.id || ""));
+                        }
+                      }}
                     >
                       {Object.entries(typeLabels).filter(([key]) => key !== "debt_payment" || kind === "debt_payment").map(([key, label]) => (
                         <option key={key} value={key}>
@@ -450,10 +459,11 @@ function Operations() {
                       onChange={(e) => {
                         setAccountId(e.target.value);
                         const next = accounts.find((a) => String(a.id) === e.target.value);
-                        setProductId(String(next?.products[0]?.id || ""));
+                        const nextProduct = kind === "exchange" ? next?.products.find((p) => p.type === "debit_card") : next?.products[0];
+                        setProductId(String(nextProduct?.id || ""));
                       }}
                     >
-                      {accounts.map((a) => (
+                      {accounts.filter((a) => kind !== "exchange" || a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card")).map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name}
                         </option>
@@ -465,7 +475,7 @@ function Operations() {
                       Продукт
                       <select className="pure-select" value={productId} onChange={(e) => setProductId(e.target.value)}>
                         <option value="">Выберите продукт</option>
-                        {(accounts.find((a) => String(a.id) === accountId)?.products || []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.type === "credit_card" ? " · кредитная" : ""}</option>)}
+                        {(accounts.find((a) => String(a.id) === accountId)?.products || []).filter((p) => kind !== "exchange" || p.type === "debit_card").map((p) => <option key={p.id} value={p.id}>{p.name}{p.type === "credit_card" ? " · кредитная" : ""}</option>)}
                       </select>
                     </label>
                   )}
@@ -500,7 +510,7 @@ function Operations() {
                       Продукт получения
                       <select className="pure-select" value={transferProductId} onChange={(e) => setTransferProductId(e.target.value)}>
                         <option value="">Выберите продукт</option>
-                        {(accounts.find((a) => String(a.id) === transferAccountId)?.products || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        {(accounts.find((a) => String(a.id) === transferAccountId)?.products || []).filter((p) => kind !== "exchange" || p.type === "debit_card").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
                     </label>
                   )}
