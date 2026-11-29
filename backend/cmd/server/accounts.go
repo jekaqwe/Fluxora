@@ -26,6 +26,7 @@ type accountPayload struct {
 type accountResponse struct {
 	ID             int64     `json:"id"`
 	Name           string    `json:"name"`
+	BankName       string    `json:"bankName,omitempty"`
 	Type           string    `json:"type"`
 	InitialBalance string    `json:"initialBalance"`
 	CurrentBalance string    `json:"currentBalance"`
@@ -53,7 +54,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 	switch r.Method {
 	case http.MethodGet:
 		rows, err := database.Query(r.Context(), `
-			SELECT a.id, a.name, a.account_type, a.initial_balance::text,
+			SELECT a.id, a.name, COALESCE(a.bank_name,''), a.account_type, a.initial_balance::text,
 			       CASE WHEN a.structure_type='ordinary' THEN COALESCE((
 			           SELECT SUM(p.initial_balance + COALESCE((SELECT SUM(CASE
 			               WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
@@ -88,7 +89,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		result := make([]accountResponse, 0)
 		for rows.Next() {
 			var item accountResponse
-			if err := rows.Scan(&item.ID, &item.Name, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt); err != nil {
+			if err := rows.Scan(&item.ID, &item.Name, &item.BankName, &item.Type, &item.InitialBalance, &item.CurrentBalance, &item.Currency, &item.StructureType, &item.Icon, &item.Color, &item.Status, &item.CreatedAt); err != nil {
 				http.Error(w, `{"error":"Не удалось прочитать счета"}`, http.StatusInternalServerError)
 				return
 			}
@@ -151,7 +152,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		err = database.QueryRow(r.Context(), `
 			INSERT INTO accounts (user_id, name, account_type, initial_balance, structure_type, currency, icon, color)
 			VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8)
-			RETURNING id, name, account_type, initial_balance::text,
+			RETURNING id, name, COALESCE(bank_name,''), account_type, initial_balance::text,
 			(initial_balance + COALESCE((SELECT SUM(CASE
 			    WHEN t.operation_type = 'income' AND t.account_id = accounts.id THEN t.amount
 			    WHEN t.operation_type = 'expense' AND t.account_id = accounts.id THEN -t.amount
