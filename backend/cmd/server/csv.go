@@ -128,7 +128,7 @@ func csvSuggestedMapping(headers []string) map[string]string {
 		"bankName": {"bank", "bankname", "банк", "названиебанка"},
 		"externalAccountKey": {"externalaccountkey", "accountnumber", "счетномер", "счётномер", "номерсчета", "номерсчета"},
 		"accountName": {"accountname", "счетназвание", "счётназвание", "имясчета", "названиесчета", "названиесчёта"},
-		"accountStructure": {"accounttype", "structuretype", "типсчета", "типсчёта", "структурасчета", "структурасчёта"},
+		"accountStructure": {"accountstructure", "accounttype", "structuretype", "типсчета", "типсчёта", "структурасчета", "структурасчёта"},
 		"currency": {"currency", "accountcurrency", "валюта", "валюта счета", "валюта счёта"},
 		"initialBalance": {"initialbalance", "openingbalance", "начальныйбаланс", "остатокначало"},
 		"productName": {"productname", "cardname", "названиепродукта", "названиекарты"},
