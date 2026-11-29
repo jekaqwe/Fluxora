@@ -280,11 +280,6 @@ func recurringHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 			return
 		}
 		defer tx.Rollback(r.Context())
-		var lockedRecurringID int64
-		if err := tx.QueryRow(r.Context(), `SELECT id FROM recurring_operations WHERE id=$1 AND user_id=$2 AND status<>'deleted' FOR UPDATE`, id, userID).Scan(&lockedRecurringID); err != nil {
-			http.Error(w, `{"error":"Расписание не найдено"}`, 404)
-			return
-		}
 		if _, err := validateRecurringAccount(r.Context(), tx, userID, in.AccountID, in.ProductID, in.Type, in.Amount); err != nil {
 			http.Error(w, `{"error":"`+err.Error()+`"}`, 400)
 			return
@@ -431,6 +426,11 @@ func recurringItemHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 			return
 		}
 		defer tx.Rollback(r.Context())
+		var lockedRecurringID int64
+		if err := tx.QueryRow(r.Context(), `SELECT id FROM recurring_operations WHERE id=$1 AND user_id=$2 AND status<>'deleted' FOR UPDATE`, id, userID).Scan(&lockedRecurringID); err != nil {
+			http.Error(w, `{"error":"Расписание не найдено"}`, 404)
+			return
+		}
 		if _, err := validateRecurringAccount(r.Context(), tx, userID, in.AccountID, in.ProductID, in.Type, in.Amount); err != nil {
 			http.Error(w, `{"error":"`+err.Error()+`"}`, 400)
 			return
