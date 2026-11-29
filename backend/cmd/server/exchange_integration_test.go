@@ -150,6 +150,22 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var archivedAccountID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,status)
+		VALUES($1,'Archived test account','savings',1000,'RUB','savings','archived') RETURNING id
+	`, userID).Scan(&archivedAccountID); err != nil {
+		t.Fatal(err)
+	}
+	archivedIncome := transactionPayload{
+		Title: "Income to archived account", Type: "income", Amount: "100",
+		Category: "Salary", Date: time.Now().Format("2006-01-02"),
+		AccountID: archivedAccountID, IdempotencyKey: "archived-income-" + suffix,
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &archivedIncome); response.Code != http.StatusBadRequest {
+		t.Fatalf("income to archived account: status %d, body %s", response.Code, response.Body.String())
+	}
+
 	var rubAccountID, usdAccountID, jpyAccountID, rubProductID int64
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
