@@ -22,6 +22,7 @@ type Account = {
   structureType: "ordinary" | "savings" | "foreign";
   initialBalance: string;
   currency: string;
+  status: string;
   products: Product[];
 };
 const isSupportedExchangePair = (source: Account, destination: Account) =>
