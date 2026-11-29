@@ -299,6 +299,26 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertExchangeDecimal(t, debitProduct.CurrentBalance, "50")
+	negativeProductEdit := productPayload{
+		AccountID: debtAccountID, Name: "Debt debit", Type: "debit_card",
+		InitialBalance: "40", CreditLimit: "0", CreditDebt: "0",
+	}
+	negativeProductBody, err := json.Marshal(negativeProductEdit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	negativeProductRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/products/%d", debtProductID), bytes.NewReader(negativeProductBody))
+	negativeProductRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	negativeProductResponse := httptest.NewRecorder()
+	productsHandler(negativeProductResponse, negativeProductRequest, database)
+	if negativeProductResponse.Code != http.StatusConflict {
+		t.Fatalf("debit product edit causing overdraft: status %d, body %s", negativeProductResponse.Code, negativeProductResponse.Body.String())
+	}
+	debitProduct, err = scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, debtProductID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, debitProduct.CurrentBalance, "50")
 	if response := debtPaymentIntegrationRequest(t, database, token, debtID, validDebtPayment); response.Code != http.StatusOK {
 		t.Fatalf("idempotent debt payment retry: status %d, body %s", response.Code, response.Body.String())
 	}
