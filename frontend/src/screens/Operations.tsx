@@ -222,6 +222,7 @@ function Operations() {
     const source = accounts.find((a) => String(a.id) === accountId);
     const destination = accounts.find((a) => String(a.id) === transferAccountId);
     if (kind !== "exchange" || !source || !destination || !exchangeRateInfo || !isPositiveAmount(amount)) return null;
+    if (source.currency === "JPY" && hasNonZeroFraction(amount)) return null;
     if (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(bankFee)) return null;
     const rateParts = exchangeRateInfo.rate.split(".");
     const rateScaled = BigInt(rateParts[0]) * 10000000000n + BigInt((rateParts[1] || "").padEnd(10, "0").slice(0, 10));
