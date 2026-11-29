@@ -65,7 +65,7 @@ function Accounts() {
   const [cashAmount, setCashAmount] = useState("");
   const [cashTitle, setCashTitle] = useState("");
   const [repayTarget, setRepayTarget] = useState<Product | null>(null);
-  const [repaySourceProductId, setRepaySourceProductId] = useState("");
+  const [repaySourceId, setRepaySourceProductId] = useState("");
   const [repayAmount, setRepayAmount] = useState("");
   const [name, setName] = useState("");
   const [structureType, setStructureType] = useState<StructureType>("ordinary");
@@ -203,9 +203,12 @@ function Accounts() {
   };
 
   const submitRepayment = async () => {
-    if (!repayTarget || !repaySourceProductId) return;
-    const source = Object.values(products).flat().find((product) => String(product.id) === repaySourceProductId);
-    if (!source) return;
+    if (!repayTarget || !repaySourceId) return;
+    const [sourceKind, sourceRawID] = repaySourceId.split(":");
+    const sourceID = Number(sourceRawID);
+    const sourceProduct = sourceKind === "product" ? Object.values(products).flat().find((product) => product.id === sourceID) : undefined;
+    const sourceAccount = sourceKind === "account" ? items.find((account) => account.id === sourceID && account.structureType === "savings") : items.find((account) => account.id === sourceProduct?.accountId);
+    if (!sourceAccount || (sourceKind === "product" && !sourceProduct)) return;
     setError("");
     setSaving(true);
     try {
@@ -218,9 +221,9 @@ function Accounts() {
           amount: repayAmount.replace(",", "."),
           category: "Погашение кредита",
           date: new Date().toISOString().slice(0, 10),
-          accountId: source.accountId,
+          accountId: sourceAccount.id,
           transferAccountId: repayTarget.accountId,
-          productId: source.id,
+          productId: sourceProduct?.id || 0,
           transferProductId: repayTarget.id,
           comment: "",
           idempotencyKey: crypto.randomUUID(),
@@ -408,7 +411,7 @@ function Accounts() {
         <Panel title="Погашение задолженности" subtitle={repayTarget.name}>
           <div className="pure-grid two">
             <label className="form-label">Списать с дебетового продукта
-              <select className="pure-select" value={repaySourceProductId} onChange={(e) => setRepaySourceProductId(e.target.value)}>
+              <select className="pure-select" value={repaySourceId} onChange={(e) => setRepaySourceProductId(e.target.value)}>
                 {Object.values(products).flat().filter((product) => product.type === "debit_card" && product.id !== repayTarget.id).map((product) => <option key={product.id} value={product.id}>{items.find((account) => account.id === product.accountId)?.name} · {product.name} · {formatMoney(product.currentBalance)}</option>)}
               </select>
             </label>
@@ -417,7 +420,7 @@ function Accounts() {
             </label>
           </div>
           <div className="form-row" style={{ marginTop: 12 }}>
-            <button type="button" className="pure-button" disabled={saving || !repaySourceProductId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(repayAmount) || Number(repayAmount.replace(",", ".")) <= 0 || Number(repayAmount.replace(",", ".")) > Number(repayTarget.creditDebt)} onClick={() => void submitRepayment()}>{saving ? "Погашение…" : "Погасить"}</button>
+            <button type="button" className="pure-button" disabled={saving || !repaySourceId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(repayAmount) || Number(repayAmount.replace(",", ".")) <= 0 || Number(repayAmount.replace(",", ".")) > Number(repayTarget.creditDebt)} onClick={() => void submitRepayment()}>{saving ? "Погашение…" : "Погасить"}</button>
             <button type="button" className="pure-button ghost" onClick={() => setRepayTarget(null)}>Отмена</button>
           </div>
         </Panel>
