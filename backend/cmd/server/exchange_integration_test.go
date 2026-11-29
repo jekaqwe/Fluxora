@@ -218,6 +218,28 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatalf("income to archived account: status %d, body %s", response.Code, response.Body.String())
 	}
 
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,idempotency_key)
+		VALUES($1,$2,'Archived historical income','income',100,'Salary','2000-01-01',$3)
+	`, userID, archivedAccountID, "archived-history-"+suffix); err != nil {
+		t.Fatal(err)
+	}
+	analyticsRequest := httptest.NewRequest(http.MethodGet, "/api/analytics?period=custom&from=2000-01-01&to=2000-01-01&currency=RUB", nil)
+	analyticsRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	analyticsRecorder := httptest.NewRecorder()
+	analyticsHandler(analyticsRecorder, analyticsRequest, database)
+	if analyticsRecorder.Code != http.StatusOK {
+		t.Fatalf("analytics for archived account history: status %d, body %s", analyticsRecorder.Code, analyticsRecorder.Body.String())
+	}
+	var archivedAnalytics analyticsResponse
+	if err := json.Unmarshal(analyticsRecorder.Body.Bytes(), &archivedAnalytics); err != nil {
+		t.Fatal(err)
+	}
+	if len(archivedAnalytics.BalanceTrend) != 1 {
+		t.Fatalf("archived account balance trend points = %d, want 1", len(archivedAnalytics.BalanceTrend))
+	}
+	assertExchangeDecimal(t, archivedAnalytics.BalanceTrend[0].Balance, "0")
+
 	var rubAccountID, usdAccountID, jpyAccountID, rubProductID int64
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
