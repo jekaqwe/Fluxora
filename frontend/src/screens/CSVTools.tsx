@@ -2,7 +2,8 @@ import { useState, type ChangeEvent } from "react";
 import { Panel } from "./ui";
 import { Download, FileUp, Check, AlertTriangle, Columns3 } from "lucide-react";
 
-type Account = { id: number; name: string };
+type Product = { id: number; name: string; type: "debit_card" | "credit_card" };
+type Account = { id: number; name: string; structureType?: "ordinary" | "savings" | "foreign"; products?: Product[] };
 type PreviewRow = {
   date: string;
   title: string;
@@ -17,6 +18,8 @@ type PreviewRow = {
 type Mapping = Record<string, string>;
 const tinkoffTypeValue = "__tinkoff_type_from_amount__";
 const tinkoffAccountPrefix = "__tinkoff_account_id__:";
+const productPrefix = "__fluxora_product_id__:";
+const transferProductPrefix = "__fluxora_transfer_product_id__:";
 const fields = [
   { key: "date", label: "Дата", required: true },
   { key: "title", label: "Название", required: true },
@@ -24,7 +27,9 @@ const fields = [
   { key: "amount", label: "Сумма", required: true },
   { key: "category", label: "Категория", required: true },
   { key: "accountId", label: "Счёт Fluxora", required: true },
-  { key: "transferAccountId", label: "ID счёта перевода", required: false },
+  { key: "productId", label: "Продукт Fluxora", required: false },
+  { key: "transferAccountId", label: "Счёт получения", required: false },
+  { key: "transferProductId", label: "Продукт получения", required: false },
   { key: "comment", label: "Комментарий", required: false },
 ];
 
@@ -76,6 +81,9 @@ export default function CSVTools({
       setFormat(detectedFormat);
       if (detectedFormat === "tinkoff" && accounts.length === 1) {
         suggested.accountId = tinkoffAccountPrefix + accounts[0].id;
+        if (accounts[0].products?.length === 1) {
+          suggested.productId = productPrefix + accounts[0].products[0].id;
+        }
       }
       setMapping(suggested);
     } catch (e) {
@@ -291,6 +299,20 @@ export default function CSVTools({
                         {account.name}
                       </option>
                     ))}
+                  {field.key === "productId" && accounts.flatMap((account) =>
+                    (account.products || []).map((product) => (
+                      <option key={product.id} value={productPrefix + product.id}>
+                        {account.name} · {product.name}{product.type === "credit_card" ? " · кредитная" : " · дебетовая"}
+                      </option>
+                    )),
+                  )}
+                  {field.key === "transferProductId" && accounts.flatMap((account) =>
+                    (account.products || []).map((product) => (
+                      <option key={product.id} value={transferProductPrefix + product.id}>
+                        {account.name} · {product.name}
+                      </option>
+                    )),
+                  )}
                   {headers.map((header) => (
                     <option key={header} value={header}>
                       {header}
