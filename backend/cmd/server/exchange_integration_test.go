@@ -335,7 +335,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if err := json.Unmarshal(recurringResponseRecorder.Body.Bytes(), &recurringItem); err != nil {
 		t.Fatal(err)
 	}
-	processOneRecurring(database, recurringItem.ID, time.Now().UTC().Truncate(24*time.Hour))
+	processOneRecurring(context.Background(), database, recurringItem.ID, time.Now().UTC().Truncate(24*time.Hour))
 	recurringProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, secondDebtProductID))
 	if err != nil {
 		t.Fatal(err)
@@ -353,7 +353,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if err := json.Unmarshal(overdraftRecurringResponse.Body.Bytes(), &overdraftRecurringItem); err != nil {
 		t.Fatal(err)
 	}
-	processOneRecurring(database, overdraftRecurringItem.ID, time.Now().UTC().Truncate(24*time.Hour))
+	processOneRecurring(context.Background(), database, overdraftRecurringItem.ID, time.Now().UTC().Truncate(24*time.Hour))
 	var recurringStatus string
 	if err := database.QueryRow(context.Background(), "SELECT status FROM recurring_operations WHERE id=$1", overdraftRecurringItem.ID).Scan(&recurringStatus); err != nil {
 		t.Fatal(err)
