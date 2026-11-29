@@ -354,7 +354,7 @@ function Operations() {
                     />
                   </label>
                   <label className="form-label">
-                    {kind === "transfer" ? "С какого счёта" : "Счёт"}
+                    {kind === "transfer" || kind === "debt_payment" ? "С какого счёта" : "Счёт"}
                     <select
                       className="pure-select"
                       value={accountId}
