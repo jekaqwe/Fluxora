@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"mime/multipart"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -347,6 +349,41 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	var standaloneBalance string
 	if err := database.QueryRow(context.Background(), `SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Main account' AND p.name='Основная карта'`,portableUserID).Scan(&standaloneBalance); err != nil { t.Fatalf("standalone account snapshot was not imported: %v",err) }
 	assertExchangeDecimal(t,standaloneBalance,"10000")
+
+	// Metadata-only re-import must not overwrite opening balances that already
+	// belong to an existing profile, even if the backup contains stale values.
+	csvReader := csv.NewReader(strings.NewReader(strings.TrimPrefix(portableExportResponse.Body.String(), "\\uFEFF")))
+	csvRecords, err := csvReader.ReadAll()
+	if err != nil { t.Fatalf("read portable export for metadata test: %v", err) }
+	headerIndex := make(map[string]int, len(csvRecords[0]))
+	for i, name := range csvRecords[0] { headerIndex[name] = i }
+	metadataRecords := [][]string{csvRecords[0]}
+	for _, record := range csvRecords[1:] {
+		if record[headerIndex["type"]] != "account_snapshot" && record[headerIndex["type"]] != "cash_snapshot" { continue }
+		if record[headerIndex["type"]] == "account_snapshot" {
+			record[headerIndex["initialBalance"]] = "999999"
+			record[headerIndex["productInitialBalance"]] = "999999"
+		} else {
+			record[headerIndex["cashInitialBalance"]] = "999999"
+		}
+		metadataRecords = append(metadataRecords, record)
+	}
+	var metadataCSV bytes.Buffer
+	csvWriter := csv.NewWriter(&metadataCSV)
+	if err := csvWriter.WriteAll(metadataRecords); err != nil { t.Fatal(err) }
+	csvWriter.Flush()
+	if err := csvWriter.Error(); err != nil { t.Fatal(err) }
+	metadataReimport := csvImportIntegrationRequest(t, database, portableToken, metadataCSV.String())
+	if metadataReimport.Code != http.StatusOK {
+		t.Fatalf("metadata-only re-import: status %d, body %s", metadataReimport.Code, metadataReimport.Body.String())
+	}
+	var preservedCashOpening, preservedTravelOpening, preservedMainOpening string
+	if err := database.QueryRow(context.Background(), "SELECT initial_balance::text FROM cash_wallets WHERE user_id=$1", portableUserID).Scan(&preservedCashOpening); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Black' AND p.name='Travel card'", portableUserID).Scan(&preservedTravelOpening); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Main account' AND p.name='Основная карта'", portableUserID).Scan(&preservedMainOpening); err != nil { t.Fatal(err) }
+	assertExchangeDecimal(t,preservedCashOpening,"500")
+	assertExchangeDecimal(t,preservedTravelOpening,"1200")
+	assertExchangeDecimal(t,preservedMainOpening,"10000")
 
 	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк обновлён","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
 	accountEditRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", importedAccountID), bytes.NewReader(accountEditPayload))
