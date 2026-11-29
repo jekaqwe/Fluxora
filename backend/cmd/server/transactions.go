@@ -486,6 +486,15 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			http.Error(w, `{"error":"Операция не найдена"}`, http.StatusNotFound)
 			return
 		}
+		var existingType, existingSourceCurrency, existingDestinationCurrency, existingRate, existingRateDate string
+		if err := tx.QueryRow(r.Context(), `
+			SELECT operation_type, COALESCE(source_currency,''), COALESCE(destination_currency,''),
+			       COALESCE(exchange_rate::text,''), COALESCE(exchange_rate_date::text,'')
+			FROM transactions WHERE id=$1 AND user_id=$2
+		`, id, userID).Scan(&existingType, &existingSourceCurrency, &existingDestinationCurrency, &existingRate, &existingRateDate); err != nil {
+			http.Error(w, `{"error":"Не удалось прочитать текущую операцию"}`, http.StatusInternalServerError)
+			return
+		}
 		var linkedToDebt bool
 		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM debt_payments WHERE transaction_id = $1 AND user_id = $2) OR EXISTS (SELECT 1 FROM goal_entries WHERE transaction_id = $1 AND user_id = $2) OR EXISTS (SELECT 1 FROM family_goal_entries WHERE transaction_id = $1 AND author_user_id = $2)", id, userID).Scan(&linkedToDebt); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить связь с историей долга или цели"}`, http.StatusInternalServerError)
@@ -586,11 +595,24 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate any
 		if input.Type == "exchange" {
-			src, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeErr := prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
+			var srcCurrency, dstCurrency, rate, rateDate, dst string
+			var exchangeErr error
+			if existingType == "exchange" {
+				_ = tx.QueryRow(r.Context(), "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", input.AccountID, userID).Scan(&srcCurrency)
+				_ = tx.QueryRow(r.Context(), "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", *transferID, userID).Scan(&dstCurrency)
+			}
+			if existingType == "exchange" && srcCurrency == existingSourceCurrency && dstCurrency == existingDestinationCurrency && existingRate != "" && existingRateDate != "" {
+				rate, rateDate = existingRate, existingRateDate
+				dst, exchangeErr = calculateExchangeDestination(input.Amount, input.BankFee, rate, srcCurrency, dstCurrency)
+			} else {
+				var src string
+				src, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeErr = prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
+				_ = src
+			}
 			if exchangeErr != nil { http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway); return }
 			parsedRateDate, parseErr := time.Parse("2006-01-02", rateDate)
 			if parseErr != nil { http.Error(w, `{"error":"Некорректная дата курса"}`, http.StatusInternalServerError); return }
-			sourceAmount, destinationAmount, exchangeRate = src, dst, rate
+			sourceAmount, destinationAmount, exchangeRate = input.Amount, dst, rate
 			sourceCurrency, destinationCurrency, exchangeRateDate = srcCurrency, dstCurrency, parsedRateDate
 		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
