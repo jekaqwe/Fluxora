@@ -226,7 +226,7 @@ function Analytics() {
     <div className="pure-page" style={{ padding: 16 }}>
       <PageHeading
         title="Аналитика"
-        subtitle="Финансовые показатели из ваших операций"
+        subtitle="Рублёвые показатели. Иностранные валюты анализируются отдельно."
       />
       <div className="filter-pills" style={{ marginBottom: 16 }}>
         {(
@@ -278,7 +278,7 @@ function Analytics() {
       )}
       <Panel
         title="Бюджеты категорий"
-        subtitle="Месячные лимиты расходов по выбранным категориям"
+        subtitle="Лимиты и суммы в рублях"
       >
         <div className="pure-grid three" style={{ marginBottom: 14 }}>
           <label className="form-label">
