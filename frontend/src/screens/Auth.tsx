@@ -112,7 +112,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
         <div className="mb-8 text-center">
           <h1 className="text-4xl font-bold text-white">Fluxora</h1>
 
-          <p className="mt-3 text-gray-400">Добро пожаловать!</p>
+          <p className="mt-3 text-gray-400">FLUXORA · Не следуй потоку. Задавай направление.</p>
         </div>
 
         {/* Форма входа */}

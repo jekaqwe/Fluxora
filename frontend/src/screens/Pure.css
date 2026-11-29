@@ -656,6 +656,7 @@
   background: #eaf1ff;
 }
 .empty-note {
+  margin-top: 16px;
   padding: 18px;
   border-radius: 12px;
   color: #8a9ab3;

@@ -145,7 +145,7 @@ function Home() {
     <div className="pure-page" style={{ padding: 16 }}>
       <PageHeading
         title="Главная"
-        subtitle="Ваши финансы. Ваши цели. Вместе с Fluxora."
+        subtitle="Всё важное. В одном потоке."
       />
       {error && (
         <p role="alert" style={{ color: "#f87171", fontSize: 12 }}>
