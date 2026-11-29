@@ -121,7 +121,7 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	return parsedDate, transferID, ""
 }
 
-func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType string) string {
+func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, bankFee string) string {
 	var sourceStructure, sourceCurrency string
 	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceStructure, &sourceCurrency); err != nil {
 		return "Исходный счёт не найден"
@@ -133,6 +133,7 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", *destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency); err != nil {
 		return "Счёт получения не найден"
 	}
+	if operationType == "transfer" && sourceCurrency != "RUB" && strings.Trim(bankFee, "0.") != "" { return "Комиссия указывается в рублях. Для перевода из иностранной валюты используйте обмен валют." }
 	if operationType == "exchange" {
 		if sourceCurrency == destinationCurrency { return "Для обмена выберите счета в разных валютах" }
 		if !((sourceCurrency == "RUB" && supportedExchangeCurrency(destinationCurrency)) || (destinationCurrency == "RUB" && supportedExchangeCurrency(sourceCurrency))) {
