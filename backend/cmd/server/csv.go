@@ -966,11 +966,13 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				}
 			}
 			if len(row.Errors) == 0 && (row.Type == "transfer" || row.Type == "debt_payment" || row.Type == "exchange") {
-				var destinationStructure, destinationCurrency string
-				err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", row.TransferAccountID, userID).Scan(&destinationStructure, &destinationCurrency)
-				if err != nil {
-					row.Errors = append(row.Errors, "Счёт получения не найден")
-				} else {
+				destinationStructure, destinationCurrency := row.TransferAccountStructure, row.TransferCurrency
+				destinationAccountID := row.TransferAccountID
+				if destinationAccountID > 0 {
+					err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency)
+					if err != nil { row.Errors = append(row.Errors, "Счёт получения не найден") }
+				}
+				if len(row.Errors) == 0 {
 					if row.Type == "exchange" {
 						if row.Currency != row.SourceCurrency || destinationCurrency != row.DestinationCurrency {
 							row.Errors = append(row.Errors, "Валюты обмена не совпадают с валютами выбранных счетов")
@@ -979,15 +981,17 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 						row.Errors = append(row.Errors, "Перевод между валютами должен выполняться через обмен валют")
 					}
 					if destinationStructure == "ordinary" {
-						var validProduct bool
-						_ = database.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", row.TransferProductID, row.TransferAccountID, userID).Scan(&validProduct)
-						if row.TransferProductID <= 0 || !validProduct {
-							row.Errors = append(row.Errors, "Выберите продукт счёта получения")
+						if destinationAccountID > 0 {
+							var validProduct bool
+							_ = database.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", row.TransferProductID, destinationAccountID, userID).Scan(&validProduct)
+							if row.TransferProductID <= 0 || !validProduct { row.Errors = append(row.Errors, "Выберите продукт счёта получения") }
+						} else if row.TransferProductName == "" {
+							row.Errors = append(row.Errors, "Укажите продукт счёта получения")
 						}
-					} else if row.TransferProductID > 0 {
+					} else if row.TransferProductID > 0 || row.TransferProductName != "" {
 						row.Errors = append(row.Errors, "У счёта получения нет продуктов")
 					}
-					if row.Type == "transfer" && row.TransferAccountID == row.AccountID && (row.ProductID <= 0 || row.TransferProductID <= 0 || row.ProductID == row.TransferProductID) {
+					if row.Type == "transfer" && destinationAccountID > 0 && destinationAccountID == row.AccountID && (row.ProductID <= 0 || row.TransferProductID <= 0 || row.ProductID == row.TransferProductID) {
 						row.Errors = append(row.Errors, "Для перевода внутри одного счёта выберите два разных продукта")
 					}
 				}
@@ -1033,6 +1037,10 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		imported := 0
 		for i, item := range items {
 			if err := resolveCSVAccountAndProduct(r.Context(), tx, userID, &item, true); err != nil {
+				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
+				return
+			}
+			if err := resolveCSVTransferEndpoint(r.Context(), tx, userID, &item, true); err != nil {
 				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
 				return
 			}
