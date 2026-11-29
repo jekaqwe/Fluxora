@@ -338,6 +338,7 @@ func familyMemberHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			http.Error(w, `{"error":"Только владелец может менять роли"}`, 403)
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 		var input struct {
 			Role string `json:"role"`
 		}
