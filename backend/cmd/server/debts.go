@@ -33,6 +33,7 @@ type debtResponse struct {
 type debtPaymentPayload struct {
 	Amount         string `json:"amount"`
 	AccountID      int64  `json:"accountId"`
+	ProductID      int64  `json:"productId"`
 	Date           string `json:"date"`
 	Comment        string `json:"comment"`
 	IdempotencyKey string `json:"idempotencyKey"`
@@ -356,10 +357,48 @@ func debtPaymentsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		http.Error(w, `{"error":"Долг уже закрыт"}`, 409)
 		return
 	}
-	var accountExists bool
-	if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2)`, in.AccountID, userID).Scan(&accountExists); err != nil || !accountExists {
-		http.Error(w, `{"error":"Счёт не найден"}`, 400)
+	var structure, currency string
+	if err := tx.QueryRow(r.Context(), `SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE`, in.AccountID, userID).Scan(&structure, &currency); err != nil {
+		http.Error(w, `{"error":"Активный счёт не найден"}`, 400)
 		return
+	}
+	if currency != "RUB" {
+		http.Error(w, `{"error":"Платежи по долгам доступны только с рублёвых счетов"}`, 400)
+		return
+	}
+	var productID *int64
+	if structure == "ordinary" {
+		if in.ProductID <= 0 {
+			http.Error(w, `{"error":"Выберите дебетовую карту"}`, 400)
+			return
+		}
+		var isDebit bool
+		if err := tx.QueryRow(r.Context(), `SELECT product_type='debit_card' FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 FOR UPDATE`, in.ProductID, in.AccountID, userID).Scan(&isDebit); err != nil || !isDebit {
+			http.Error(w, `{"error":"Выберите дебетовый продукт выбранного счёта"}`, 400)
+			return
+		}
+		productID = &in.ProductID
+	} else if structure != "savings" || in.ProductID != 0 {
+		http.Error(w, `{"error":"Для платежа выберите накопительный счёт или дебетовую карту"}`, 400)
+		return
+	}
+	txType := "expense"
+	if direction == "owed_to_me" {
+		txType = "income"
+	}
+	if message := validateTransactionEndpoints(r.Context(), tx, userID, in.AccountID, productID, nil, nil, txType, in.Amount, "0"); message != "" {
+		http.Error(w, `{"error":"`+message+`"}`, 400)
+		return
+	}
+	if message := validateProductOperationType(r.Context(), tx, userID, txType, productID, nil); message != "" {
+		http.Error(w, `{"error":"`+message+`"}`, 400)
+		return
+	}
+	if txType == "expense" {
+		if err := validateExchangeSourceBalance(r.Context(), tx, userID, in.AccountID, productID, in.Amount, "0", 0); err != nil {
+			http.Error(w, `{"error":"Недостаточно средств на выбранном счёте"}`, http.StatusConflict)
+			return
+		}
 	}
 	var enough bool
 	err = tx.QueryRow(r.Context(), `SELECT d.initial_amount-COALESCE(SUM(p.amount),0)>=$2::numeric FROM debts d LEFT JOIN debt_payments p ON p.debt_id=d.id WHERE d.id=$1 GROUP BY d.id`, debtID, in.Amount).Scan(&enough)
@@ -373,7 +412,7 @@ func debtPaymentsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	}
 	transactionKey := "debt-payment:" + strconv.FormatInt(userID, 10) + ":" + in.IdempotencyKey
 	var transactionID int64
-	err = tx.QueryRow(r.Context(), `INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,$3,$4,$5::numeric,'Долги',$6,$7,$8) RETURNING id`, userID, in.AccountID, "Платёж по долгу: "+name, txType, in.Amount, date, in.Comment, transactionKey).Scan(&transactionID)
+	err = tx.QueryRow(r.Context(), `INSERT INTO transactions(user_id,account_id,product_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,$3,$4,$5,$6::numeric,'Долги',$7,$8,$9) RETURNING id`, userID, in.AccountID, nullableCashProduct(in.ProductID), "Платёж по долгу: "+name, txType, in.Amount, date, in.Comment, transactionKey).Scan(&transactionID)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось записать финансовую операцию"}`, 500)
 		return
