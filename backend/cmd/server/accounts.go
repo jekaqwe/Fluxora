@@ -254,6 +254,13 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			http.Error(w, `{"error":"Нельзя удалить счёт, пока с ним связана история операций или движения наличных."}`, http.StatusConflict)
 			return
 		}
+		var hasProductsOrOpeningBalance bool
+		if err := tx.QueryRow(r.Context(), "SELECT initial_balance <> 0 OR EXISTS (SELECT 1 FROM account_products WHERE account_id=$1 AND user_id=$2) FROM accounts WHERE id=$1 AND user_id=$2", accountID, userID).Scan(&hasProductsOrOpeningBalance); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить продукты счёта"}`, http.StatusInternalServerError); return
+		}
+		if hasProductsOrOpeningBalance {
+			http.Error(w, `{"error":"Сначала удалите пустые продукты счёта. Счёт с ненулевым начальным балансом удалить нельзя."}`, http.StatusConflict); return
+		}
 
 		_, err = tx.Exec(r.Context(), "UPDATE recurring_operations SET status = 'paused', account_id = NULL, updated_at = NOW() WHERE account_id = $1 AND user_id = $2 AND status = 'active'", accountID, userID)
 		if err != nil {
