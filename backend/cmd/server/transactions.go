@@ -170,8 +170,9 @@ func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, 
 			WHERE p.id=$1 AND p.user_id=$2 AND p.product_type='credit_card'
 			  AND p.credit_limit - p.credit_debt - COALESCE((
 				SELECT SUM(CASE WHEN t.operation_type='expense' THEN t.amount
-				                WHEN t.operation_type='income' THEN -t.amount ELSE 0 END)
-				FROM transactions t WHERE t.product_id=p.id AND t.id<>$4
+				                WHEN t.operation_type='income' AND t.product_id=p.id THEN -t.amount
+				                WHEN t.operation_type='debt_payment' AND t.transfer_product_id=p.id THEN -t.amount ELSE 0 END)
+				FROM transactions t WHERE (t.product_id=p.id OR t.transfer_product_id=p.id) AND t.id<>$4
 			  ),0) < $3::numeric
 		)
 	`, productID, userID, amount, excludeTransactionID).Scan(&exceeds)
