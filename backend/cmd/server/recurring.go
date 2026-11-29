@@ -164,7 +164,7 @@ func recurringHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	}
 	switch r.Method {
 	case http.MethodGet:
-		rows, err := database.Query(r.Context(), `SELECT id,title,operation_type,amount::text,category,account_id,frequency,next_date::text,end_date::text,status FROM recurring_operations WHERE user_id=$1 ORDER BY next_date,id`, userID)
+		rows, err := database.Query(r.Context(), `SELECT id,title,operation_type,amount::text,category,account_id,product_id,frequency,next_date::text,end_date::text,status FROM recurring_operations WHERE user_id=$1 ORDER BY next_date,id`, userID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось загрузить регулярные операции"}`, 500)
 			return
@@ -173,9 +173,9 @@ func recurringHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		items := make([]recurringResponse, 0)
 		for rows.Next() {
 			var x recurringResponse
-			var account pgtype.Int8
+			var account, product pgtype.Int8
 			var end *string
-			if err := rows.Scan(&x.ID, &x.Title, &x.Type, &x.Amount, &x.Category, &account, &x.Frequency, &x.NextDate, &end, &x.Status); err != nil {
+			if err := rows.Scan(&x.ID, &x.Title, &x.Type, &x.Amount, &x.Category, &account, &product, &x.Frequency, &x.NextDate, &end, &x.Status); err != nil {
 				http.Error(w, `{"error":"Ошибка чтения расписания"}`, 500)
 				return
 			}
@@ -183,10 +183,14 @@ func recurringHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 				v := account.Int64
 				x.AccountID = &v
 			}
+			if product.Valid {
+				v := product.Int64
+				x.ProductID = &v
+			}
 			x.EndDate = end
 			items = append(items, x)
 		}
-		missedRows, err := database.Query(r.Context(), `SELECT o.id,o.recurring_id,r.title,r.operation_type,r.amount::text,r.category,r.account_id,o.occurrence_date::text FROM recurring_occurrences o JOIN recurring_operations r ON r.id=o.recurring_id WHERE o.user_id=$1 AND o.status='pending' AND r.status<>'deleted' ORDER BY o.occurrence_date,o.id`, userID)
+		missedRows, err := database.Query(r.Context(), `SELECT o.id,o.recurring_id,r.title,r.operation_type,r.amount::text,r.category,r.account_id,r.product_id,o.occurrence_date::text FROM recurring_occurrences o JOIN recurring_operations r ON r.id=o.recurring_id WHERE o.user_id=$1 AND o.status='pending' AND r.status<>'deleted' ORDER BY o.occurrence_date,o.id`, userID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось загрузить пропущенные даты"}`, 500)
 			return
@@ -195,14 +199,18 @@ func recurringHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		missed := make([]recurringOccurrence, 0)
 		for missedRows.Next() {
 			var x recurringOccurrence
-			var account pgtype.Int8
-			if err := missedRows.Scan(&x.ID, &x.RecurringID, &x.Title, &x.Type, &x.Amount, &x.Category, &account, &x.Date); err != nil {
+			var account, product pgtype.Int8
+			if err := missedRows.Scan(&x.ID, &x.RecurringID, &x.Title, &x.Type, &x.Amount, &x.Category, &account, &product, &x.Date); err != nil {
 				http.Error(w, `{"error":"Ошибка чтения пропущенных дат"}`, 500)
 				return
 			}
 			if account.Valid {
 				v := account.Int64
 				x.AccountID = &v
+			}
+			if product.Valid {
+				v := product.Int64
+				x.ProductID = &v
 			}
 			missed = append(missed, x)
 		}
@@ -238,15 +246,24 @@ func recurringHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 			http.Error(w, `{"error":"Неизвестная периодичность"}`, 400)
 			return
 		}
-		var exists bool
-		if err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2)`, in.AccountID, userID).Scan(&exists); err != nil || !exists {
-			http.Error(w, `{"error":"Счёт не найден"}`, 400)
+		tx, err := database.Begin(r.Context())
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось начать создание расписания"}`, 500)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		if _, err := validateRecurringAccount(r.Context(), tx, userID, in.AccountID, in.ProductID, in.Type, in.Amount); err != nil {
+			http.Error(w, `{"error":"`+err.Error()+`"}`, 400)
 			return
 		}
 		var item recurringResponse
-		err = database.QueryRow(r.Context(), `INSERT INTO recurring_operations(user_id,account_id,title,operation_type,amount,category,frequency,next_date,end_date,anchor_day,anchor_month) VALUES($1,$2,$3,$4,$5::numeric,$6,$7,$8,$9,EXTRACT(DAY FROM $8::date)::smallint,EXTRACT(MONTH FROM $8::date)::smallint) RETURNING id,title,operation_type,amount::text,category,account_id,frequency,next_date::text,end_date::text,status`, userID, in.AccountID, in.Title, in.Type, in.Amount, in.Category, in.Frequency, next, endDate).Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.Category, &item.AccountID, &item.Frequency, &item.NextDate, &item.EndDate, &item.Status)
+		err = tx.QueryRow(r.Context(), `INSERT INTO recurring_operations(user_id,account_id,product_id,title,operation_type,amount,category,frequency,next_date,end_date,anchor_day,anchor_month) VALUES($1,$2,$3,$4,$5,$6::numeric,$7,$8,$9,$10,EXTRACT(DAY FROM $9::date)::smallint,EXTRACT(MONTH FROM $9::date)::smallint) RETURNING id,title,operation_type,amount::text,category,account_id,product_id,frequency,next_date::text,end_date::text,status`, userID, in.AccountID, nullableCashProduct(in.ProductID), in.Title, in.Type, in.Amount, in.Category, in.Frequency, next, endDate).Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.Category, &item.AccountID, &item.ProductID, &item.Frequency, &item.NextDate, &item.EndDate, &item.Status)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось создать расписание"}`, 500)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, `{"error":"Не удалось сохранить расписание"}`, 500)
 			return
 		}
 		w.WriteHeader(201)
