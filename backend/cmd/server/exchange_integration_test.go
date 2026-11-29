@@ -237,6 +237,59 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if response := registerForIdentityTest(emailVariant); response.Code != http.StatusConflict {
 		t.Fatalf("case-insensitive email duplicate: status %d, body %s", response.Code, response.Body.String())
 	}
+
+	var identityUserID int64
+	if err := database.QueryRow(context.Background(), "SELECT id FROM users WHERE LOWER(username)=LOWER($1)", identityUser.Username).Scan(&identityUserID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", identityUserID)
+	}()
+	targetIdentity := RegisterRequest{
+		FirstName: "Target", LastName: "Identity",
+		Username: "targetuser" + suffix, Email: "targetemail" + suffix + "@example.com",
+		Password: "FluxoraStrong123!",
+	}
+	if response := registerForIdentityTest(targetIdentity); response.Code != http.StatusCreated {
+		t.Fatalf("register target identity user: status %d, body %s", response.Code, response.Body.String())
+	}
+	var targetUserID int64
+	if err := database.QueryRow(context.Background(), "SELECT id FROM users WHERE LOWER(username)=LOWER($1)", targetIdentity.Username).Scan(&targetUserID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", targetUserID)
+	}()
+	identityToken := "identity-integration-token-" + suffix
+	identityTokenHash := sha256.Sum256([]byte(identityToken))
+	if _, err := database.Exec(context.Background(), "INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)", identityUserID, hex.EncodeToString(identityTokenHash[:]), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	profilePayload := []byte(fmt.Sprintf(`{"username":%q}`, targetIdentity.Email))
+	profileRequest := httptest.NewRequest(http.MethodPatch, "/api/profile", bytes.NewReader(profilePayload))
+	profileRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: identityToken})
+	profileResponse := httptest.NewRecorder()
+	profileHandler(profileResponse, profileRequest, database)
+	if profileResponse.Code != http.StatusConflict {
+		t.Fatalf("username must not collide with another user's email: status %d, body %s", profileResponse.Code, profileResponse.Body.String())
+	}
+
+	pendingEmailToken := "pending-email-token-" + suffix
+	pendingEmailHash := sha256.Sum256([]byte(pendingEmailToken))
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO email_change_requests(user_id,new_email,token_hash,expires_at)
+		VALUES($1,$2,$3,NOW()+INTERVAL '30 minutes')
+	`, identityUserID, targetIdentity.Username, hex.EncodeToString(pendingEmailHash[:])); err != nil {
+		t.Fatal(err)
+	}
+	confirmRequest := httptest.NewRequest(http.MethodPost, "/api/account/email/confirm", bytes.NewBufferString(fmt.Sprintf(`{"token":%q}`, pendingEmailToken)))
+	confirmRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: identityToken})
+	confirmResponse := httptest.NewRecorder()
+	emailChangeHandler(confirmResponse, confirmRequest, database)
+	if confirmResponse.Code != http.StatusConflict {
+		t.Fatalf("email must not collide with another user's username: status %d, body %s", confirmResponse.Code, confirmResponse.Body.String())
+	}
 	var userID int64
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO users(first_name,last_name,username,email,password_hash)
