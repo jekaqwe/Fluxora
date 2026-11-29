@@ -377,7 +377,7 @@ function Accounts() {
           </label>}
           {structureType === "ordinary" && <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>После создания счёта вы сможете добавить до пяти дебетовых и кредитных продуктов.</p>}
           <div className="form-row" style={{ marginTop: 14 }}>
-            <button type="button" className="pure-button" disabled={saving || !name.trim() || (structureType !== "ordinary" && (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance) || (currency === "JPY" && hasNonZeroFraction(balance)))} onClick={() => void saveAccount()}>
+            <button type="button" className="pure-button" disabled={saving || !name.trim() || (structureType !== "ordinary" && (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance) || (currency === "JPY" && hasNonZeroFraction(balance))))} onClick={() => void saveAccount()}>
               {saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : "Добавить счёт"}
             </button>
             {editingAccount && <button type="button" className="pure-button ghost" onClick={resetAccountForm}>Отмена</button>}
