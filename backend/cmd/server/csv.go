@@ -566,7 +566,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			if item.TransferProductID>0 { transferProductID=&item.TransferProductID }
 			var destinationAccountID *int64
 			if item.Type=="transfer" || item.Type=="debt_payment" { destinationAccountID=&item.TransferAccountID }
-			if message:=validateTransactionEndpoints(r.Context(),tx,userID,item.AccountID,productID,destinationAccountID,transferProductID); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
+			if message:=validateTransactionEndpoints(r.Context(),tx,userID,item.AccountID,productID,destinationAccountID,transferProductID,item.Type,"0"); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
 			if message:=validateProductOperationType(r.Context(),tx,userID,item.Type,productID,transferProductID); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
 			if item.Type=="expense" && productID!=nil {
 				if err:=ensureCreditLimit(r.Context(),tx,userID,*productID,item.Amount,0); err!=nil { http.Error(w,`{"error":"Покупка превышает доступный кредитный лимит"}`,409); return }
