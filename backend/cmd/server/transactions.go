@@ -86,8 +86,11 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 			return time.Time{}, nil, "Для дохода или расхода нельзя указывать второй счёт"
 		}
 	case "transfer":
-		if input.TransferAccountID <= 0 || input.TransferAccountID == input.AccountID {
-			return time.Time{}, nil, "Для перевода выберите другой счёт"
+		if input.TransferAccountID <= 0 {
+			return time.Time{}, nil, "Для перевода выберите счёт получения"
+		}
+		if input.TransferAccountID == input.AccountID && (input.ProductID <= 0 || input.TransferProductID <= 0 || input.ProductID == input.TransferProductID) {
+			return time.Time{}, nil, "Для перевода внутри одного счёта выберите два разных продукта"
 		}
 		value := input.TransferAccountID
 		transferID = &value
