@@ -40,3 +40,21 @@ func TestCalculateExchangeDestination(t *testing.T) {
 		})
 	}
 }
+
+func TestHasNonZeroFraction(t *testing.T) {
+	tests := []struct {
+		value string
+		want  bool
+	}{
+		{value: "100", want: false},
+		{value: "100.00", want: false},
+		{value: "100.01", want: true},
+		{value: "0,10", want: true},
+		{value: "0,00", want: false},
+	}
+	for _, test := range tests {
+		if got := hasNonZeroFraction(test.value); got != test.want {
+			t.Errorf("hasNonZeroFraction(%q) = %v, want %v", test.value, got, test.want)
+		}
+	}
+}
