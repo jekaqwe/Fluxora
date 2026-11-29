@@ -156,7 +156,7 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	return ""
 }
 
-func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, amount string, excludeTransactionID int64) error {
+func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, amount, additionalFee string, excludeTransactionID int64) error {
 	var structureType string
 	if err := tx.QueryRow(ctx, "SELECT structure_type FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&structureType); err != nil {
 		return fmt.Errorf("исходный счёт не найден")
@@ -178,9 +178,9 @@ func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accou
 					WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount
 					WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount
 					ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id) AND t.id<>$4),0)
-				 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0)) >= $5::numeric
+				 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0)) >= ($5::numeric + $6::numeric)
 			FROM account_products p WHERE p.id=$1 AND p.account_id=$2 AND p.user_id=$3
-		`, *productID, accountID, userID, excludeTransactionID, amount).Scan(&available)
+		`, *productID, accountID, userID, excludeTransactionID, amount, additionalFee).Scan(&available)
 		if err != nil { return err }
 	} else {
 		err := tx.QueryRow(ctx, `
@@ -192,9 +192,9 @@ func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accou
 				WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount
 				WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
 				ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id) AND t.id<>$3),0)
-			 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)) >= $4::numeric
+			 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)) >= ($4::numeric + $5::numeric)
 			FROM accounts a WHERE a.id=$1 AND a.user_id=$2
-		`, accountID, userID, excludeTransactionID, amount).Scan(&available)
+		`, accountID, userID, excludeTransactionID, amount, additionalFee).Scan(&available)
 		if err != nil { return err }
 	}
 	if !available { return fmt.Errorf("недостаточно средств на исходном счёте") }
@@ -288,7 +288,7 @@ func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, 
 			SELECT 1 FROM account_products p
 			WHERE p.id=$1 AND p.user_id=$2 AND p.product_type='credit_card'
 			  AND p.credit_limit - p.credit_debt - COALESCE((
-				SELECT SUM(CASE WHEN t.operation_type='expense' THEN t.amount
+				SELECT SUM(CASE WHEN t.operation_type='expense' AND t.product_id=p.id THEN t.amount
 				                WHEN t.operation_type='income' AND t.product_id=p.id THEN -t.amount
 				                WHEN t.operation_type='debt_payment' AND t.transfer_product_id=p.id THEN -t.amount ELSE 0 END)
 				FROM transactions t WHERE (t.product_id=p.id OR t.transfer_product_id=p.id) AND t.id<>$4
@@ -433,8 +433,29 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 
 		if !idempotencyAlreadyUsed {
+			if input.Type == "transfer" {
+				if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, input.BankFee, 0); err != nil {
+					http.Error(w, `{"error":"Недостаточно средств на исходном счёте с учётом комиссии"}`, http.StatusConflict)
+					return
+				}
+			}
+			if input.Type == "expense" {
+				isCreditCard := false
+				if productID != nil {
+					if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+						http.Error(w, `{"error":"Не удалось проверить банковский продукт"}`, http.StatusInternalServerError)
+						return
+					}
+				}
+				if !isCreditCard {
+					if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, "0", 0); err != nil {
+						http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict)
+						return
+					}
+				}
+			}
 			if input.Type == "exchange" {
-				if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, 0); err != nil {
+				if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, "0", 0); err != nil {
 					http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict); return
 				}
 			}
@@ -625,8 +646,29 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
+		if input.Type == "transfer" {
+			if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, input.BankFee, id); err != nil {
+				http.Error(w, `{"error":"Недостаточно средств на исходном счёте с учётом комиссии"}`, http.StatusConflict)
+				return
+			}
+		}
+		if input.Type == "expense" {
+			isCreditCard := false
+			if productID != nil {
+				if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+					http.Error(w, `{"error":"Не удалось проверить банковский продукт"}`, http.StatusInternalServerError)
+					return
+				}
+			}
+			if !isCreditCard {
+				if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, "0", id); err != nil {
+					http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict)
+					return
+				}
+			}
+		}
 		if input.Type == "exchange" {
-			if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, id); err != nil {
+			if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, "0", id); err != nil {
 				http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict); return
 			}
 		}
