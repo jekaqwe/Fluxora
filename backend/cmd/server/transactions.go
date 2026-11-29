@@ -127,6 +127,22 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	return ""
 }
 
+func validateProductOperationType(ctx context.Context, tx pgx.Tx, userID int64, operationType string, sourceProductID, destinationProductID *int64) string {
+	if operationType != "transfer" && operationType != "income" { return "" }
+	var invalid bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM account_products p
+			WHERE p.user_id=$1 AND p.product_type='credit_card'
+			  AND (($2::bigint IS NOT NULL AND p.id=$2) OR ($3::bigint IS NOT NULL AND p.id=$3))
+			  AND ($4='transfer' OR ($4='income' AND p.id=$2))
+		)
+	`, userID, sourceProductID, destinationProductID, operationType).Scan(&invalid)
+	if err != nil { return "Не удалось проверить тип банковского продукта" }
+	if invalid { return "Переводы и обычные доходы нельзя проводить через кредитную карту. Для долга используйте погашение задолженности." }
+	return ""
+}
+
 func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationProductID int64, amount string, excludeTransactionID int64) error {
 	var valid bool
 	err := tx.QueryRow(ctx, `
@@ -278,6 +294,9 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		var destinationAccountID *int64
 		if transferID != nil { destinationAccountID = transferID }
 		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
+		}
+		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		var idempotencyAlreadyUsed bool
@@ -449,6 +468,9 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		var destinationAccountID *int64
 		if transferID != nil { destinationAccountID = transferID }
 		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
+		}
+		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if input.Type == "debt_payment" {
