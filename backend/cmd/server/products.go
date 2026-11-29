@@ -1,0 +1,149 @@
+package main
+
+import (
+ "encoding/json"
+ "net/http"
+ "strconv"
+ "strings"
+ "time"
+
+ "github.com/jackc/pgx/v5/pgxpool"
+)
+
+type productPayload struct {
+ AccountID int64 `json:"accountId"`
+ Name string `json:"name"`
+ Type string `json:"type"`
+ InitialBalance string `json:"initialBalance"`
+ CreditLimit string `json:"creditLimit"`
+ CreditDebt string `json:"creditDebt"`
+ Icon string `json:"icon"`
+ Color string `json:"color"`
+}
+
+type productResponse struct {
+ ID int64 `json:"id"`
+ AccountID int64 `json:"accountId"`
+ Name string `json:"name"`
+ Type string `json:"type"`
+ InitialBalance string `json:"initialBalance"`
+ CurrentBalance string `json:"currentBalance"`
+ CreditLimit string `json:"creditLimit"`
+ CreditDebt string `json:"creditDebt"`
+ AvailableCredit string `json:"availableCredit"`
+ Icon string `json:"icon"`
+ Color string `json:"color"`
+ CreatedAt time.Time `json:"createdAt"`
+}
+
+const productSelect = "SELECT p.id, p.account_id, p.name, p.product_type, p.initial_balance::text, " +
+ "(p.initial_balance + COALESCE((SELECT SUM(CASE " +
+ "WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount " +
+ "WHEN t.operation_type='expense' AND t.product_id=p.id THEN -t.amount " +
+ "WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount " +
+ "WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount " +
+ "ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0))::text, " +
+ "p.credit_limit::text, p.credit_debt::text, (p.credit_limit-p.credit_debt)::text, p.icon, p.color, p.created_at FROM account_products p "
+
+func scanProduct(row interface{ Scan(...any) error }) (productResponse, error) {
+ var item productResponse
+ err := row.Scan(&item.ID, &item.AccountID, &item.Name, &item.Type, &item.InitialBalance, &item.CurrentBalance,
+  &item.CreditLimit, &item.CreditDebt, &item.AvailableCredit, &item.Icon, &item.Color, &item.CreatedAt)
+ return item, err
+}
+
+func validateProduct(input *productPayload) string {
+ input.Name = strings.TrimSpace(input.Name)
+ if input.AccountID <= 0 || input.Name == "" || len([]rune(input.Name)) > 100 { return "Проверьте счёт и название продукта" }
+ if input.Type != "debit_card" && input.Type != "credit_card" { return "Неизвестный тип продукта" }
+ if input.InitialBalance == "" { input.InitialBalance = "0" }
+ if input.CreditLimit == "" { input.CreditLimit = "0" }
+ if input.CreditDebt == "" { input.CreditDebt = "0" }
+ for _, amount := range []string{input.InitialBalance, input.CreditLimit, input.CreditDebt} {
+  if !accountAmountPattern.MatchString(amount) || strings.HasPrefix(amount, "-") { return "Суммы должны быть неотрицательными числами с точностью до двух знаков" }
+ }
+ if input.Type == "debit_card" && (input.CreditLimit != "0" || input.CreditDebt != "0") { return "У дебетовой карты не может быть кредитного лимита или задолженности" }
+ if input.Type == "credit_card" && input.InitialBalance != "0" { return "У кредитной карты начальный денежный баланс должен быть равен нулю" }
+ if input.CreditDebt != "0" && input.Type != "credit_card" { return "Задолженность доступна только для кредитной карты" }
+ if input.Icon == "" { input.Icon = "credit-card" }
+ if input.Color == "" { input.Color = "#64748b" }
+ return ""
+}
+
+func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
+ w.Header().Set("Content-Type", "application/json")
+ w.Header().Set("Cache-Control", "no-store")
+ userID, err := authenticatedUserID(r, database)
+ if err != nil { http.Error(w, `{"error":"Пользователь не авторизован"}`, http.StatusUnauthorized); return }
+
+ if r.URL.Path == "/api/products" {
+  switch r.Method {
+  case http.MethodGet:
+   accountID, parseErr := strconv.ParseInt(r.URL.Query().Get("accountId"), 10, 64)
+   if parseErr != nil || accountID <= 0 { http.Error(w, `{"error":"Укажите счёт"}`, http.StatusBadRequest); return }
+   rows, err := database.Query(r.Context(), productSelect+" WHERE p.user_id=$1 AND p.account_id=$2 ORDER BY p.created_at,p.id", userID, accountID)
+   if err != nil { http.Error(w, `{"error":"Не удалось загрузить продукты"}`, http.StatusInternalServerError); return }
+   defer rows.Close()
+   items := make([]productResponse, 0)
+   for rows.Next() {
+    item, scanErr := scanProduct(rows)
+    if scanErr != nil { http.Error(w, `{"error":"Не удалось прочитать продукты"}`, http.StatusInternalServerError); return }
+    items = append(items, item)
+   }
+   if rows.Err() != nil { http.Error(w, `{"error":"Ошибка чтения продуктов"}`, http.StatusInternalServerError); return }
+   _ = json.NewEncoder(w).Encode(items)
+  case http.MethodPost:
+   r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+   var input productPayload
+   if err := json.NewDecoder(r.Body).Decode(&input); err != nil { http.Error(w, `{"error":"Некорректные данные"}`, http.StatusBadRequest); return }
+   if message := validateProduct(&input); message != "" { http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return }
+   tx, err := database.Begin(r.Context())
+   if err != nil { http.Error(w, `{"error":"Не удалось начать создание продукта"}`, http.StatusInternalServerError); return }
+   defer tx.Rollback(r.Context())
+   var accountExists bool
+   err = tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2 AND structure_type='ordinary' AND status='active')", input.AccountID, userID).Scan(&accountExists)
+   if err != nil || !accountExists { http.Error(w, `{"error":"Обычный счёт не найден"}`, http.StatusBadRequest); return }
+   var count int
+   if err := tx.QueryRow(r.Context(), "SELECT COUNT(*) FROM account_products WHERE account_id=$1 AND user_id=$2", input.AccountID, userID).Scan(&count); err != nil { http.Error(w, `{"error":"Не удалось проверить лимит продуктов"}`, http.StatusInternalServerError); return }
+   if count >= 5 { http.Error(w, `{"error":"В одном счёте может быть не более 5 продуктов"}`, http.StatusConflict); return }
+   var item productResponse
+   err = tx.QueryRow(r.Context(), "INSERT INTO account_products (user_id,account_id,name,product_type,initial_balance,credit_limit,credit_debt,icon,color) VALUES ($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8,$9) RETURNING id,account_id,name,product_type,initial_balance::text,initial_balance::text,credit_limit::text,credit_debt::text,(credit_limit-credit_debt)::text,icon,color,created_at",
+    userID,input.AccountID,input.Name,input.Type,input.InitialBalance,input.CreditLimit,input.CreditDebt,input.Icon,input.Color).Scan(
+    &item.ID,&item.AccountID,&item.Name,&item.Type,&item.InitialBalance,&item.CurrentBalance,&item.CreditLimit,&item.CreditDebt,&item.AvailableCredit,&item.Icon,&item.Color,&item.CreatedAt)
+   if err != nil { http.Error(w, `{"error":"Не удалось создать продукт"}`, http.StatusInternalServerError); return }
+   if err := tx.Commit(r.Context()); err != nil { http.Error(w, `{"error":"Не удалось сохранить продукт"}`, http.StatusInternalServerError); return }
+   w.WriteHeader(http.StatusCreated)
+   _ = json.NewEncoder(w).Encode(item)
+  default:
+   w.Header().Set("Allow","GET, POST")
+   http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
+  }
+  return
+ }
+
+ if r.Method != http.MethodPatch && r.Method != http.MethodDelete {
+  w.Header().Set("Allow","PATCH, DELETE")
+  http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
+  return
+ }
+ rawID := strings.TrimPrefix(r.URL.Path,"/api/products/")
+ id, err := strconv.ParseInt(rawID,10,64)
+ if err != nil || id<=0 || strings.Contains(rawID,"/") { http.Error(w, `{"error":"Некорректный идентификатор продукта"}`, http.StatusBadRequest); return }
+ if r.Method == http.MethodDelete {
+  tag, err := database.Exec(r.Context(),"DELETE FROM account_products WHERE id=$1 AND user_id=$2",id,userID)
+  if err != nil { http.Error(w, `{"error":"Нельзя удалить продукт, пока с ним связана история операций"}`, http.StatusConflict); return }
+  if tag.RowsAffected()==0 { http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return }
+  _ = json.NewEncoder(w).Encode(map[string]bool{"success":true})
+  return
+ }
+ r.Body = http.MaxBytesReader(w,r.Body,16<<10)
+ var input productPayload
+ if err := json.NewDecoder(r.Body).Decode(&input); err != nil { http.Error(w, `{"error":"Некорректные данные"}`, http.StatusBadRequest); return }
+ if message := validateProduct(&input); message != "" { http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return }
+ var item productResponse
+ err = database.QueryRow(r.Context(),"UPDATE account_products SET name=$3,product_type=$4,initial_balance=$5::numeric,credit_limit=$6::numeric,credit_debt=$7::numeric,icon=$8,color=$9,updated_at=NOW() WHERE id=$1 AND user_id=$2 RETURNING id,account_id,name,product_type,initial_balance::text,initial_balance::text,credit_limit::text,credit_debt::text,(credit_limit-credit_debt)::text,icon,color,created_at",
+  id,userID,input.Name,input.Type,input.InitialBalance,input.CreditLimit,input.CreditDebt,input.Icon,input.Color).Scan(
+  &item.ID,&item.AccountID,&item.Name,&item.Type,&item.InitialBalance,&item.CurrentBalance,&item.CreditLimit,&item.CreditDebt,&item.AvailableCredit,&item.Icon,&item.Color,&item.CreatedAt)
+ if err != nil { http.Error(w, `{"error":"Продукт не найден или данные некорректны"}`, http.StatusNotFound); return }
+ _ = json.NewEncoder(w).Encode(item)
+}
