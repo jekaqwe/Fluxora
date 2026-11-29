@@ -29,6 +29,7 @@ type Tx = {
   title: string;
   type: OperationType;
   amount: string;
+  bankFee?: string;
   category: string;
   date: string;
   accountId: number;
@@ -85,6 +86,7 @@ function Operations() {
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
+  const [bankFee, setBankFee] = useState("0");
   const [category, setCategory] = useState("Покупки");
   const [date, setDate] = useState(localDate());
   const [accountId, setAccountId] = useState("");
@@ -175,6 +177,7 @@ function Operations() {
             title,
             type: kind,
             amount: amount.replace(",", "."),
+            bankFee: kind === "transfer" ? bankFee.replace(",", ".") : "0",
             category,
             date,
             accountId: Number(accountId),
@@ -199,6 +202,7 @@ function Operations() {
       );
       setTitle("");
       setAmount("");
+      setBankFee("0");
       setComment("");
       setShowForm(false);
       setEditingId(null);
@@ -214,6 +218,7 @@ function Operations() {
     setTitle(item.title);
     setKind(item.type);
     setAmount(item.amount);
+    setBankFee(item.bankFee || "0");
     setCategory(item.category);
     setDate(item.date);
     setAccountId(String(item.accountId));
@@ -335,6 +340,12 @@ function Operations() {
                       placeholder="0.00"
                     />
                   </label>
+                  {kind === "transfer" && (
+                    <label className="form-label">
+                      Комиссия банка, ₽
+                      <input className="pure-input" inputMode="decimal" value={bankFee} onChange={(e) => setBankFee(e.target.value)} placeholder="0.00" />
+                    </label>
+                  )}
                   <label className="form-label">
                     Категория
                     <input
@@ -527,7 +538,7 @@ function Operations() {
                 <span className="transaction-copy">
                   <strong>{item.title}</strong>
                   <small>
-                    {item.date} · {item.category} · {typeLabels[item.type]} ·{" "}
+                    {item.date} · {item.category} · {typeLabels[item.type]}{item.bankFee && Number(item.bankFee) > 0 ? ` · Комиссия ${item.bankFee} ₽` : ""} ·{" "}
                     {isTransfer
                       ? sourceLabel + " → " + destinationLabel
                       : sourceLabel}
