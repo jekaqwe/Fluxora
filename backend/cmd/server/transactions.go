@@ -43,6 +43,12 @@ type transactionResponse struct {
 	TransferProductID *int64 `json:"transferProductId,omitempty"`
 	Comment           string    `json:"comment"`
 	CreatedAt         time.Time `json:"createdAt"`
+	SourceAmount string `json:"sourceAmount,omitempty"`
+	DestinationAmount string `json:"destinationAmount,omitempty"`
+	ExchangeRate string `json:"exchangeRate,omitempty"`
+	SourceCurrency string `json:"sourceCurrency,omitempty"`
+	DestinationCurrency string `json:"destinationCurrency,omitempty"`
+	ExchangeRateDate string `json:"exchangeRateDate,omitempty"`
 }
 
 func scanTransaction(row interface{ Scan(...any) error }) (transactionResponse, error) {
@@ -74,7 +80,7 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 		return time.Time{}, nil, "Сумма должна быть положительным числом с точностью до двух знаков"
 	}
 	if !accountAmountPattern.MatchString(input.BankFee) || strings.HasPrefix(input.BankFee, "-") { return time.Time{}, nil, "Комиссия должна быть неотрицательной суммой в рублях" }
-	if input.Type != "transfer" && input.BankFee != "0" && input.BankFee != "0.0" && input.BankFee != "0.00" { return time.Time{}, nil, "Комиссия допустима только для перевода" }
+	if input.Type != "transfer" && input.Type != "exchange" && input.BankFee != "0" && input.BankFee != "0.0" && input.BankFee != "0.00" { return time.Time{}, nil, "Комиссия допустима только для перевода" }
 	if input.Category == "" || len([]rune(input.Category)) > 80 || len([]rune(input.Comment)) > 1000 {
 		return time.Time{}, nil, "Проверьте категорию и комментарий"
 	}
@@ -91,7 +97,7 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 		if input.TransferAccountID != 0 {
 			return time.Time{}, nil, "Для дохода или расхода нельзя указывать второй счёт"
 		}
-	case "transfer":
+	case "transfer", "exchange":
 		if input.TransferAccountID <= 0 {
 			return time.Time{}, nil, "Для перевода выберите счёт получения"
 		}
@@ -115,7 +121,7 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	return parsedDate, transferID, ""
 }
 
-func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64) string {
+func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType string) string {
 	var sourceStructure, sourceCurrency string
 	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceStructure, &sourceCurrency); err != nil {
 		return "Исходный счёт не найден"
@@ -127,21 +133,28 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", *destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency); err != nil {
 		return "Счёт получения не найден"
 	}
-	if sourceCurrency != destinationCurrency { return "Перевод между разными валютами требует операции обмена валют" }
+	if operationType == "exchange" {
+		if sourceCurrency == destinationCurrency { return "Для обмена выберите счета в разных валютах" }
+		if !((sourceCurrency == "RUB" && supportedExchangeCurrency(destinationCurrency)) || (destinationCurrency == "RUB" && supportedExchangeCurrency(sourceCurrency))) {
+			return "Обмен поддерживается только между RUB и USD, EUR, JPY или CNY"
+		}
+	} else if sourceCurrency != destinationCurrency {
+		return "Перевод между разными валютами требует операции обмена валют"
+	}
 	if destinationStructure == "ordinary" && destinationProductID == nil { return "Для обычного счёта получения выберите банковский продукт" }
 	if destinationStructure != "ordinary" && destinationProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
 	return ""
 }
 
 func validateProductOperationType(ctx context.Context, tx pgx.Tx, userID int64, operationType string, sourceProductID, destinationProductID *int64) string {
-	if operationType != "transfer" && operationType != "income" { return "" }
+	if operationType != "transfer" && operationType != "exchange" && operationType != "income" { return "" }
 	var invalid bool
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM account_products p
 			WHERE p.user_id=$1 AND p.product_type='credit_card'
 			  AND (($2::bigint IS NOT NULL AND p.id=$2) OR ($3::bigint IS NOT NULL AND p.id=$3))
-			  AND ($4='transfer' OR ($4='income' AND p.id=$2))
+			  AND ($4 IN ('transfer','exchange') OR ($4='income' AND p.id=$2))
 		)
 	`, userID, sourceProductID, destinationProductID, operationType).Scan(&invalid)
 	if err != nil { return "Не удалось проверить тип банковского продукта" }
@@ -232,7 +245,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	case http.MethodGet:
 		rows, err := database.Query(r.Context(), `
 			SELECT id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
-			       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
+			       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at, COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''), COALESCE(exchange_rate::text,''), COALESCE(source_currency,''), COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
 			FROM transactions WHERE user_id = $1
 			ORDER BY operation_date DESC, id DESC LIMIT 500
 		`, userID)
@@ -299,7 +312,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		var destinationAccountID *int64
 		if transferID != nil { destinationAccountID = transferID }
-		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
+		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID, input.Type); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
@@ -327,14 +340,14 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10,$11,$12,$13)
 			ON CONFLICT (user_id, idempotency_key) DO NOTHING
 			RETURNING id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
-			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
+			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at, COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''), COALESCE(exchange_rate::text,''), COALESCE(source_currency,''), COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
 		`, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment, input.IdempotencyKey))
 		created := true
 		if err == pgx.ErrNoRows {
 			created = false
 			item, err = scanTransaction(tx.QueryRow(r.Context(), `
 				SELECT id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
-				       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
+				       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at, COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''), COALESCE(exchange_rate::text,''), COALESCE(source_currency,''), COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
 				FROM transactions WHERE user_id = $1 AND idempotency_key = $2
 			`, userID, input.IdempotencyKey))
 		}
@@ -473,7 +486,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		var destinationAccountID *int64
 		if transferID != nil { destinationAccountID = transferID }
-		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID); message != "" {
+		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID, input.Type); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
@@ -494,7 +507,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 				title=$7, operation_type=$8, amount=$9::numeric, bank_fee=$10::numeric, category=$11, operation_date=$12, comment=$13, updated_at=NOW()
 			WHERE id=$1 AND user_id=$2
 			RETURNING id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
-			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
+			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at, COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''), COALESCE(exchange_rate::text,''), COALESCE(source_currency,''), COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
 		`, id, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment))
 		if err != nil {
 			http.Error(w, `{"error":"Операция не найдена или не удалось сохранить изменения"}`, http.StatusNotFound)
