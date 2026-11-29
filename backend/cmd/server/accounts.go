@@ -110,9 +110,10 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			return
 		}
 		input.Name = strings.TrimSpace(input.Name)
+		input.BankName = strings.TrimSpace(input.BankName)
 		input.Type = strings.TrimSpace(input.Type)
 		input.InitialBalance = strings.TrimSpace(input.InitialBalance)
-		if input.Name == "" || len([]rune(input.Name)) > 100 {
+		if input.Name == "" || len([]rune(input.Name)) > 100 || len([]rune(input.BankName)) > 80 {
 			http.Error(w, `{"error":"Название счёта должно содержать от 1 до 100 символов"}`, http.StatusBadRequest)
 			return
 		}
@@ -202,9 +203,10 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			return
 		}
 		input.Name = strings.TrimSpace(input.Name)
+		input.BankName = strings.TrimSpace(input.BankName)
 		input.Type = strings.TrimSpace(input.Type)
 		input.InitialBalance = strings.TrimSpace(input.InitialBalance)
-		if input.Name == "" || len([]rune(input.Name)) > 100 || !accountAmountPattern.MatchString(input.InitialBalance) {
+		if input.Name == "" || len([]rune(input.Name)) > 100 || len([]rune(input.BankName)) > 80 || !accountAmountPattern.MatchString(input.InitialBalance) {
 			http.Error(w, `{"error":"Проверьте название и начальный баланс"}`, http.StatusBadRequest)
 			return
 		}
