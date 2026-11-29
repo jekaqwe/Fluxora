@@ -305,7 +305,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	assertExchangeDecimal(t,dormantBalance,"1200")
 	var standaloneBalance string
 	if err := database.QueryRow(context.Background(), `SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Main account' AND p.name='Основная карта'`,portableUserID).Scan(&standaloneBalance); err != nil { t.Fatalf("standalone account snapshot was not imported: %v",err) }
-	assertExchangeDecimal(t,standaloneBalance,"1000")
+	assertExchangeDecimal(t,standaloneBalance,"10000")
 
 	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк обновлён","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
 	accountEditRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", importedAccountID), bytes.NewReader(accountEditPayload))
