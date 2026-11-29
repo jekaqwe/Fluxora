@@ -114,15 +114,27 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	result := analyticsResponse{Period: period, Currency: currency, From: from.Format("2006-01-02"), To: to.AddDate(0, 0, -1).Format("2006-01-02"),
 		Categories: make([]analyticsCategory, 0), Trend: make([]analyticsPoint, 0), Largest: make([]analyticsTransaction, 0), BalanceTrend: make([]analyticsBalancePoint, 0), Insights: make([]string, 0)}
 	err = database.QueryRow(r.Context(), `
+		WITH income_rows AS (
+			SELECT t.amount
+			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_type='income' AND a.currency=$4
+			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
+		), expense_rows AS (
+			SELECT t.amount
+			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_type='expense' AND a.currency=$4
+			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
+			UNION ALL
+			SELECT t.bank_fee
+			FROM transactions t
+			WHERE t.user_id=$1 AND $4='RUB' AND t.operation_type IN ('transfer','exchange')
+			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $3::date
+		)
 		SELECT
-			COALESCE(SUM(amount) FILTER (WHERE operation_type = 'income'), 0)::text,
-			COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0)::text,
-			(COALESCE(SUM(amount) FILTER (WHERE operation_type = 'income'), 0) -
-			 COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0))::text,
-			COALESCE(AVG(amount) FILTER (WHERE operation_type = 'expense'), 0)::numeric(20,2)::text
-		FROM transactions t
-		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$4
+			COALESCE((SELECT SUM(amount) FROM income_rows),0)::text,
+			COALESCE((SELECT SUM(amount) FROM expense_rows),0)::text,
+			(COALESCE((SELECT SUM(amount) FROM income_rows),0)-COALESCE((SELECT SUM(amount) FROM expense_rows),0))::text,
+			COALESCE((SELECT AVG(amount) FROM expense_rows),0)::numeric(20,2)::text
 	`, userID, from, to, currency).Scan(&result.Income, &result.Expense, &result.Net, &result.AverageExpense)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать аналитику"}`, http.StatusInternalServerError)
@@ -132,27 +144,47 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	periodDuration := to.Sub(from)
 	previousFrom := from.Add(-periodDuration)
 	err = database.QueryRow(r.Context(), `
-  SELECT
-   COALESCE(SUM(amount) FILTER (WHERE operation_type = 'income'), 0)::text,
-   COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0)::text,
-   (COALESCE(SUM(amount) FILTER (WHERE operation_type = 'income'), 0) -
-    COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0))::text
-  FROM transactions t
-  JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-  WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$4
- `, userID, previousFrom, from, currency).Scan(&result.PreviousIncome, &result.PreviousExpense, &result.PreviousNet)
+		WITH income_rows AS (
+			SELECT t.amount
+			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_type='income' AND a.currency=$4
+			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
+		), expense_rows AS (
+			SELECT t.amount
+			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_type='expense' AND a.currency=$4
+			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
+			UNION ALL
+			SELECT t.bank_fee
+			FROM transactions t
+			WHERE t.user_id=$1 AND $4='RUB' AND t.operation_type IN ('transfer','exchange')
+			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $3::date
+		)
+		SELECT
+			COALESCE((SELECT SUM(amount) FROM income_rows),0)::text,
+			COALESCE((SELECT SUM(amount) FROM expense_rows),0)::text,
+			(COALESCE((SELECT SUM(amount) FROM income_rows),0)-COALESCE((SELECT SUM(amount) FROM expense_rows),0))::text
+	`, userID, previousFrom, from, currency).Scan(&result.PreviousIncome, &result.PreviousExpense, &result.PreviousNet)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать предыдущий период"}`, http.StatusInternalServerError)
 		return
 	}
 
 	categoryRows, err := database.Query(r.Context(), `
+		WITH expense_rows AS (
+			SELECT t.category, t.amount
+			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_type='expense' AND a.currency=$4
+			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
+			UNION ALL
+			SELECT 'Банковская комиссия', t.bank_fee
+			FROM transactions t
+			WHERE t.user_id=$1 AND $4='RUB' AND t.operation_type IN ('transfer','exchange')
+			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $3::date
+		)
 		SELECT category, SUM(amount)::text, COUNT(*)
-		FROM transactions t
-		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency=$4
-		  AND t.operation_date >= $2::date AND t.operation_date < $3::date
-		GROUP BY t.category ORDER BY SUM(t.amount) DESC
+		FROM expense_rows
+		GROUP BY category ORDER BY SUM(amount) DESC
 	`, userID, from, to, currency)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать категории"}`, http.StatusInternalServerError)
@@ -176,14 +208,22 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		bucket = "month"
 	}
 	trendRows, err := database.Query(r.Context(), `
-		SELECT TO_CHAR(date_trunc($4, operation_date::timestamp), 'YYYY-MM-DD'),
-		       COALESCE(SUM(amount) FILTER (WHERE operation_type = 'income'), 0)::text,
-		       COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0)::text
-		FROM transactions t
-		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$5
-		GROUP BY date_trunc($4, t.operation_date::timestamp)
-		ORDER BY date_trunc($4, t.operation_date::timestamp)
+		WITH daily_rows AS (
+			SELECT date_trunc($4, t.operation_date::timestamp) AS bucket,
+			       COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='income'),0) AS income,
+			       COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='expense'),0) AS expense
+			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$5
+			GROUP BY date_trunc($4, t.operation_date::timestamp)
+			UNION ALL
+			SELECT date_trunc($4, t.operation_date::timestamp) AS bucket, 0::numeric AS income, SUM(t.bank_fee) AS expense
+			FROM transactions t
+			WHERE t.user_id=$1 AND $5='RUB' AND t.operation_type IN ('transfer','exchange')
+			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $3::date
+			GROUP BY date_trunc($4, t.operation_date::timestamp)
+		)
+		SELECT TO_CHAR(bucket, 'YYYY-MM-DD'), SUM(income)::text, SUM(expense)::text
+		FROM daily_rows GROUP BY bucket ORDER BY bucket
 	`, userID, from, to, bucket, currency)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать динамику"}`, http.StatusInternalServerError)
@@ -279,12 +319,19 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	balanceRows.Close()
 
 	largestRows, err := database.Query(r.Context(), `
+		WITH expense_rows AS (
+			SELECT t.title, t.amount, t.operation_date
+			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_type='expense' AND a.currency=$4
+			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
+			UNION ALL
+			SELECT t.title || ' · комиссия банка', t.bank_fee, t.operation_date
+			FROM transactions t
+			WHERE t.user_id=$1 AND $4='RUB' AND t.operation_type IN ('transfer','exchange')
+			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $3::date
+		)
 		SELECT title, amount::text, operation_date::text
-		FROM transactions t
-		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency=$4
-		  AND t.operation_date >= $2::date AND t.operation_date < $3::date
-		ORDER BY t.amount DESC, t.operation_date DESC LIMIT 5
+		FROM expense_rows ORDER BY amount DESC, operation_date DESC LIMIT 5
 	`, userID, from, to, currency)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось получить крупнейшие расходы"}`, http.StatusInternalServerError)
