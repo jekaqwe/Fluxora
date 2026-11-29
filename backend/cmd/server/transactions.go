@@ -495,15 +495,6 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			http.Error(w, `{"error":"Операция не найдена"}`, http.StatusNotFound)
 			return
 		}
-		var existingType, existingSourceCurrency, existingDestinationCurrency, existingRate, existingRateDate string
-		if err := tx.QueryRow(r.Context(), `
-			SELECT operation_type, COALESCE(source_currency,''), COALESCE(destination_currency,''),
-			       COALESCE(exchange_rate::text,''), COALESCE(exchange_rate_date::text,'')
-			FROM transactions WHERE id=$1 AND user_id=$2
-		`, id, userID).Scan(&existingType, &existingSourceCurrency, &existingDestinationCurrency, &existingRate, &existingRateDate); err != nil {
-			http.Error(w, `{"error":"Не удалось прочитать текущую операцию"}`, http.StatusInternalServerError)
-			return
-		}
 		var linkedToDebt bool
 		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM debt_payments WHERE transaction_id = $1 AND user_id = $2) OR EXISTS (SELECT 1 FROM goal_entries WHERE transaction_id = $1 AND user_id = $2) OR EXISTS (SELECT 1 FROM family_goal_entries WHERE transaction_id = $1 AND author_user_id = $2)", id, userID).Scan(&linkedToDebt); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить связь с историей долга или цели"}`, http.StatusInternalServerError)
@@ -544,6 +535,15 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		var lockedID int64
 		if err := tx.QueryRow(r.Context(), "SELECT id FROM transactions WHERE id = $1 AND user_id = $2 FOR UPDATE", id, userID).Scan(&lockedID); err != nil {
 			http.Error(w, `{"error":"Операция не найдена"}`, http.StatusNotFound)
+			return
+		}
+		var existingType, existingSourceCurrency, existingDestinationCurrency, existingRate, existingRateDate string
+		if err := tx.QueryRow(r.Context(), `
+			SELECT operation_type, COALESCE(source_currency,''), COALESCE(destination_currency,''),
+			       COALESCE(exchange_rate::text,''), COALESCE(exchange_rate_date::text,'')
+			FROM transactions WHERE id=$1 AND user_id=$2
+		`, id, userID).Scan(&existingType, &existingSourceCurrency, &existingDestinationCurrency, &existingRate, &existingRateDate); err != nil {
+			http.Error(w, `{"error":"Не удалось прочитать текущую операцию"}`, http.StatusInternalServerError)
 			return
 		}
 		var linkedToDebt bool
