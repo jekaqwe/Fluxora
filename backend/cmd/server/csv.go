@@ -371,7 +371,7 @@ func validateImportRow(row *importCSVRow) {
 	if row.Type == "transfer" && row.TransferAccountID <= 0 {
 		row.Errors = append(row.Errors, "Некорректный счёт перевода")
 	}
-	if row.Type == "debt_payment" && (row.TransferAccountID <= 0 || row.ProductID <= 0 || row.TransferProductID <= 0) {
+	if row.Type == "debt_payment" && (row.TransferAccountID <= 0 || row.TransferProductID <= 0) {
 		row.Errors = append(row.Errors, "Для погашения долга выберите оба продукта")
 	}
 	if row.Type != "transfer" && row.Type != "debt_payment" && row.TransferAccountID != 0 {
