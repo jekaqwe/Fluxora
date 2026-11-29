@@ -54,6 +54,7 @@ type familyGoalEntryPayload struct {
 	EntryType      string `json:"entryType"`
 	IdempotencyKey string `json:"idempotencyKey"`
 	AccountID      int64  `json:"accountId"`
+	ProductID      int64  `json:"productId"`
 	TransactionID  int64  `json:"transactionId"`
 }
 type familyGoalEntryResponse struct {
@@ -311,7 +312,7 @@ func familyGoalEntriesHandler(w http.ResponseWriter, r *http.Request, database *
 	if in.EntryType == "" {
 		in.EntryType = "contribution"
 	}
-	if !validGoalAmount(in.Amount, false) || (in.EntryType != "contribution" && in.EntryType != "withdrawal") || len([]rune(in.Comment)) > 500 || in.IdempotencyKey == "" || len(in.IdempotencyKey) > 40 || in.AccountID < 0 || in.TransactionID < 0 {
+	if !validGoalAmount(in.Amount, false) || (in.EntryType != "contribution" && in.EntryType != "withdrawal") || len([]rune(in.Comment)) > 500 || in.IdempotencyKey == "" || len(in.IdempotencyKey) > 40 || in.AccountID < 0 || in.ProductID < 0 || in.TransactionID < 0 || (in.TransactionID > 0 && (in.AccountID > 0 || in.ProductID > 0)) || (in.AccountID == 0 && in.ProductID > 0) {
 		http.Error(w, `{"error":"Проверьте сумму, комментарий, счёт и ключ операции"}`, 400)
 		return
 	}
@@ -334,11 +335,11 @@ func familyGoalEntriesHandler(w http.ResponseWriter, r *http.Request, database *
    SELECT 1 FROM family_goal_entries e
    WHERE e.id=$1 AND e.goal_id=$2 AND e.family_id=$3 AND e.author_user_id=$4 AND e.amount=$5::numeric AND e.entry_type=$6 AND e.comment=$7
    AND (
-    ($8::bigint>0 AND EXISTS(SELECT 1 FROM transactions t WHERE t.id=e.transaction_id AND t.user_id=$4 AND t.account_id=$8 AND t.amount=$5::numeric AND t.operation_type=CASE WHEN $6='withdrawal' THEN 'income' ELSE 'expense' END))
+    ($8::bigint>0 AND EXISTS(SELECT 1 FROM transactions t WHERE t.id=e.transaction_id AND t.user_id=$4 AND t.account_id=$8 AND t.amount=$5::numeric AND t.operation_type=CASE WHEN $6='withdrawal' THEN 'income' ELSE 'expense' END AND t.product_id IS NOT DISTINCT FROM $10::bigint))
     OR ($9::bigint>0 AND e.transaction_id=$9)
     OR ($8::bigint=0 AND $9::bigint=0 AND e.transaction_id IS NULL)
    )
-  )`, item.ID, goalID, familyID, userID, in.Amount, in.EntryType, in.Comment, in.AccountID, in.TransactionID).Scan(&samePayload)
+  )`, item.ID, goalID, familyID, userID, in.Amount, in.EntryType, in.Comment, in.AccountID, in.TransactionID, nullableCashProduct(in.ProductID)).Scan(&samePayload)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось проверить повтор пополнения"}`, 500)
 			return
@@ -382,10 +383,22 @@ func familyGoalEntriesHandler(w http.ResponseWriter, r *http.Request, database *
 		return
 	}
 	if in.AccountID > 0 {
-		var exists bool
-		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2)`, in.AccountID, userID).Scan(&exists); err != nil || !exists {
-			http.Error(w, `{"error":"Личный счёт не найден"}`, 400)
+		operationType := "expense"
+		transactionTitle := "Вклад в семейную цель: "
+		if in.EntryType == "withdrawal" {
+			operationType = "income"
+			transactionTitle = "Вывод из семейной цели: "
+		}
+		selectedProduct, endpointErr := validateRecurringAccount(r.Context(), tx, userID, in.AccountID, in.ProductID, operationType, in.Amount)
+		if endpointErr != nil {
+			http.Error(w, `{"error":"`+endpointErr.Error()+`"}`, 400)
 			return
+		}
+		if operationType == "expense" {
+			if err := validateExchangeSourceBalance(r.Context(), tx, userID, in.AccountID, selectedProduct, in.Amount, "0", 0); err != nil {
+				http.Error(w, `{"error":"Недостаточно средств на выбранном счёте"}`, http.StatusConflict)
+				return
+			}
 		}
 		var goalTitle string
 		if err := tx.QueryRow(r.Context(), `SELECT title FROM family_goals WHERE id=$1 AND family_id=$2`, goalID, familyID).Scan(&goalTitle); err != nil {
@@ -393,20 +406,15 @@ func familyGoalEntriesHandler(w http.ResponseWriter, r *http.Request, database *
 			return
 		}
 		transactionKey := "family-goal:" + strconv.FormatInt(familyID, 10) + ":" + strconv.FormatInt(userID, 10) + ":" + in.IdempotencyKey
-		operationType := "expense"
-		transactionTitle := "Вклад в семейную цель: " + goalTitle
-		if in.EntryType == "withdrawal" {
-			operationType = "income"
-			transactionTitle = "Вывод из семейной цели: " + goalTitle
-		}
+		transactionTitle += goalTitle
 		var transactionID int64
-		err = tx.QueryRow(r.Context(), `INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,$3,$4,$5::numeric,'Семейные цели',CURRENT_DATE,$6,$7) ON CONFLICT(user_id,idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key RETURNING id`, userID, in.AccountID, transactionTitle, operationType, in.Amount, in.Comment, transactionKey).Scan(&transactionID)
+		err = tx.QueryRow(r.Context(), `INSERT INTO transactions(user_id,account_id,product_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,$3,$4,$5,$6::numeric,'Семейные цели',CURRENT_DATE,$7,$8) ON CONFLICT(user_id,idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key RETURNING id`, userID, in.AccountID, nullableCashProduct(in.ProductID), transactionTitle, operationType, in.Amount, in.Comment, transactionKey).Scan(&transactionID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось создать финансовую операцию"}`, 500)
 			return
 		}
 		var transactionMatches bool
-		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE id=$1 AND user_id=$2 AND account_id=$3 AND amount=$4::numeric AND operation_type=$6 AND category='Семейные цели' AND comment=$5 AND title=$7)`, transactionID, userID, in.AccountID, in.Amount, in.Comment, operationType, transactionTitle).Scan(&transactionMatches); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE id=$1 AND user_id=$2 AND account_id=$3 AND amount=$4::numeric AND operation_type=$6 AND category='Семейные цели' AND comment=$5 AND title=$7 AND product_id IS NOT DISTINCT FROM $8::bigint)`, transactionID, userID, in.AccountID, in.Amount, in.Comment, operationType, transactionTitle, nullableCashProduct(in.ProductID)).Scan(&transactionMatches); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить связанную операцию"}`, 500)
 			return
 		}
