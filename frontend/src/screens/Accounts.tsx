@@ -65,7 +65,7 @@ function Accounts() {
   const [cashAmount, setCashAmount] = useState("");
   const [cashTitle, setCashTitle] = useState("");
   const [repayTarget, setRepayTarget] = useState<Product | null>(null);
-  const [repaySourceId, setRepaySourceProductId] = useState("");
+  const [repaySourceId, setRepaySourceId] = useState("");
   const [repayAmount, setRepayAmount] = useState("");
   const [name, setName] = useState("");
   const [structureType, setStructureType] = useState<StructureType>("ordinary");
