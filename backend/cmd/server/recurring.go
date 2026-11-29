@@ -310,6 +310,10 @@ func recurringItemHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 		return
 	}
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/recurring/"), "/"), "/")
+	if len(parts) == 3 && parts[0] == "occurrences" {
+		occurrenceAction(w, r, database, userID, parts[1], parts[2])
+		return
+	}
 	if len(parts) == 3 && parts[1] == "occurrences" {
 		occurrenceAction(w, r, database, userID, parts[0], parts[2])
 		return
