@@ -1,0 +1,307 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func assertExchangeDecimal(t *testing.T, got, want string) {
+	t.Helper()
+	gotRat, ok := new(big.Rat).SetString(got)
+	if !ok {
+		t.Fatalf("invalid decimal returned: %q", got)
+	}
+	wantRat, ok := new(big.Rat).SetString(want)
+	if !ok {
+		t.Fatalf("invalid expected decimal: %q", want)
+	}
+	if gotRat.Cmp(wantRat) != 0 {
+		t.Fatalf("decimal = %s, want %s", got, want)
+	}
+}
+
+func exchangeIntegrationRequest(t *testing.T, database *pgxpool.Pool, token, method, path string, input *transactionPayload) *httptest.ResponseRecorder {
+	t.Helper()
+	var body *bytes.Reader
+	if input == nil {
+		body = bytes.NewReader(nil)
+	} else {
+		encoded, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = bytes.NewReader(encoded)
+	}
+	request := httptest.NewRequest(method, path, body)
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	transactionsHandler(response, request, database)
+	return response
+}
+
+func exchangeIntegrationBalances(t *testing.T, database *pgxpool.Pool, token string, rubAccountID, rubProductID, usdAccountID int64) (string, string, string) {
+	t.Helper()
+	accountRequest := httptest.NewRequest(http.MethodGet, "/api/accounts", nil)
+	accountRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	accountResponse := httptest.NewRecorder()
+	accountsHandler(accountResponse, accountRequest, database)
+	if accountResponse.Code != http.StatusOK {
+		t.Fatalf("GET /api/accounts: status %d, body %s", accountResponse.Code, accountResponse.Body.String())
+	}
+	var accounts []accountResponse
+	if err := json.Unmarshal(accountResponse.Body.Bytes(), &accounts); err != nil {
+		t.Fatal(err)
+	}
+	var rubBalance, usdBalance string
+	for _, account := range accounts {
+		switch account.ID {
+		case rubAccountID:
+			rubBalance = account.CurrentBalance
+		case usdAccountID:
+			usdBalance = account.CurrentBalance
+		}
+	}
+	productRequest := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/products?accountId=%d", rubAccountID), nil)
+	productRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	productResponseRecorder := httptest.NewRecorder()
+	productsHandler(productResponseRecorder, productRequest, database)
+	if productResponseRecorder.Code != http.StatusOK {
+		t.Fatalf("GET /api/products: status %d, body %s", productResponseRecorder.Code, productResponseRecorder.Body.String())
+	}
+	var products []productResponse
+	if err := json.Unmarshal(productResponseRecorder.Body.Bytes(), &products); err != nil {
+		t.Fatal(err)
+	}
+	var rubProductBalance string
+	for _, product := range products {
+		if product.ID == rubProductID {
+			rubProductBalance = product.CurrentBalance
+		}
+	}
+	if rubBalance == "" || usdBalance == "" || rubProductBalance == "" {
+		t.Fatalf("missing balances: RUB account=%q RUB product=%q USD account=%q", rubBalance, rubProductBalance, usdBalance)
+	}
+	return rubBalance, rubProductBalance, usdBalance
+}
+
+func TestExchangeAPIIntegration(t *testing.T) {
+	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
+		t.Skip("set FLUXORA_INTEGRATION_TESTS=1 after applying database migrations")
+	}
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		t.Fatal("DATABASE_URL is required for exchange integration tests")
+	}
+	database, err := pgxpool.New(context.Background(), databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	rateValue := "80,00"
+	cbrServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		fmt.Fprintf(w, `<ValCurs Date="%s"><Valute><CharCode>USD</CharCode><Nominal>1</Nominal><Value>%s</Value></Valute></ValCurs>`, time.Now().Format("02.01.2006"), rateValue)
+	}))
+	defer cbrServer.Close()
+	previousCBRURL := cbrDailyRatesURL
+	cbrDailyRatesURL = cbrServer.URL
+	defer func() { cbrDailyRatesURL = previousCBRURL }()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var userID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO users(first_name,last_name,username,email,password_hash)
+		VALUES('Exchange','Integration',$1,$2,'test-hash') RETURNING id
+	`, "exchange_test_"+suffix, "exchange_test_"+suffix+"@example.test").Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", userID)
+	}()
+
+	token := "exchange-integration-token-" + suffix
+	tokenHash := sha256.Sum256([]byte(token))
+	if _, err := database.Exec(context.Background(), "INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)", userID, hex.EncodeToString(tokenHash[:]), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	var rubAccountID, usdAccountID, jpyAccountID, rubProductID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'RUB test account','bank',0,'RUB','ordinary') RETURNING id
+	`, userID).Scan(&rubAccountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance)
+		VALUES($1,$2,'RUB debit','debit_card',100000) RETURNING id
+	`, userID, rubAccountID).Scan(&rubProductID); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'USD test account','bank',2000,'USD','foreign') RETURNING id
+	`, userID).Scan(&usdAccountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'JPY test account','bank',2000,'JPY','foreign') RETURNING id
+	`, userID).Scan(&jpyAccountID); err != nil {
+		t.Fatal(err)
+	}
+
+	operationDate := time.Now().Format("2006-01-02")
+	rubToUSD := transactionPayload{
+		Title: "RUB to USD", Type: "exchange", Amount: "100000", BankFee: "500",
+		Category: "Exchange", Date: operationDate, AccountID: rubAccountID,
+		TransferAccountID: usdAccountID, ProductID: rubProductID, IdempotencyKey: "rub-usd-" + suffix,
+	}
+	created := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &rubToUSD)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("RUB to USD POST: status %d, body %s", created.Code, created.Body.String())
+	}
+	var first transactionResponse
+	if err := json.Unmarshal(created.Body.Bytes(), &first); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, first.SourceAmount, "100000")
+	assertExchangeDecimal(t, first.DestinationAmount, "1243.75")
+	assertExchangeDecimal(t, first.ExchangeRate, "80")
+	if first.ExchangeRateDate == "" {
+		t.Fatal("exchange rate date was not saved")
+	}
+
+	duplicate := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &rubToUSD)
+	if duplicate.Code != http.StatusCreated {
+		t.Fatalf("idempotent POST: status %d, body %s", duplicate.Code, duplicate.Body.String())
+	}
+	var duplicateItem transactionResponse
+	if err := json.Unmarshal(duplicate.Body.Bytes(), &duplicateItem); err != nil {
+		t.Fatal(err)
+	}
+	if duplicateItem.ID != first.ID {
+		t.Fatalf("idempotent POST created a second transaction: first=%d duplicate=%d", first.ID, duplicateItem.ID)
+	}
+
+	rateValue = "90,00"
+	rubToUSD.Title = "RUB to USD edited"
+	rubToUSD.Amount = "50000"
+	rubToUSD.IdempotencyKey = ""
+	updated := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/transactions/%d", first.ID), &rubToUSD)
+	if updated.Code != http.StatusOK {
+		t.Fatalf("same-pair PATCH: status %d, body %s", updated.Code, updated.Body.String())
+	}
+	var edited transactionResponse
+	if err := json.Unmarshal(updated.Body.Bytes(), &edited); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, edited.ExchangeRate, "80")
+	assertExchangeDecimal(t, edited.DestinationAmount, "618.75")
+	if edited.ExchangeRateDate != first.ExchangeRateDate {
+		t.Fatalf("same-pair PATCH changed rate date: %s -> %s", first.ExchangeRateDate, edited.ExchangeRateDate)
+	}
+	_, rubProductBalance, usdBalance := exchangeIntegrationBalances(t, database, token, rubAccountID, rubProductID, usdAccountID)
+	assertExchangeDecimal(t, rubProductBalance, "50000")
+	assertExchangeDecimal(t, usdBalance, "2618.75")
+
+	// Changing the currency pair must fetch a fresh official rate.
+	switchPair := transactionPayload{
+		Title: "USD to RUB pair switch", Type: "exchange", Amount: "100", BankFee: "500",
+		Category: "Exchange", Date: operationDate, AccountID: usdAccountID,
+		TransferAccountID: rubAccountID, TransferProductID: rubProductID,
+	}
+	pairUpdated := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/transactions/%d", first.ID), &switchPair)
+	if pairUpdated.Code != http.StatusOK {
+		t.Fatalf("currency-pair PATCH: status %d, body %s", pairUpdated.Code, pairUpdated.Body.String())
+	}
+	var switched transactionResponse
+	if err := json.Unmarshal(pairUpdated.Body.Bytes(), &switched); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, switched.ExchangeRate, "90")
+	assertExchangeDecimal(t, switched.DestinationAmount, "8500")
+	_, rubProductBalance, usdBalance = exchangeIntegrationBalances(t, database, token, rubAccountID, rubProductID, usdAccountID)
+	assertExchangeDecimal(t, rubProductBalance, "108500")
+	assertExchangeDecimal(t, usdBalance, "1900")
+
+	deleted := exchangeIntegrationRequest(t, database, token, http.MethodDelete, fmt.Sprintf("/api/transactions/%d", first.ID), nil)
+	if deleted.Code != http.StatusOK {
+		t.Fatalf("DELETE exchange: status %d, body %s", deleted.Code, deleted.Body.String())
+	}
+	_, rubProductBalance, usdBalance = exchangeIntegrationBalances(t, database, token, rubAccountID, rubProductID, usdAccountID)
+	assertExchangeDecimal(t, rubProductBalance, "100000")
+	assertExchangeDecimal(t, usdBalance, "2000")
+
+	// Reverse direction: the RUB fee is deducted after converting USD to RUB.
+	rateValue = "80,00"
+	usdToRUB := transactionPayload{
+		Title: "USD to RUB", Type: "exchange", Amount: "100", BankFee: "500",
+		Category: "Exchange", Date: operationDate, AccountID: usdAccountID,
+		TransferAccountID: rubAccountID, TransferProductID: rubProductID,
+	}
+	reverseCreated := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &usdToRUB)
+	if reverseCreated.Code != http.StatusCreated {
+		t.Fatalf("USD to RUB POST: status %d, body %s", reverseCreated.Code, reverseCreated.Body.String())
+	}
+	var reverse transactionResponse
+	if err := json.Unmarshal(reverseCreated.Body.Bytes(), &reverse); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, reverse.DestinationAmount, "7500")
+
+	// Editing amount on the same pair must retain the saved rate even if CBR changes.
+	rateValue = "90,00"
+	usdToRUB.Amount = "200"
+	usdToRUB.Title = "USD to RUB edited"
+	updatedReverse := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/transactions/%d", reverse.ID), &usdToRUB)
+	if updatedReverse.Code != http.StatusOK {
+		t.Fatalf("USD to RUB PATCH: status %d, body %s", updatedReverse.Code, updatedReverse.Body.String())
+	}
+	var reverseEdited transactionResponse
+	if err := json.Unmarshal(updatedReverse.Body.Bytes(), &reverseEdited); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, reverseEdited.ExchangeRate, "80")
+	assertExchangeDecimal(t, reverseEdited.DestinationAmount, "15500")
+	_, rubProductBalance, usdBalance = exchangeIntegrationBalances(t, database, token, rubAccountID, rubProductID, usdAccountID)
+	assertExchangeDecimal(t, rubProductBalance, "115500")
+	assertExchangeDecimal(t, usdBalance, "1800")
+
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodDelete, fmt.Sprintf("/api/transactions/%d", reverse.ID), nil); response.Code != http.StatusOK {
+		t.Fatalf("DELETE reverse exchange: status %d, body %s", response.Code, response.Body.String())
+	}
+	_, rubProductBalance, usdBalance = exchangeIntegrationBalances(t, database, token, rubAccountID, rubProductID, usdAccountID)
+	assertExchangeDecimal(t, rubProductBalance, "100000")
+	assertExchangeDecimal(t, usdBalance, "2000")
+
+	fractionalJPY := transactionPayload{
+		Title: "Invalid JPY amount", Type: "exchange", Amount: "10.5", BankFee: "0",
+		Category: "Exchange", Date: operationDate, AccountID: jpyAccountID, TransferAccountID: rubAccountID,
+		TransferProductID: rubProductID,
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &fractionalJPY); response.Code != http.StatusBadRequest {
+		t.Fatalf("fractional JPY source amount: status %d, body %s", response.Code, response.Body.String())
+	}
+
+	insufficient := rubToUSD
+	insufficient.Amount = "150000"
+	insufficient.BankFee = "0"
+	insufficient.IdempotencyKey = "insufficient-" + suffix
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &insufficient); response.Code != http.StatusConflict {
+		t.Fatalf("insufficient source balance: status %d, body %s", response.Code, response.Body.String())
+	}
+}
