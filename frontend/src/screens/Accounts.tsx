@@ -69,6 +69,8 @@ function Accounts() {
   const [repaySourceId, setRepaySourceId] = useState("");
   const [repayAmount, setRepayAmount] = useState("");
   const [name, setName] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [structureType, setStructureType] = useState<StructureType>("ordinary");
   const [currency, setCurrency] = useState<Currency>("RUB");
   const [balance, setBalance] = useState("0");
@@ -119,29 +121,50 @@ function Accounts() {
 
   useEffect(() => { void load(); }, []);
 
-  const createAccount = async () => {
+  const resetAccountForm = () => {
+    setEditingAccount(null);
+    setName("");
+    setBankName("");
+    setStructureType("ordinary");
+    setCurrency("RUB");
+    setBalance("0");
+  };
+
+  const beginEditAccount = (account: Account) => {
+    setEditingAccount(account);
+    setName(account.name);
+    setBankName(account.bankName || "");
+    setStructureType(account.structureType);
+    setCurrency(account.currency);
+    setBalance(account.initialBalance);
+    setError("");
+  };
+
+  const saveAccount = async () => {
     setError("");
     setSaving(true);
     try {
-      const response = await fetch("/api/accounts", {
-        method: "POST",
+      const response = await fetch(editingAccount ? `/api/accounts/${editingAccount.id}` : "/api/accounts", {
+        method: editingAccount ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
-          type: structureType === "savings" ? "savings" : "bank",
+          bankName,
+          type: editingAccount?.type || (structureType === "savings" ? "savings" : "bank"),
           structureType,
           currency: structureType === "foreign" ? currency : "RUB",
           initialBalance: structureType === "ordinary" ? "0" : balance.replace(",", "."),
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Не удалось создать счёт");
-      setName("");
-      setBalance("0");
+      if (!response.ok) throw new Error(data.error || "Не удалось сохранить счёт");
+      const wasNewOrdinary = !editingAccount && structureType === "ordinary";
+      const newAccountId = data.id as number;
+      resetAccountForm();
       await load();
-      if (structureType === "ordinary") setProductAccountId(data.id);
+      if (wasNewOrdinary) setProductAccountId(newAccountId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка создания счёта");
+      setError(e instanceof Error ? e.message : "Ошибка сохранения счёта");
     } finally {
       setSaving(false);
     }
@@ -319,19 +342,22 @@ function Accounts() {
           <p className="muted" style={{ fontSize: 11 }}>{items.filter((item) => item.status === "active").length} активных счетов</p>
           {totalCreditDebt > 0n && <p role="alert" style={{ color: "#f87171", fontSize: 12, marginTop: 8 }}>Есть незакрытая задолженность по кредитным картам: {formatCents(totalCreditDebt)}</p>}
         </Panel>
-        <Panel title="Добавить счёт" subtitle="Выберите структуру нового счёта">
+        <Panel title={editingAccount ? "Изменить счёт" : "Добавить счёт"} subtitle={editingAccount ? "Измените название и банк счёта" : "Выберите структуру нового счёта"}>
           <label className="form-label">Название
             <input className="pure-input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Например, СберБанк" />
           </label>
+          <label className="form-label" style={{ marginTop: 12 }}>Банк
+            <input className="pure-input" value={bankName} maxLength={80} onChange={(e) => setBankName(e.target.value)} placeholder="Например, Т-Банк" />
+          </label>
           <label className="form-label" style={{ marginTop: 12 }}>Тип счёта
-            <select className="pure-select" value={structureType} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); if (next !== "foreign") setCurrency("RUB"); }}>
+            <select className="pure-select" value={structureType} disabled={!!editingAccount} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); if (next !== "foreign") setCurrency("RUB"); }}>
               <option value="ordinary">Обычный</option>
               <option value="savings">Накопительный</option>
               <option value="foreign">Иностранный</option>
             </select>
           </label>
           {structureType === "foreign" && <label className="form-label" style={{ marginTop: 12 }}>Валюта
-            <select className="pure-select" value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
+            <select className="pure-select" value={currency} disabled={!!editingAccount} onChange={(e) => setCurrency(e.target.value as Currency)}>
               {currencyOptions.filter((value) => value !== "RUB").map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
           </label>}
@@ -339,9 +365,12 @@ function Accounts() {
             <input className="pure-input" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0.00" />
           </label>}
           {structureType === "ordinary" && <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>После создания счёта вы сможете добавить до пяти дебетовых и кредитных продуктов.</p>}
-          <button type="button" className="pure-button" style={{ marginTop: 14 }} disabled={saving || !name.trim() || (structureType !== "ordinary" && !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance))} onClick={() => void createAccount()}>
-            <Plus size={16} />{saving ? "Сохранение…" : "Добавить счёт"}
-          </button>
+          <div className="form-row" style={{ marginTop: 14 }}>
+            <button type="button" className="pure-button" disabled={saving || !name.trim() || (structureType !== "ordinary" && !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance))} onClick={() => void saveAccount()}>
+              {saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : "Добавить счёт"}
+            </button>
+            {editingAccount && <button type="button" className="pure-button ghost" onClick={resetAccountForm}>Отмена</button>}
+          </div>
         </Panel>
       </div>
       <div style={{ marginTop: 16 }}>
@@ -399,6 +428,7 @@ function Accounts() {
                     <span className="transaction-icon mint"><WalletCards size={16} /></span>
                     <span className="transaction-copy"><strong>{account.name}</strong><small>{[account.bankName, structureLabels[account.structureType], account.currency].filter(Boolean).join(" · ")}</small></span>
                     <strong className="transaction-amount" style={{ fontSize: 18 }}>{account.structureType === "ordinary" ? formatCents(productTotal, account.currency) : formatMoney(account.currentBalance, account.currency)}</strong>
+                    <button type="button" className="pure-button ghost" aria-label="Изменить счёт" onClick={() => beginEditAccount(account)}><Pencil size={14} /></button>
                   </div>
                   {account.structureType === "ordinary" && <div style={{ margin: "8px 0 0 44px" }}>
                     {accountProducts.map((product) => <div key={product.id} className="transaction-row" style={{ padding: "8px 0" }}>
