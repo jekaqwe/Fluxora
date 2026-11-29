@@ -503,17 +503,25 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("foreign account must not have a product: %#v", foreign)
 	}
 
-	if err := validateCSVCashMovementAccount(context.Background(), database, userID, importedAccountID, creditProductID); err == nil {
+	creditCashRow := importCSVRow{AccountID: importedAccountID, AccountStructure: "ordinary", Currency: "RUB", ProductID: creditProductID, ProductType: "credit_card"}
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &creditCashRow); err == nil {
 		t.Fatal("CSV cash movement accepted a credit card")
 	}
-	if err := validateCSVCashMovementAccount(context.Background(), database, userID, foreign.AccountID, 0); err == nil {
+	foreignCashRow := importCSVRow{AccountID: foreign.AccountID, AccountStructure: "foreign", Currency: "USD"}
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &foreignCashRow); err == nil {
 		t.Fatal("CSV cash movement accepted a foreign-currency account")
 	}
-	if err := validateCSVCashMovementAccount(context.Background(), database, userID, standaloneAccountID, standaloneProductID); err != nil {
+	debitCashRow := importCSVRow{AccountID: standaloneAccountID, AccountStructure: "ordinary", Currency: "RUB", ProductID: standaloneProductID, ProductType: "debit_card"}
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &debitCashRow); err != nil {
 		t.Fatalf("CSV cash movement rejected a RUB debit card: %v", err)
 	}
-	if err := validateCSVCashMovementAccount(context.Background(), database, userID, savingsAccountID, 0); err != nil {
+	savingsCashRow := importCSVRow{AccountID: savingsAccountID, AccountStructure: "savings", Currency: "RUB"}
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &savingsCashRow); err != nil {
 		t.Fatalf("CSV cash movement rejected a RUB savings account: %v", err)
+	}
+	newAccountCashRow := importCSVRow{AccountName: "New RUB account", AccountStructure: "ordinary", Currency: "RUB", ProductName: "New debit", ProductType: "debit_card"}
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &newAccountCashRow); err != nil {
+		t.Fatalf("CSV preview rejected a new RUB debit account: %v", err)
 	}
 
 	var archivedCSVAccountID int64

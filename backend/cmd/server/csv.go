@@ -834,34 +834,35 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 }
 
 
-func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, userID, accountID, productID int64) error {
-	var structure, currency string
-	if err := database.QueryRow(ctx, `
-		SELECT structure_type,currency FROM accounts
-		WHERE id=$1 AND user_id=$2 AND status='active'
-	`, accountID, userID).Scan(&structure, &currency); err != nil {
-		return fmt.Errorf("Для движения наличных нужен активный счёт")
+func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow) error {
+	structure, currency := row.AccountStructure, row.Currency
+	if row.AccountID > 0 {
+		if err := database.QueryRow(ctx, `
+			SELECT structure_type,currency FROM accounts
+			WHERE id=$1 AND user_id=$2 AND status='active'
+		`, row.AccountID, userID).Scan(&structure, &currency); err != nil {
+			return fmt.Errorf("Для движения наличных нужен активный счёт")
+		}
 	}
 	if currency != "RUB" {
 		return fmt.Errorf("Движения наличных доступны только для рублёвых счетов")
 	}
 	switch structure {
 	case "ordinary":
-		if productID <= 0 {
-			return fmt.Errorf("Для обычного счёта выберите дебетовую карту")
-		}
-		var productType string
-		if err := database.QueryRow(ctx, `
-			SELECT product_type FROM account_products
-			WHERE id=$1 AND account_id=$2 AND user_id=$3
-		`, productID, accountID, userID).Scan(&productType); err != nil {
-			return fmt.Errorf("Дебетовая карта не найдена в выбранном счёте")
+		productType := row.ProductType
+		if row.ProductID > 0 && row.AccountID > 0 {
+			if err := database.QueryRow(ctx, `
+				SELECT product_type FROM account_products
+				WHERE id=$1 AND account_id=$2 AND user_id=$3
+			`, row.ProductID, row.AccountID, userID).Scan(&productType); err != nil {
+				return fmt.Errorf("Дебетовая карта не найдена в выбранном счёте")
+			}
 		}
 		if productType != "debit_card" {
-			return fmt.Errorf("Движения наличных нельзя проводить через кредитную карту")
+			return fmt.Errorf("Для движения наличных выберите дебетовую карту")
 		}
 	case "savings":
-		if productID != 0 {
+		if row.ProductID != 0 || strings.TrimSpace(row.ProductName) != "" {
 			return fmt.Errorf("У накопительного счёта не должно быть банковского продукта")
 		}
 	default:
@@ -1142,7 +1143,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				}
 			}
 			if len(row.Errors) == 0 && (row.Type == "cash_withdrawal" || row.Type == "cash_deposit") {
-				if err := validateCSVCashMovementAccount(r.Context(), database, userID, row.AccountID, row.ProductID); err != nil {
+				if err := validateCSVCashMovementAccount(r.Context(), database, userID, row); err != nil {
 					row.Errors = append(row.Errors, err.Error())
 				}
 			}
@@ -1220,7 +1221,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			date, _ := parseImportDate(item.Date)
 			key := "csv:" + fileKey[:40] + ":" + strconv.Itoa(i)
 			if item.Type == "cash_withdrawal" || item.Type == "cash_deposit" {
-				if err := validateCSVCashMovementAccount(r.Context(), tx, userID, item.AccountID, item.ProductID); err != nil {
+				if err := validateCSVCashMovementAccount(r.Context(), tx, userID, &item); err != nil {
 					http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
 					return
 				}
