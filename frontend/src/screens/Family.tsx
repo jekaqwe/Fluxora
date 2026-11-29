@@ -66,7 +66,8 @@ type FamilyTx = {
   author: string;
   createdAt: string;
 };
-type Account = { id: number; name: string };
+type Product = { id: number; name: string; type: "debit_card" | "credit_card" };
+type Account = { id: number; name: string; structureType: "ordinary" | "savings" | "foreign"; currency: string; status: string; products: Product[] };
 type FamilyGoal = {
   id: number;
   title: string;
@@ -146,6 +147,7 @@ function Family() {
   const [familyGoals, setFamilyGoals] = useState<FamilyGoal[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [familyGoalAccountId, setFamilyGoalAccountId] = useState("");
+  const [familyGoalProductId, setFamilyGoalProductId] = useState("");
   const [showGoalForm, setShowGoalForm] = useState(false);
   const [editingFamilyGoalId, setEditingFamilyGoalId] = useState<number | null>(
     null,
@@ -224,14 +226,31 @@ function Family() {
           throw new Error("Не удалось загрузить семейные данные");
         setTransactions(list);
         setFamilyGoals(goalList);
-        setAccounts(accountList);
+        const eligibleAccounts = await Promise.all(
+          (accountList as Omit<Account, "products">[])
+            .filter(
+              (account) =>
+                account.status === "active" &&
+                account.currency === "RUB" &&
+                (account.structureType === "ordinary" || account.structureType === "savings"),
+            )
+            .map(async (account) => {
+              if (account.structureType !== "ordinary") return { ...account, products: [] };
+              const response = await fetch("/api/products?accountId=" + account.id);
+              if (!response.ok) throw new Error("Не удалось загрузить продукты счетов");
+              return { ...account, products: (await response.json()) as Product[] };
+            }),
+        );
+        setAccounts(eligibleAccounts);
         if (
-          accountList.length &&
-          !accountList.some(
-            (a: Account) => String(a.id) === familyGoalAccountId,
-          )
-        )
-          setFamilyGoalAccountId(String(accountList[0].id));
+          eligibleAccounts.length &&
+          !eligibleAccounts.some((account) => String(account.id) === familyGoalAccountId)
+        ) {
+          const first = eligibleAccounts[0];
+          setFamilyGoalAccountId(String(first.id));
+          const debit = first.products.find((product) => product.type === "debit_card");
+          setFamilyGoalProductId(debit ? String(debit.id) : "");
+        }
       } else {
         setTransactions([]);
         setFamilyGoals([]);
@@ -444,6 +463,7 @@ function Family() {
           entryType: goalEntryType,
           comment: "",
           accountId: Number(familyGoalAccountId),
+          productId: Number(familyGoalProductId || 0),
           idempotencyKey: contributionKey,
         }),
       });
@@ -1389,9 +1409,13 @@ function Family() {
                                 <select
                                   className="pure-select"
                                   value={familyGoalAccountId}
-                                  onChange={(e) =>
-                                    setFamilyGoalAccountId(e.target.value)
-                                  }
+                                  onChange={(e) => {
+                                    const nextId = e.target.value;
+                                    setFamilyGoalAccountId(nextId);
+                                    const selected = accounts.find((account) => account.id === Number(nextId));
+                                    const debit = selected?.products.find((product) => product.type === "debit_card");
+                                    setFamilyGoalProductId(debit ? String(debit.id) : "");
+                                  }}
                                 >
                                   {accounts.map((a) => (
                                     <option key={a.id} value={a.id}>
@@ -1400,6 +1424,22 @@ function Family() {
                                   ))}
                                 </select>
                               </label>
+                              {accounts.find((account) => account.id === Number(familyGoalAccountId))?.structureType === "ordinary" && (
+                                <label className="form-label" style={{ marginTop: 8 }}>
+                                  Дебетовая карта
+                                  <select
+                                    className="pure-select"
+                                    value={familyGoalProductId}
+                                    onChange={(e) => setFamilyGoalProductId(e.target.value)}
+                                  >
+                                    {accounts.find((account) => account.id === Number(familyGoalAccountId))?.products
+                                      .filter((product) => product.type === "debit_card")
+                                      .map((product) => (
+                                        <option key={product.id} value={product.id}>{product.name}</option>
+                                      ))}
+                                  </select>
+                                </label>
+                              )}
                               <div
                                 className="form-row"
                                 style={{ marginTop: 8 }}
@@ -1408,6 +1448,7 @@ function Family() {
                                   className="pure-button"
                                   disabled={
                                     !familyGoalAccountId ||
+                                    (accounts.find((account) => account.id === Number(familyGoalAccountId))?.structureType === "ordinary" && !familyGoalProductId) ||
                                     !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(
                                       contributionAmount,
                                     ) ||
