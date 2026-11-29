@@ -311,10 +311,6 @@ func recurringItemHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 			http.Error(w, `{"error":"Расписание не найдено"}`, 404)
 			return
 		}
-		if err := tx.Commit(r.Context()); err != nil {
-			http.Error(w, `{"error":"Не удалось завершить изменение расписания"}`, 500)
-			return
-		}
 		_ = json.NewEncoder(w).Encode(map[string]bool{"success": true})
 	case http.MethodPatch:
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
@@ -410,6 +406,10 @@ func recurringItemHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 		}
 		if tag.RowsAffected() == 0 {
 			http.Error(w, `{"error":"Расписание не найдено"}`, 404)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, `{"error":"Не удалось завершить изменение расписания"}`, 500)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]bool{"success": true})
