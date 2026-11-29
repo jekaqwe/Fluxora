@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -98,6 +100,24 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	return parsedDate, transferID, ""
 }
 
+func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, amount string, excludeTransactionID int64) error {
+	var exceeds bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM account_products p
+			WHERE p.id=$1 AND p.user_id=$2 AND p.product_type='credit_card'
+			  AND p.credit_limit - p.credit_debt - COALESCE((
+				SELECT SUM(CASE WHEN t.operation_type='expense' THEN t.amount
+				                WHEN t.operation_type='income' THEN -t.amount ELSE 0 END)
+				FROM transactions t WHERE t.product_id=p.id AND t.id<>$4
+			  ),0) < $3::numeric
+		)
+	`, productID, userID, amount, excludeTransactionID).Scan(&exceeds)
+	if err != nil { return err }
+	if exceeds { return fmt.Errorf("Покупка превышает доступный кредитный лимит") }
+	return nil
+}
+
 func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	if r.URL.Path != "/api/transactions" {
 		transactionItemHandler(w, r, database)
@@ -179,6 +199,12 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			if transferID == nil { http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest); return }
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return }
 			transferProductID = &input.TransferProductID
+		}
+		if input.Type == "expense" && productID != nil {
+			if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, 0); err != nil {
+				if strings.Contains(err.Error(), "доступный кредитный лимит") { http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict) } else { http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError) }
+				return
+			}
 		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
 			INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, category, operation_date, comment, idempotency_key)
@@ -328,6 +354,12 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 				http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return
 			}
 			transferProductID = &input.TransferProductID
+		}
+		if input.Type == "expense" && productID != nil {
+			if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, id); err != nil {
+				if strings.Contains(err.Error(), "доступный кредитный лимит") { http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict) } else { http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError) }
+				return
+			}
 		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
 			UPDATE transactions SET account_id=$3, transfer_account_id=$4, product_id=$5, transfer_product_id=$6,
