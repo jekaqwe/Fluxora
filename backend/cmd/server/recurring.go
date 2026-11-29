@@ -512,12 +512,13 @@ func processOneRecurring(ctx context.Context, database *pgxpool.Pool, id int64, 
 		return
 	}
 	defer tx.Rollback(ctx)
-	var userID, accountID int64
+	var userID int64
+	var accountID, productID pgtype.Int8
 	var title, kind, amount, category, frequency string
 	var next time.Time
 	var end *time.Time
 	var anchorDay, anchorMonth int
-	err = tx.QueryRow(ctx, `SELECT user_id,account_id,title,operation_type,amount::text,category,frequency,next_date,end_date,anchor_day,anchor_month FROM recurring_operations WHERE id=$1 AND status='active' FOR UPDATE`, id).Scan(&userID, &accountID, &title, &kind, &amount, &category, &frequency, &next, &end, &anchorDay, &anchorMonth)
+	err = tx.QueryRow(ctx, `SELECT user_id,account_id,product_id,title,operation_type,amount::text,category,frequency,next_date,end_date,anchor_day,anchor_month FROM recurring_operations WHERE id=$1 AND status='active' FOR UPDATE`, id).Scan(&userID, &accountID, &productID, &title, &kind, &amount, &category, &frequency, &next, &end, &anchorDay, &anchorMonth)
 	if err != nil {
 		return
 	}
@@ -556,9 +557,21 @@ func processOneRecurring(ctx context.Context, database *pgxpool.Pool, id int64, 
 			return
 		}
 		key := "recurring:" + strconv.FormatInt(id, 10) + ":" + next.Format("2006-01-02")
-		transactionID, insertErr := insertRecurringTransaction(ctx, tx, userID, accountID, title, kind, amount, category, next, "Автоматическая регулярная операция", key)
+		accountValue, productValue := int64(0), int64(0)
+		if accountID.Valid { accountValue = accountID.Int64 }
+		if productID.Valid { productValue = productID.Int64 }
+		var transactionID int64
+		var insertErr error
+		if accountValue > 0 {
+			transactionID, insertErr = insertRecurringTransaction(ctx, tx, userID, accountValue, productValue, title, kind, amount, category, next, "Автоматическая регулярная операция", key)
+		} else {
+			insertErr = fmt.Errorf("активный счёт для регулярной операции не выбран")
+		}
 		if insertErr != nil {
 			log.Printf("recurring create transaction: %v", insertErr)
+			_, _ = tx.Exec(ctx, `INSERT INTO recurring_occurrences(recurring_id,user_id,occurrence_date,status) VALUES($1,$2,$3,'pending') ON CONFLICT(recurring_id,occurrence_date) DO NOTHING`, id, userID, next)
+			_, _ = tx.Exec(ctx, `UPDATE recurring_operations SET status='paused',updated_at=NOW() WHERE id=$1`, id)
+			_ = tx.Commit(ctx)
 			return
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO recurring_occurrences(recurring_id,user_id,occurrence_date,status,transaction_id,resolved_at)
