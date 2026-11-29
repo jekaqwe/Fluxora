@@ -482,15 +482,24 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			row := &items[i]
 			validateImportRow(row)
 			if len(row.Errors) == 0 {
-				var source, destination bool
-				_ = database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2)`, row.AccountID, userID).Scan(&source)
-				if !source {
-					row.Errors = append(row.Errors, "Счёт не найден")
-				}
-				if row.Type == "transfer" {
-					_ = database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2)`, row.TransferAccountID, userID).Scan(&destination)
-					if !destination {
-						row.Errors = append(row.Errors, "Счёт получения не найден")
+				var sourceStructure, sourceCurrency string
+				err := database.QueryRow(r.Context(), `SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2`, row.AccountID, userID).Scan(&sourceStructure,&sourceCurrency)
+				if err != nil { row.Errors = append(row.Errors, "Счёт не найден") }
+				if err == nil && sourceStructure == "ordinary" {
+					var validProduct bool
+					_ = database.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)",row.ProductID,row.AccountID,userID).Scan(&validProduct)
+					if row.ProductID<=0 || !validProduct { row.Errors=append(row.Errors,"Выберите продукт исходного обычного счёта") }
+				} else if err == nil && row.ProductID>0 { row.Errors=append(row.Errors,"У этого типа счёта нет продуктов") }
+				if row.Type=="transfer" || row.Type=="debt_payment" {
+					var destinationStructure,destinationCurrency string
+					err := database.QueryRow(r.Context(),"SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2",row.TransferAccountID,userID).Scan(&destinationStructure,&destinationCurrency)
+					if err != nil { row.Errors=append(row.Errors,"Счёт получения не найден") } else {
+						if sourceCurrency!=destinationCurrency { row.Errors=append(row.Errors,"Перевод между валютами должен выполняться через обмен валют") }
+						if destinationStructure=="ordinary" {
+							var validProduct bool
+							_ = database.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)",row.TransferProductID,row.TransferAccountID,userID).Scan(&validProduct)
+							if row.TransferProductID<=0 || !validProduct { row.Errors=append(row.Errors,"Выберите продукт счёта получения") }
+						} else if row.TransferProductID>0 { row.Errors=append(row.Errors,"У счёта получения нет продуктов") }
 					}
 				}
 			}
@@ -505,7 +514,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			if len(row.Errors) == 0 {
 				date, _ := parseImportDate(row.Date)
 				var duplicate bool
-				err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND operation_date=$2 AND LOWER(title)=LOWER($3) AND operation_type=$4 AND amount=$5::numeric AND LOWER(category)=LOWER($6) AND account_id=$7 AND COALESCE(transfer_account_id,0)=$8 AND comment=$9)`, userID, date, row.Title, row.Type, row.Amount, row.Category, row.AccountID, row.TransferAccountID, row.Comment).Scan(&duplicate)
+				err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND operation_date=$2 AND LOWER(title)=LOWER($3) AND operation_type=$4 AND amount=$5::numeric AND LOWER(category)=LOWER($6) AND account_id=$7 AND product_id IS NOT DISTINCT FROM NULLIF($8,0)::bigint AND COALESCE(transfer_account_id,0)=$9 AND transfer_product_id IS NOT DISTINCT FROM NULLIF($10,0)::bigint AND comment=$11)`, userID, date, row.Title, row.Type, row.Amount, row.Category, row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment).Scan(&duplicate)
 				if err != nil {
 					row.Errors = append(row.Errors, "Не удалось проверить дубликаты")
 				} else if duplicate {
@@ -536,7 +545,20 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		for i, item := range items {
 			date, _ := parseImportDate(item.Date)
 			key := "csv:" + fileKey[:40] + ":" + strconv.Itoa(i)
-			tag, err := tx.Exec(r.Context(), `INSERT INTO transactions(user_id,account_id,transfer_account_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,NULLIF($3,0),$4,$5,$6::numeric,$7,$8,$9,$10) ON CONFLICT(user_id,idempotency_key) DO NOTHING`, userID, item.AccountID, item.TransferAccountID, item.Title, item.Type, item.Amount, item.Category, date, item.Comment, key)
+			var productID, transferProductID *int64
+			if item.ProductID>0 { productID=&item.ProductID }
+			if item.TransferProductID>0 { transferProductID=&item.TransferProductID }
+			var destinationAccountID *int64
+			if item.Type=="transfer" || item.Type=="debt_payment" { destinationAccountID=&item.TransferAccountID }
+			if message:=validateTransactionEndpoints(r.Context(),tx,userID,item.AccountID,productID,destinationAccountID,transferProductID); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
+			if item.Type=="expense" && productID!=nil {
+				if err:=ensureCreditLimit(r.Context(),tx,userID,*productID,item.Amount,0); err!=nil { http.Error(w,`{"error":"Покупка превышает доступный кредитный лимит"}`,409); return }
+			}
+			if item.Type=="debt_payment" {
+				if transferProductID==nil { http.Error(w,`{"error":"Для погашения долга выберите кредитный продукт"}`,400); return }
+				if err:=validateDebtPayment(r.Context(),tx,userID,item.AccountID,productID,*transferProductID,item.Amount,0); err!=nil { http.Error(w,`{"error":"Недостаточно средств или задолженности для погашения"}`,409); return }
+			}
+			tag, err := tx.Exec(r.Context(), `INSERT INTO transactions(user_id,account_id,transfer_account_id,product_id,transfer_product_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,NULLIF($3,0),$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12) ON CONFLICT(user_id,idempotency_key) DO NOTHING`, userID, item.AccountID, item.TransferAccountID, productID, transferProductID, item.Title, item.Type, item.Amount, item.Category, date, item.Comment, key)
 			if err != nil {
 				http.Error(w, `{"error":"Не удалось импортировать строки"}`, 500)
 				return
