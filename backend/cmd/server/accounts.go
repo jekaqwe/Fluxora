@@ -246,12 +246,12 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		}
 
 		var hasTransactions bool
-		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM transactions WHERE user_id = $1 AND (account_id = $2 OR transfer_account_id = $2))", userID, accountID).Scan(&hasTransactions); err != nil {
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM transactions WHERE user_id = $1 AND (account_id = $2 OR transfer_account_id = $2)) OR EXISTS (SELECT 1 FROM cash_wallet_movements WHERE user_id = $1 AND account_id = $2)", userID, accountID).Scan(&hasTransactions); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить историю операций счёта"}`, http.StatusInternalServerError)
 			return
 		}
 		if hasTransactions {
-			http.Error(w, `{"error":"Нельзя удалить счёт, пока с ним связаны финансовые операции. Сохраните историю или удалите связанные операции отдельно."}`, http.StatusConflict)
+			http.Error(w, `{"error":"Нельзя удалить счёт, пока с ним связана история операций или движения наличных."}`, http.StatusConflict)
 			return
 		}
 
