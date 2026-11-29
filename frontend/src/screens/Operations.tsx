@@ -393,7 +393,7 @@ function Operations() {
                         }}
                       >
                         {accounts
-                          .filter((a) => String(a.id) !== accountId)
+                          .filter((a) => String(a.id) !== accountId || (a.structureType === "ordinary" && a.products.some((p) => String(p.id) !== productId)))
                           .map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name}
