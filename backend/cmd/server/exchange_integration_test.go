@@ -121,6 +121,19 @@ func debtPaymentIntegrationRequest(t *testing.T, database *pgxpool.Pool, token s
 	return response
 }
 
+func goalEntryIntegrationRequest(t *testing.T, database *pgxpool.Pool, token string, goalID int64, input goalEntryPayload) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/goals/%d/entries", goalID), bytes.NewReader(encoded))
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	goalsHandler(response, request, database)
+	return response
+}
+
 func TestExchangeAPIIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
 		t.Skip("set FLUXORA_INTEGRATION_TESTS=1 after applying database migrations")
@@ -252,6 +265,47 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	archivedDebtPayment.IdempotencyKey = "debt-archived-" + suffix
 	if response := debtPaymentIntegrationRequest(t, database, token, debtID, archivedDebtPayment); response.Code != http.StatusBadRequest {
 		t.Fatalf("debt payment to archived account: status %d, body %s", response.Code, response.Body.String())
+	}
+
+	var goalID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO goals(user_id,title,target_amount,starting_amount,priority,status)
+		VALUES($1,'Goal entry integration',1000,0,'medium','active') RETURNING id
+	`, userID).Scan(&goalID); err != nil {
+		t.Fatal(err)
+	}
+	overdraftGoalEntry := goalEntryPayload{
+		Type: "contribution", Amount: "101", AccountID: debtAccountID,
+		ProductID: secondDebtProductID, IdempotencyKey: "goal-overdraft-" + suffix,
+	}
+	if response := goalEntryIntegrationRequest(t, database, token, goalID, overdraftGoalEntry); response.Code != http.StatusConflict {
+		t.Fatalf("goal contribution overdraft: status %d, body %s", response.Code, response.Body.String())
+	}
+	validGoalEntry := overdraftGoalEntry
+	validGoalEntry.Amount = "25"
+	validGoalEntry.IdempotencyKey = "goal-valid-" + suffix
+	if response := goalEntryIntegrationRequest(t, database, token, goalID, validGoalEntry); response.Code != http.StatusCreated {
+		t.Fatalf("valid goal contribution: status %d, body %s", response.Code, response.Body.String())
+	}
+	goalDebitProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, secondDebtProductID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, goalDebitProduct.CurrentBalance, "75")
+	if response := goalEntryIntegrationRequest(t, database, token, goalID, validGoalEntry); response.Code != http.StatusOK {
+		t.Fatalf("idempotent goal contribution retry: status %d, body %s", response.Code, response.Body.String())
+	}
+	conflictingGoalRetry := validGoalEntry
+	conflictingGoalRetry.ProductID = debtProductID
+	if response := goalEntryIntegrationRequest(t, database, token, goalID, conflictingGoalRetry); response.Code != http.StatusConflict {
+		t.Fatalf("goal entry key reused for another product: status %d, body %s", response.Code, response.Body.String())
+	}
+	archivedGoalEntry := validGoalEntry
+	archivedGoalEntry.AccountID = archivedAccountID
+	archivedGoalEntry.ProductID = 0
+	archivedGoalEntry.IdempotencyKey = "goal-archived-" + suffix
+	if response := goalEntryIntegrationRequest(t, database, token, goalID, archivedGoalEntry); response.Code != http.StatusBadRequest {
+		t.Fatalf("goal contribution to archived account: status %d, body %s", response.Code, response.Body.String())
 	}
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
