@@ -503,13 +503,13 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("foreign account must not have a product: %#v", foreign)
 	}
 
-	creditCashCSV := "date,title,type,amount,category,accountId,productId\\n" +
-		fmt.Sprintf("2026-11-29,Invalid credit cash deposit,cash_deposit,10,Cash,%d,%d\\n", importedAccountID, creditProductID)
+	creditCashCSV := "date,title,type,amount,category,accountId,productId\n" +
+		fmt.Sprintf("2026-11-29,Invalid credit cash deposit,cash_deposit,10,Cash,%d,%d\n", importedAccountID, creditProductID)
 	if response := csvImportIntegrationRequest(t, database, token, creditCashCSV); response.Code != http.StatusConflict {
 		t.Fatalf("CSV cash movement through credit card must be rejected: status %d, body %s", response.Code, response.Body.String())
 	}
-	foreignCashCSV := "date,title,type,amount,category,accountId,productId\\n" +
-		fmt.Sprintf("2026-11-29,Invalid foreign cash withdrawal,cash_withdrawal,10,Cash,%d,0\\n", foreign.AccountID)
+	foreignCashCSV := "date,title,type,amount,category,accountId,productId\n" +
+		fmt.Sprintf("2026-11-29,Invalid foreign cash withdrawal,cash_withdrawal,10,Cash,%d,0\n", foreign.AccountID)
 	if response := csvImportIntegrationRequest(t, database, token, foreignCashCSV); response.Code != http.StatusConflict {
 		t.Fatalf("CSV cash movement through foreign account must be rejected: status %d, body %s", response.Code, response.Body.String())
 	}
