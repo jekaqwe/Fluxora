@@ -64,15 +64,19 @@ func validateProduct(input *productPayload) string {
  input.Name = strings.TrimSpace(input.Name)
  if input.AccountID <= 0 || input.Name == "" || len([]rune(input.Name)) > 100 { return "Проверьте счёт и название продукта" }
  if input.Type != "debit_card" && input.Type != "credit_card" { return "Неизвестный тип продукта" }
+ input.InitialBalance = strings.TrimSpace(input.InitialBalance)
+ input.CreditLimit = strings.TrimSpace(input.CreditLimit)
+ input.CreditDebt = strings.TrimSpace(input.CreditDebt)
  if input.InitialBalance == "" { input.InitialBalance = "0" }
  if input.CreditLimit == "" { input.CreditLimit = "0" }
  if input.CreditDebt == "" { input.CreditDebt = "0" }
+ isZeroAmount := func(value string) bool { return strings.Trim(value, "0.") == "" }
  for _, amount := range []string{input.InitialBalance, input.CreditLimit, input.CreditDebt} {
   if !accountAmountPattern.MatchString(amount) || strings.HasPrefix(amount, "-") { return "Суммы должны быть неотрицательными числами с точностью до двух знаков" }
  }
- if input.Type == "debit_card" && (input.CreditLimit != "0" || input.CreditDebt != "0") { return "У дебетовой карты не может быть кредитного лимита или задолженности" }
- if input.Type == "credit_card" && input.InitialBalance != "0" { return "У кредитной карты начальный денежный баланс должен быть равен нулю" }
- if input.CreditDebt != "0" && input.Type != "credit_card" { return "Задолженность доступна только для кредитной карты" }
+ if input.Type == "debit_card" && (!isZeroAmount(input.CreditLimit) || !isZeroAmount(input.CreditDebt)) { return "У дебетовой карты не может быть кредитного лимита или задолженности" }
+ if input.Type == "credit_card" && !isZeroAmount(input.InitialBalance) { return "У кредитной карты начальный денежный баланс должен быть равен нулю" }
+ if !isZeroAmount(input.CreditDebt) && input.Type != "credit_card" { return "Задолженность доступна только для кредитной карты" }
  if input.Icon == "" { input.Icon = "credit-card" }
  if input.Color == "" { input.Color = "#64748b" }
  return ""
