@@ -154,6 +154,10 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			http.Error(w, `{"error":"Начальный баланс должен быть неотрицательным числом с точностью до двух знаков после запятой"}`, http.StatusBadRequest)
 			return
 		}
+		if input.Currency == "JPY" && hasNonZeroFraction(input.InitialBalance) {
+			http.Error(w, `{"error":"Для счёта в JPY начальный баланс должен быть целым числом"}`, http.StatusBadRequest)
+			return
+		}
 		tx, err := database.Begin(r.Context())
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось начать создание счёта"}`, http.StatusInternalServerError)
@@ -258,6 +262,10 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		var existingStructure, existingCurrency string
 		if err := tx.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&existingStructure, &existingCurrency); err != nil {
 			http.Error(w, `{"error":"Счёт не найден"}`, http.StatusNotFound)
+			return
+		}
+		if existingCurrency == "JPY" && hasNonZeroFraction(input.InitialBalance) {
+			http.Error(w, `{"error":"Для счёта в JPY начальный баланс должен быть целым числом"}`, http.StatusBadRequest)
 			return
 		}
 		if (input.StructureType != "" && input.StructureType != existingStructure) || (input.Currency != "" && input.Currency != existingCurrency) {
