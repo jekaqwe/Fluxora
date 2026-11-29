@@ -100,6 +100,11 @@ func main() {
 		cashWalletHandler(w, r, db)
 	})
 
+	// Официальный курс валют Банка России
+	http.HandleFunc("/api/exchange-rate", func(w http.ResponseWriter, r *http.Request) {
+		exchangeRateHandler(w, r, db)
+	})
+
 	// Финансовые операции
 	http.HandleFunc("/api/transactions", func(w http.ResponseWriter, r *http.Request) {
 		transactionsHandler(w, r, db)
