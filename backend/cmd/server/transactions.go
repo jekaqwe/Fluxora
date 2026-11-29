@@ -121,10 +121,19 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	return parsedDate, transferID, ""
 }
 
+func hasNonZeroFraction(value string) bool {
+	parts := strings.Split(normalizeDecimal(value), ".")
+	return len(parts) == 2 && strings.Trim(parts[1], "0") != ""
+}
+
 func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, bankFee string) string {
+	// JPY has no minor unit. Reject fractional source amounts rather than silently truncating them.
 	var sourceStructure, sourceCurrency string
 	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceStructure, &sourceCurrency); err != nil {
 		return "Исходный счёт не найден"
+	}
+	if sourceCurrency == "JPY" && hasNonZeroFraction(transactionAmountForValidation(ctx, tx, sourceAccountID, userID, operationType)) {
+		return "Для счёта в JPY сумма должна быть целым числом"
 	}
 	if sourceStructure == "ordinary" && sourceProductID == nil { return "Для операции по обычному счёту выберите банковский продукт" }
 	if sourceStructure != "ordinary" && sourceProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
@@ -605,9 +614,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 				rate, rateDate = existingRate, existingRateDate
 				dst, exchangeErr = calculateExchangeDestination(input.Amount, input.BankFee, rate, srcCurrency, dstCurrency)
 			} else {
-				var src string
-				src, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeErr = prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
-				_ = src
+				_, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeErr = prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
 			}
 			if exchangeErr != nil { http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway); return }
 			parsedRateDate, parseErr := time.Parse("2006-01-02", rateDate)
