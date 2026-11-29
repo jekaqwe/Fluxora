@@ -32,6 +32,7 @@ type recurringResponse struct {
 	Amount    string  `json:"amount"`
 	Category  string  `json:"category"`
 	AccountID *int64  `json:"accountId,omitempty"`
+	ProductID *int64 `json:"productId,omitempty"`
 	Frequency string  `json:"frequency"`
 	NextDate  string  `json:"nextDate"`
 	EndDate   *string `json:"endDate,omitempty"`
@@ -45,6 +46,7 @@ type recurringOccurrence struct {
 	Amount      string `json:"amount"`
 	Category    string `json:"category"`
 	AccountID   *int64 `json:"accountId,omitempty"`
+	ProductID   *int64 `json:"productId,omitempty"`
 	Date        string `json:"date"`
 }
 
@@ -84,12 +86,51 @@ func nextRecurringDate(d time.Time, frequency string, anchors ...int) time.Time 
 }
 func recurringPayloadDate(v string) (time.Time, error) { return time.Parse("2006-01-02", v) }
 
-func insertRecurringTransaction(ctx context.Context, tx pgx.Tx, userID, accountID int64, title, kind, amount, category string, date time.Time, comment, key string) (int64, error) {
+func validateRecurringAccount(ctx context.Context, tx pgx.Tx, userID, accountID, productID int64, kind, amount string) (*int64, error) {
+	var structure, currency string
+	if err := tx.QueryRow(ctx, `SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE`, accountID, userID).Scan(&structure, &currency); err != nil {
+		return nil, fmt.Errorf("активный счёт не найден")
+	}
+	if currency != "RUB" {
+		return nil, fmt.Errorf("регулярные операции доступны только для рублёвых счетов")
+	}
+	var selectedProduct *int64
+	if structure == "ordinary" {
+		if productID <= 0 {
+			return nil, fmt.Errorf("выберите дебетовую карту")
+		}
+		var isDebit bool
+		if err := tx.QueryRow(ctx, `SELECT product_type='debit_card' FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 FOR UPDATE`, productID, accountID, userID).Scan(&isDebit); err != nil || !isDebit {
+			return nil, fmt.Errorf("выберите дебетовый продукт выбранного счёта")
+		}
+		selectedProduct = &productID
+	} else if structure != "savings" || productID != 0 {
+		return nil, fmt.Errorf("для регулярной операции выберите накопительный счёт или дебетовую карту")
+	}
+	if message := validateTransactionEndpoints(ctx, tx, userID, accountID, selectedProduct, nil, nil, kind, amount, "0"); message != "" {
+		return nil, fmt.Errorf("%s", message)
+	}
+	if message := validateProductOperationType(ctx, tx, userID, kind, selectedProduct, nil); message != "" {
+		return nil, fmt.Errorf("%s", message)
+	}
+	return selectedProduct, nil
+}
+
+func insertRecurringTransaction(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID int64, title, kind, amount, category string, date time.Time, comment, key string) (int64, error) {
+	selectedProduct, err := validateRecurringAccount(ctx, tx, userID, accountID, productID, kind, amount)
+	if err != nil {
+		return 0, err
+	}
+	if kind == "expense" {
+		if err := validateExchangeSourceBalance(ctx, tx, userID, accountID, selectedProduct, amount, "0", 0); err != nil {
+			return 0, fmt.Errorf("недостаточно средств на выбранном счёте")
+		}
+	}
 	var id int64
-	err := tx.QueryRow(ctx, `INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,comment,idempotency_key)
-  VALUES($1,$2,$3,$4,$5::numeric,$6,$7,$8,$9)
+	err = tx.QueryRow(ctx, `INSERT INTO transactions(user_id,account_id,product_id,title,operation_type,amount,category,operation_date,comment,idempotency_key)
+  VALUES($1,$2,$3,$4,$5,$6::numeric,$7,$8,$9,$10)
   ON CONFLICT(user_id,idempotency_key) DO NOTHING RETURNING id`,
-		userID, accountID, title, kind, amount, category, date, comment, key).Scan(&id)
+		userID, accountID, nullableCashProduct(productID), title, kind, amount, category, date, comment, key).Scan(&id)
 	if err == nil {
 		return id, nil
 	}
@@ -99,8 +140,8 @@ func insertRecurringTransaction(ctx context.Context, tx pgx.Tx, userID, accountI
 	err = tx.QueryRow(ctx, `SELECT id FROM transactions
   WHERE user_id=$1 AND idempotency_key=$2 AND title=$3 AND operation_type=$4
    AND amount=$5::numeric AND category=$6 AND operation_date=$7::date
-   AND account_id=$8 AND comment=$9`,
-		userID, key, title, kind, amount, category, date, accountID, comment).Scan(&id)
+   AND account_id=$8 AND comment=$9 AND product_id IS NOT DISTINCT FROM $10::bigint`,
+		userID, key, title, kind, amount, category, date, accountID, comment, nullableCashProduct(productID)).Scan(&id)
 	if err == pgx.ErrNoRows {
 		return 0, fmt.Errorf("idempotency key %q is already used for a different transaction", key)
 	}
