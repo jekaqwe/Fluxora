@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import "./Pure.css";
 
-type Account = { id: number; name: string };
+type Account = { id: number; name: string; structureType: string; currency: string; status: string };
+type Product = { id: number; name: string; type: string };
 type Debt = {
   id: number;
   name: string;
@@ -70,6 +71,8 @@ function Debts() {
   const [paymentDebtId, setPaymentDebtId] = useState<number | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentAccountId, setPaymentAccountId] = useState("");
+  const [paymentProducts, setPaymentProducts] = useState<Product[]>([]);
+  const [paymentProductId, setPaymentProductId] = useState("");
   const [paymentDate, setPaymentDate] = useState(today());
   const [paymentKey, setPaymentKey] = useState("");
   const [history, setHistory] = useState<Record<number, Payment[]>>({});
@@ -85,9 +88,24 @@ function Debts() {
       const [debtData, accountData] = await Promise.all([d.json(), a.json()]);
       if (!d.ok || !a.ok) throw new Error("Не удалось загрузить долги и счета");
       setDebts(debtData);
-      setAccounts(accountData);
-      if (accountData.length && !paymentAccountId)
-        setPaymentAccountId(String(accountData[0].id));
+      const eligibleAccounts = (accountData as Account[]).filter(
+        (account) =>
+          account.status === "active" &&
+          account.currency === "RUB" &&
+          (account.structureType === "ordinary" || account.structureType === "savings"),
+      );
+      setAccounts(eligibleAccounts);
+      if (eligibleAccounts.length && !paymentAccountId) {
+        const firstAccount = eligibleAccounts[0];
+        setPaymentAccountId(String(firstAccount.id));
+        if (firstAccount.structureType === "ordinary") {
+          const productsResponse = await fetch("/api/products?accountId=" + firstAccount.id);
+          const products = (await productsResponse.json()) as Product[];
+          const debitProducts = products.filter((product) => product.type === "debit_card");
+          setPaymentProducts(debitProducts);
+          setPaymentProductId(debitProducts[0] ? String(debitProducts[0].id) : "");
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка загрузки");
     } finally {
@@ -132,6 +150,7 @@ function Debts() {
         body: JSON.stringify({
           amount: paymentAmount.replace(",", "."),
           accountId: Number(paymentAccountId),
+          productId: Number(paymentProductId || 0),
           date: paymentDate,
           comment: "",
           idempotencyKey: paymentKey,
@@ -382,6 +401,19 @@ function Debts() {
                   onClick={() => {
                     setPaymentDebtId(debt.id);
                     setPaymentKey(crypto.randomUUID());
+                    const selected = accounts.find((account) => account.id === Number(paymentAccountId));
+                    if (selected?.structureType === "ordinary") {
+                      void fetch("/api/products?accountId=" + selected.id)
+                        .then((response) => response.json())
+                        .then((items: Product[]) => {
+                          const debitProducts = items.filter((product) => product.type === "debit_card");
+                          setPaymentProducts(debitProducts);
+                          setPaymentProductId(debitProducts[0] ? String(debitProducts[0].id) : "");
+                        });
+                    } else {
+                      setPaymentProducts([]);
+                      setPaymentProductId("");
+                    }
                   }}
                 >
                   Платёж
@@ -421,7 +453,20 @@ function Debts() {
                     <select
                       className="pure-select"
                       value={paymentAccountId}
-                      onChange={(e) => setPaymentAccountId(e.target.value)}
+                      onChange={async (e) => {
+                        const nextId = e.target.value;
+                        setPaymentAccountId(nextId);
+                        const selected = accounts.find((account) => account.id === Number(nextId));
+                        setPaymentProducts([]);
+                        setPaymentProductId("");
+                        if (selected?.structureType === "ordinary") {
+                          const response = await fetch("/api/products?accountId=" + nextId);
+                          const items = (await response.json()) as Product[];
+                          const debitProducts = items.filter((product) => product.type === "debit_card");
+                          setPaymentProducts(debitProducts);
+                          setPaymentProductId(debitProducts[0] ? String(debitProducts[0].id) : "");
+                        }
+                      }}
                     >
                       {accounts.map((a) => (
                         <option key={a.id} value={a.id}>
@@ -430,6 +475,20 @@ function Debts() {
                       ))}
                     </select>
                   </label>
+                  {accounts.find((account) => account.id === Number(paymentAccountId))?.structureType === "ordinary" && (
+                    <label className="form-label" style={{ marginTop: 8 }}>
+                      Дебетовая карта
+                      <select
+                        className="pure-select"
+                        value={paymentProductId}
+                        onChange={(e) => setPaymentProductId(e.target.value)}
+                      >
+                        {paymentProducts.map((product) => (
+                          <option key={product.id} value={product.id}>{product.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label className="form-label" style={{ marginTop: 8 }}>
                     Дата
                     <input
@@ -444,6 +503,7 @@ function Debts() {
                       className="pure-button"
                       disabled={
                         !paymentAccountId ||
+                        (accounts.find((account) => account.id === Number(paymentAccountId))?.structureType === "ordinary" && !paymentProductId) ||
                         !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(
                           paymentAmount,
                         ) ||
