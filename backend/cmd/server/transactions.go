@@ -185,14 +185,14 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12)
 			ON CONFLICT (user_id, idempotency_key) DO NOTHING
 			RETURNING id, title, operation_type, amount::text, category, operation_date,
-			          account_id, transfer_account_id, comment, created_at
+			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
 		`, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.Category, date, input.Comment, input.IdempotencyKey))
 		created := true
 		if err == pgx.ErrNoRows {
 			created = false
 			item, err = scanTransaction(tx.QueryRow(r.Context(), `
 				SELECT id, title, operation_type, amount::text, category, operation_date,
-				       account_id, transfer_account_id, comment, created_at
+				       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
 				FROM transactions WHERE user_id = $1 AND idempotency_key = $2
 			`, userID, input.IdempotencyKey))
 		}
@@ -312,17 +312,30 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		if transferID != nil {
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2)", *transferID, userID).Scan(&exists); err != nil || !exists {
-				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest)
-				return
+				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest); return
 			}
 		}
+		var productID, transferProductID *int64
+		if input.ProductID > 0 {
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists {
+				http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest); return
+			}
+			productID = &input.ProductID
+		}
+		if input.TransferProductID > 0 {
+			if transferID == nil { http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest); return }
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists {
+				http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return
+			}
+			transferProductID = &input.TransferProductID
+		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
-			UPDATE transactions SET account_id=$3, transfer_account_id=$4, title=$5, operation_type=$6,
-				amount=$7::numeric, category=$8, operation_date=$9, comment=$10, updated_at=NOW()
+			UPDATE transactions SET account_id=$3, transfer_account_id=$4, product_id=$5, transfer_product_id=$6,
+				title=$7, operation_type=$8, amount=$9::numeric, category=$10, operation_date=$11, comment=$12, updated_at=NOW()
 			WHERE id=$1 AND user_id=$2
 			RETURNING id, title, operation_type, amount::text, category, operation_date,
-			          account_id, transfer_account_id, comment, created_at
-		`, id, userID, input.AccountID, transferID, input.Title, input.Type, input.Amount, input.Category, date, input.Comment))
+			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
+		`, id, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.Category, date, input.Comment))
 		if err != nil {
 			http.Error(w, `{"error":"Операция не найдена или не удалось сохранить изменения"}`, http.StatusNotFound)
 			return
