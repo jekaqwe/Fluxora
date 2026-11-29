@@ -108,6 +108,19 @@ func cashIntegrationRequest(t *testing.T, database *pgxpool.Pool, token string, 
 	return response
 }
 
+func debtPaymentIntegrationRequest(t *testing.T, database *pgxpool.Pool, token string, debtID int64, input debtPaymentPayload) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/debts/%d/payments", debtID), bytes.NewReader(encoded))
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	debtItemHandler(response, request, database)
+	return response
+}
+
 func TestExchangeAPIIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
 		t.Skip("set FLUXORA_INTEGRATION_TESTS=1 after applying database migrations")
@@ -178,6 +191,67 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		VALUES($1,$2,'RUB debit','debit_card',100000) RETURNING id
 	`, userID, rubAccountID).Scan(&rubProductID); err != nil {
 		t.Fatal(err)
+	}
+
+	// Debt tracker payments must use a real debit product and obey its balance.
+	var debtAccountID, debtProductID, secondDebtProductID, debtID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'Debt payment account','bank',0,'RUB','ordinary') RETURNING id
+	`, userID).Scan(&debtAccountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance)
+		VALUES($1,$2,'Debt debit','debit_card',100) RETURNING id
+	`, userID, debtAccountID).Scan(&debtProductID); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance)
+		VALUES($1,$2,'Second debt debit','debit_card',100) RETURNING id
+	`, userID, debtAccountID).Scan(&secondDebtProductID); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO debts(user_id,name,direction,initial_amount)
+		VALUES($1,'Debt payment integration','i_owe',200) RETURNING id
+	`, userID).Scan(&debtID); err != nil {
+		t.Fatal(err)
+	}
+	overdraftPayment := debtPaymentPayload{
+		Amount: "101", AccountID: debtAccountID, ProductID: debtProductID,
+		Date: operationDate, IdempotencyKey: "debt-overdraft-" + suffix,
+	}
+	if response := debtPaymentIntegrationRequest(t, database, token, debtID, overdraftPayment); response.Code != http.StatusConflict {
+		t.Fatalf("debt payment overdraft: status %d, body %s", response.Code, response.Body.String())
+	}
+	validDebtPayment := overdraftPayment
+	validDebtPayment.Amount = "50"
+	validDebtPayment.IdempotencyKey = "debt-valid-" + suffix
+	validPaymentResponse := debtPaymentIntegrationRequest(t, database, token, debtID, validDebtPayment)
+	if validPaymentResponse.Code != http.StatusCreated {
+		t.Fatalf("valid debt payment: status %d, body %s", validPaymentResponse.Code, validPaymentResponse.Body.String())
+	}
+	debitProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, debtProductID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, debitProduct.CurrentBalance, "50")
+	if response := debtPaymentIntegrationRequest(t, database, token, debtID, validDebtPayment); response.Code != http.StatusOK {
+		t.Fatalf("idempotent debt payment retry: status %d, body %s", response.Code, response.Body.String())
+	}
+	conflictingDebtRetry := validDebtPayment
+	conflictingDebtRetry.ProductID = secondDebtProductID
+	if response := debtPaymentIntegrationRequest(t, database, token, debtID, conflictingDebtRetry); response.Code != http.StatusConflict {
+		t.Fatalf("debt payment key reused for another product: status %d, body %s", response.Code, response.Body.String())
+	}
+	archivedDebtPayment := validDebtPayment
+	archivedDebtPayment.AccountID = archivedAccountID
+	archivedDebtPayment.ProductID = 0
+	archivedDebtPayment.IdempotencyKey = "debt-archived-" + suffix
+	if response := debtPaymentIntegrationRequest(t, database, token, debtID, archivedDebtPayment); response.Code != http.StatusBadRequest {
+		t.Fatalf("debt payment to archived account: status %d, body %s", response.Code, response.Body.String())
 	}
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
