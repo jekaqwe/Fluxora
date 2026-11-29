@@ -111,14 +111,21 @@ WHERE a.structure_type = 'ordinary'
   AND NOT EXISTS (SELECT 1 FROM account_products p WHERE p.account_id = a.id);
 
 UPDATE transactions t
-SET product_id = source_product.id,
-    transfer_product_id = destination_product.id
-FROM account_products source_product
-LEFT JOIN account_products destination_product
-    ON destination_product.account_id = t.transfer_account_id
-WHERE source_product.account_id = t.account_id
-  AND t.product_id IS NULL
-  AND source_product.product_type = 'debit_card';
+SET product_id = (
+        SELECT p.id FROM account_products p
+        WHERE p.account_id = t.account_id AND p.product_type = 'debit_card'
+        ORDER BY p.id LIMIT 1
+    ),
+    transfer_product_id = (
+        SELECT p.id FROM account_products p
+        WHERE p.account_id = t.transfer_account_id AND p.product_type = 'debit_card'
+        ORDER BY p.id LIMIT 1
+    )
+WHERE t.product_id IS NULL
+  AND EXISTS (
+      SELECT 1 FROM account_products p
+      WHERE p.account_id = t.account_id AND p.product_type = 'debit_card'
+  );
 
 -- Legacy account-level initial balance is now represented by its default product.
 UPDATE accounts a
