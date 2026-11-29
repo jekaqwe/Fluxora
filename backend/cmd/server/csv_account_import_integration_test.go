@@ -76,24 +76,6 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if importResult["imported"] != 1 {
 		t.Fatalf("CSV import result = %#v, want one imported row", importResult)
 	}
-	exportRequest := httptest.NewRequest(http.MethodGet, "/api/export.csv", nil)
-	exportRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
-	exportResponse := httptest.NewRecorder()
-	csvHandler(exportResponse, exportRequest, database)
-	if exportResponse.Code != http.StatusOK {
-		t.Fatalf("CSV export: status %d, body %s", exportResponse.Code, exportResponse.Body.String())
-	}
-	exportedRows, _, err := parseImportCSVWithMappingStats(exportResponse.Body.Bytes(), nil)
-	if err != nil || len(exportedRows) != 1 {
-		t.Fatalf("exported CSV could not be parsed back: rows=%d err=%v", len(exportedRows), err)
-	}
-	exported := exportedRows[0]
-	if exported.BankName != "Т-Банк" || exported.ExternalAccountKey != "Black|RUB" ||
-		exported.AccountName != "Black" || exported.AccountStructure != "ordinary" ||
-		exported.Currency != "RUB" || exported.ProductName != "Основная карта" ||
-		exported.ProductType != "debit_card" {
-		t.Fatalf("CSV export lost bank account/product metadata: %#v", exported)
-	}
 	var importedAccountID, importedProductID int64
 	if err := database.QueryRow(context.Background(), "SELECT id FROM accounts WHERE user_id=$1 AND bank_name='Т-Банк' AND external_account_key='Black|RUB'", userID).Scan(&importedAccountID); err != nil {
 		t.Fatalf("Tinkoff account was not auto-created: %v", err)
@@ -111,6 +93,51 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", userID).Scan(&productsAfterRepeat); err != nil { t.Fatal(err) }
 	if importedRows != 1 || accountsAfterRepeat != 1 || productsAfterRepeat != 1 {
 		t.Fatalf("repeat CSV import created duplicates: transactions=%d accounts=%d products=%d", importedRows, accountsAfterRepeat, productsAfterRepeat)
+	}
+
+	var savingsAccountID, usdAccountID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'CSV savings','savings',100000,'RUB','savings') RETURNING id
+	`, userID).Scan(&savingsAccountID); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'CSV USD','bank',0,'USD','foreign') RETURNING id
+	`, userID).Scan(&usdAccountID); err != nil { t.Fatal(err) }
+
+	exchangeCSV := "date,title,type,amount,bankFee,category,accountId,transferAccountId,productId,transferProductId,sourceAmount,destinationAmount,exchangeRate,sourceCurrency,destinationCurrency,exchangeRateDate\\n" +
+		fmt.Sprintf("2026-11-24,CSV exchange,exchange,100000,500,Exchange,%d,%d,0,0,100000,1243.75,80.0000000000,RUB,USD,2026-11-23\\n", savingsAccountID, usdAccountID)
+	exchangeImport := csvImportIntegrationRequest(t, database, token, exchangeCSV)
+	if exchangeImport.Code != http.StatusOK {
+		t.Fatalf("CSV exchange import: status %d, body %s", exchangeImport.Code, exchangeImport.Body.String())
+	}
+	exportRequest := httptest.NewRequest(http.MethodGet, "/api/export.csv", nil)
+	exportRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	exportResponse := httptest.NewRecorder()
+	csvHandler(exportResponse, exportRequest, database)
+	if exportResponse.Code != http.StatusOK {
+		t.Fatalf("CSV export: status %d, body %s", exportResponse.Code, exportResponse.Body.String())
+	}
+	exportedRows, _, err := parseImportCSVWithMappingStats(exportResponse.Body.Bytes(), nil)
+	if err != nil || len(exportedRows) != 2 {
+		t.Fatalf("exported CSV could not be parsed back: rows=%d err=%v", len(exportedRows), err)
+	}
+	var exportedTinkoff, exportedExchange bool
+	for _, exported := range exportedRows {
+		if exported.Title == "Тестовая покупка" {
+			exportedTinkoff = exported.BankName == "Т-Банк" && exported.ExternalAccountKey == "Black|RUB" &&
+				exported.AccountName == "Black" && exported.AccountStructure == "ordinary" &&
+				exported.Currency == "RUB" && exported.ProductName == "Основная карта" && exported.ProductType == "debit_card"
+		}
+		if exported.Title == "CSV exchange" {
+			exportedExchange = exported.BankFee == "500.00" && exported.SourceAmount == "100000.00" &&
+				exported.DestinationAmount == "1243.75" && exported.ExchangeRate == "80.0000000000" &&
+				exported.SourceCurrency == "RUB" && exported.DestinationCurrency == "USD" &&
+				exported.ExchangeRateDate == "2026-11-23" && exported.AccountStructure == "savings"
+		}
+	}
+	if !exportedTinkoff || !exportedExchange {
+		t.Fatalf("CSV round-trip lost bank/product or exchange history: %#v", exportedRows)
 	}
 
 	row := importCSVRow{
@@ -159,7 +186,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", userID).Scan(&productCount); err != nil {
 		t.Fatal(err)
 	}
-	if accountCount != 2 || productCount != 2 {
+	if accountCount != 4 || productCount != 2 {
 		t.Fatalf("repeat import created duplicates: accounts=%d products=%d", accountCount, productCount)
 	}
 
