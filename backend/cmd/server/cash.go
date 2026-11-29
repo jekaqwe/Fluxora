@@ -100,12 +100,15 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 		}
 	} else if input.ProductID!=0 { http.Error(w,`{"error":"У накопительного счёта нет продуктов"}`,http.StatusBadRequest); return }
 
+	var lockedWalletUserID int64
+	if err:=tx.QueryRow(r.Context(),"SELECT user_id FROM cash_wallets WHERE user_id=$1 FOR UPDATE",userID).Scan(&lockedWalletUserID); err!=nil {
+		http.Error(w,`{"error":"Не удалось заблокировать кошелёк наличных"}`,http.StatusInternalServerError); return
+	}
 	var walletBalance string
 	err=tx.QueryRow(r.Context(),`
 		SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text
 		FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id
 		WHERE w.user_id=$1 GROUP BY w.user_id,w.initial_balance
-		FOR UPDATE OF w
 	`,userID).Scan(&walletBalance)
 	if err!=nil { http.Error(w,`{"error":"Не удалось проверить баланс наличных"}`,http.StatusInternalServerError); return }
 
