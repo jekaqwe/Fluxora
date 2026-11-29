@@ -41,6 +41,8 @@ jobs:
       - run: go build -o /tmp/fluxora-server ./cmd/server
       - name: Build backend Docker image
         run: docker build -t fluxora-backend-ci -f Dockerfile .
+      - name: Build frontend Docker image and validate Caddy
+        run: docker build -t fluxora-frontend-ci -f ../frontend/Dockerfile ../frontend
       - name: Apply all migrations against PostgreSQL
         env:
           DATABASE_URL: postgres://fluxora_test:fluxora_test@localhost:5432/fluxora_test?sslmode=disable
