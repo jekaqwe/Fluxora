@@ -736,6 +736,9 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 				initialBalance = "0"
 			}
 			if initialBalance == "" { initialBalance = "0" }
+			if currency == "JPY" && hasNonZeroFraction(initialBalance) {
+				return fmt.Errorf("Для счёта в JPY начальный баланс должен быть целым числом")
+			}
 			accountType := "bank"
 			if structure == "savings" { accountType = "savings" }
 			err := database.QueryRow(ctx, `
