@@ -158,6 +158,12 @@ function Operations() {
     const destination = accounts.find((a) => String(a.id) === transferAccountId);
     if (!source || !destination || source.currency === destination.currency) { setExchangeRateInfo(null); return; }
     const currency = source.currency === "RUB" ? destination.currency : source.currency;
+    const editedItem = editingId === null ? undefined : items.find((item) => item.id === editingId);
+    if (editedItem?.type === "exchange" && editedItem.exchangeRate &&
+        editedItem.sourceCurrency === source.currency && editedItem.destinationCurrency === destination.currency) {
+      setExchangeRateInfo({ currency, rate: editedItem.exchangeRate, rateDate: editedItem.exchangeRateDate || "" });
+      return;
+    }
     setExchangeRateInfo(null);
     let cancelled = false;
     fetch(`/api/exchange-rate?currency=${encodeURIComponent(currency)}`)
@@ -168,7 +174,7 @@ function Operations() {
       })
       .catch(() => { if (!cancelled) setExchangeRateInfo(null); });
     return () => { cancelled = true; };
-  }, [kind, accountId, transferAccountId, accounts]);
+  }, [kind, accountId, transferAccountId, accounts, editingId, items]);
 
   const visible = useMemo(
     () =>
@@ -189,12 +195,29 @@ function Operations() {
     currentPage * pageSize,
   );
 
-  const income = items
-    .filter((x) => x.type === "income")
-    .reduce((sum, x) => sum + cents(x.amount), 0n);
-  const expense = items
-    .filter((x) => x.type === "expense")
-    .reduce((sum, x) => sum + cents(x.amount), 0n);
+  const formatCurrencyTotals = (operation: "income" | "expense" | "difference") => {
+    const totals = new Map<string, bigint>();
+    for (const item of items) {
+      if (operation === "income" && item.type !== "income") continue;
+      if (operation === "expense" && item.type !== "expense") continue;
+      if (operation === "difference" && item.type !== "income" && item.type !== "expense") continue;
+      const currency = accounts.find((account) => account.id === item.accountId)?.currency || "RUB";
+      const signedAmount = item.type === "expense" ? -cents(item.amount) : cents(item.amount);
+      totals.set(currency, (totals.get(currency) || 0n) + signedAmount);
+    }
+    if (totals.size === 0) return "0 RUB";
+    return [...totals.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([currency, value]) => {
+        const precision = currency === "JPY" ? 0 : 2;
+        const divisor = 10n ** BigInt(2 - precision);
+        const minor = value / divisor;
+        const whole = minor / (10n ** BigInt(precision));
+        const fraction = precision === 0 ? "" : "," + (minor % (10n ** BigInt(precision))).toString().padStart(precision, "0");
+        return `${new Intl.NumberFormat("ru-RU").format(whole)}${fraction} ${currency}`;
+      })
+      .join(" · ");
+  };
   const exchangePreview = useMemo(() => {
     const source = accounts.find((a) => String(a.id) === accountId);
     const destination = accounts.find((a) => String(a.id) === transferAccountId);
@@ -323,20 +346,20 @@ function Operations() {
       <div className="pure-grid three">
         <Stat
           label="Доходы"
-          value={formatCents(income)}
+          value={formatCurrencyTotals("income")}
           tone="mint"
           icon={<ArrowDownLeft size={17} />}
         />
         <Stat
           label="Расходы"
-          value={formatCents(expense)}
+          value={formatCurrencyTotals("expense")}
           tone="violet"
           icon={<ArrowUpRight size={17} />}
         />
         <Stat
           label="Разница"
-          value={formatCents(income - expense)}
-          change="Без учёта переводов"
+          value={formatCurrencyTotals("difference")}
+          change="По валютам, без учёта переводов"
         />
       </div>
       {showForm && (
@@ -616,7 +639,7 @@ function Operations() {
                   className={`transaction-amount ${isIncome ? "positive" : isTransfer ? "" : "negative"}`}
                 >
                   {isIncome ? "+" : isTransfer ? "↔ " : "−"}
-                  {item.type === "exchange" ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}` : `${item.amount} ₽`}
+                  {item.type === "exchange" ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}` : `${item.amount} ${sourceAccount?.currency || "RUB"}`}
                 </strong>
                 <button
                   type="button"
