@@ -318,6 +318,19 @@ func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, 
 	return nil
 }
 
+func validateDeletionBalance(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, excludeTransactionID int64) error {
+	if productID != nil {
+		var isCreditCard bool
+		if err := tx.QueryRow(ctx, "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+			return fmt.Errorf("банковский продукт не найден")
+		}
+		if isCreditCard {
+			return ensureCreditLimit(ctx, tx, userID, *productID, "0", excludeTransactionID)
+		}
+	}
+	return validateExchangeSourceBalance(ctx, tx, userID, accountID, productID, "0", "0", excludeTransactionID)
+}
+
 func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	if r.URL.Path != "/api/transactions" {
 		transactionItemHandler(w, r, database)
@@ -567,8 +580,10 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			return
 		}
 		defer tx.Rollback(r.Context())
-		var lockedID int64
-		if err := tx.QueryRow(r.Context(), "SELECT id FROM transactions WHERE id = $1 AND user_id = $2 FOR UPDATE", id, userID).Scan(&lockedID); err != nil {
+		var lockedID, sourceAccountID int64
+		var destinationAccountID, sourceProductID, destinationProductID pgtype.Int8
+		var operationType string
+		if err := tx.QueryRow(r.Context(), "SELECT id,account_id,transfer_account_id,product_id,transfer_product_id,operation_type FROM transactions WHERE id=$1 AND user_id=$2 FOR UPDATE", id, userID).Scan(&lockedID,&sourceAccountID,&destinationAccountID,&sourceProductID,&destinationProductID,&operationType); err != nil {
 			http.Error(w, `{"error":"Операция не найдена"}`, http.StatusNotFound)
 			return
 		}
@@ -579,6 +594,27 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		if linkedToDebt {
 			http.Error(w, `{"error":"Эта операция связана с историей долга или цели и защищена от отдельного изменения, чтобы не нарушить финансовые данные."}`, http.StatusConflict)
+			return
+		}
+		var balanceErr error
+		switch operationType {
+		case "income":
+			var productID *int64
+			if sourceProductID.Valid { value:=sourceProductID.Int64; productID=&value }
+			balanceErr = validateDeletionBalance(r.Context(),tx,userID,sourceAccountID,productID,id)
+		case "transfer","exchange":
+			if destinationAccountID.Valid {
+				var productID *int64
+				if destinationProductID.Valid { value:=destinationProductID.Int64; productID=&value }
+				balanceErr = validateDeletionBalance(r.Context(),tx,userID,destinationAccountID.Int64,productID,id)
+			}
+		case "debt_payment":
+			if destinationProductID.Valid {
+				balanceErr = ensureCreditLimit(r.Context(),tx,userID,destinationProductID.Int64,"0",id)
+			}
+		}
+		if balanceErr != nil {
+			http.Error(w, `{"error":"Нельзя удалить операцию: это приведёт к отрицательному остатку или превышению кредитного лимита"}`, http.StatusConflict)
 			return
 		}
 		if _, err := tx.Exec(r.Context(), "DELETE FROM transactions WHERE id = $1 AND user_id = $2", id, userID); err != nil {
