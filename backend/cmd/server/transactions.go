@@ -988,6 +988,10 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			http.Error(w, `{"error":"Операция не найдена или не удалось сохранить изменения"}`, http.StatusNotFound)
 			return
 		}
+		if _, err := tx.Exec(r.Context(), `UPDATE recurring_occurrences SET occurrence_date=$2 WHERE transaction_id=$1 AND user_id=$3 AND status='confirmed'`, id, date, userID); err != nil {
+			http.Error(w, `{"error":"Не удалось синхронизировать дату регулярной операции"}`, http.StatusConflict)
+			return
+		}
 		if err := tx.Commit(r.Context()); err != nil {
 			http.Error(w, `{"error":"Не удалось завершить изменение операции"}`, http.StatusInternalServerError)
 			return
