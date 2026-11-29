@@ -104,8 +104,9 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 			(COALESCE(SUM(amount) FILTER (WHERE operation_type = 'income'), 0) -
 			 COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0))::text,
 			COALESCE(AVG(amount) FILTER (WHERE operation_type = 'expense'), 0)::numeric(20,2)::text
-		FROM transactions
-		WHERE user_id = $1 AND operation_date >= $2::date AND operation_date < $3::date
+		FROM transactions t
+		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency='RUB'
 	`, userID, from, to).Scan(&result.Income, &result.Expense, &result.Net, &result.AverageExpense)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать аналитику"}`, http.StatusInternalServerError)
@@ -120,8 +121,9 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
    COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0)::text,
    (COALESCE(SUM(amount) FILTER (WHERE operation_type = 'income'), 0) -
     COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0))::text
-  FROM transactions
-  WHERE user_id = $1 AND operation_date >= $2::date AND operation_date < $3::date
+  FROM transactions t
+  JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+  WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency='RUB'
  `, userID, previousFrom, from).Scan(&result.PreviousIncome, &result.PreviousExpense, &result.PreviousNet)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать предыдущий период"}`, http.StatusInternalServerError)
@@ -130,10 +132,11 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 
 	categoryRows, err := database.Query(r.Context(), `
 		SELECT category, SUM(amount)::text, COUNT(*)
-		FROM transactions
-		WHERE user_id = $1 AND operation_type = 'expense'
-		  AND operation_date >= $2::date AND operation_date < $3::date
-		GROUP BY category ORDER BY SUM(amount) DESC
+		FROM transactions t
+		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency='RUB'
+		  AND t.operation_date >= $2::date AND t.operation_date < $3::date
+		GROUP BY t.category ORDER BY SUM(t.amount) DESC
 	`, userID, from, to)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать категории"}`, http.StatusInternalServerError)
@@ -160,10 +163,11 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		SELECT TO_CHAR(date_trunc($4, operation_date::timestamp), 'YYYY-MM-DD'),
 		       COALESCE(SUM(amount) FILTER (WHERE operation_type = 'income'), 0)::text,
 		       COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0)::text
-		FROM transactions
-		WHERE user_id = $1 AND operation_date >= $2::date AND operation_date < $3::date
-		GROUP BY date_trunc($4, operation_date::timestamp)
-		ORDER BY date_trunc($4, operation_date::timestamp)
+		FROM transactions t
+		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency='RUB'
+		GROUP BY date_trunc($4, t.operation_date::timestamp)
+		ORDER BY date_trunc($4, t.operation_date::timestamp)
 	`, userID, from, to, bucket)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать динамику"}`, http.StatusInternalServerError)
@@ -184,11 +188,38 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
   WITH calendar AS (
    SELECT generate_series($2::date, $3::date - 1, interval '1 day')::date AS day
   ), opening AS (
-   SELECT COALESCE((SELECT SUM(initial_balance) FROM accounts WHERE user_id=$1),0) +
-    COALESCE((SELECT SUM(CASE WHEN operation_type='income' THEN amount WHEN operation_type='expense' THEN -amount ELSE 0 END) FROM transactions WHERE user_id=$1 AND operation_date<$2),0) AS amount
+   SELECT
+    COALESCE((SELECT SUM(initial_balance) FROM accounts WHERE user_id=$1 AND currency='RUB' AND status='active' AND structure_type<>'ordinary'),0) +
+    COALESCE((SELECT SUM(p.initial_balance) FROM account_products p JOIN accounts a ON a.id=p.account_id
+      WHERE p.user_id=$1 AND a.currency='RUB' AND a.status='active' AND a.structure_type='ordinary' AND p.product_type='debit_card'),0) +
+    COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END)
+      FROM cash_wallet_movements m JOIN accounts a ON a.id=COALESCE(m.account_id,(SELECT p.account_id FROM account_products p WHERE p.id=m.product_id))
+      WHERE m.user_id=$1 AND a.currency='RUB' AND m.operation_date<$2),0) AS amount
   ), daily AS (
-   SELECT operation_date, SUM(CASE WHEN operation_type='income' THEN amount WHEN operation_type='expense' THEN -amount ELSE 0 END) AS net
-   FROM transactions WHERE user_id=$1 AND operation_date >= $2::date AND operation_date < $3::date GROUP BY operation_date
+   SELECT operation_date, SUM(net) AS net FROM (
+    SELECT t.operation_date,
+      CASE
+       WHEN t.operation_type='income' AND (a.structure_type<>'ordinary' OR EXISTS (SELECT 1 FROM account_products p WHERE p.id=t.product_id AND p.product_type='debit_card')) THEN t.amount
+       WHEN t.operation_type='expense' AND (a.structure_type<>'ordinary' OR EXISTS (SELECT 1 FROM account_products p WHERE p.id=t.product_id AND p.product_type='debit_card')) THEN -t.amount
+       WHEN t.operation_type='debt_payment' THEN -t.amount
+       WHEN t.operation_type='transfer' THEN -t.amount-t.bank_fee
+       WHEN t.operation_type='exchange' THEN -t.source_amount
+       ELSE 0 END AS net
+    FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+    WHERE t.user_id=$1 AND a.currency='RUB' AND t.operation_date >= $2::date AND t.operation_date < $3::date
+    UNION ALL
+    SELECT t.operation_date,
+      CASE WHEN t.operation_type='transfer' THEN t.amount WHEN t.operation_type='exchange' THEN t.destination_amount ELSE 0 END AS net
+    FROM transactions t JOIN accounts a ON a.id=t.transfer_account_id AND a.user_id=t.user_id
+    WHERE t.user_id=$1 AND a.currency='RUB' AND t.operation_type IN ('transfer','exchange')
+      AND t.operation_date >= $2::date AND t.operation_date < $3::date
+    UNION ALL
+    SELECT m.operation_date,
+      CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END AS net
+    FROM cash_wallet_movements m
+    JOIN accounts a ON a.id=COALESCE(m.account_id,(SELECT p.account_id FROM account_products p WHERE p.id=m.product_id))
+    WHERE m.user_id=$1 AND a.currency='RUB' AND m.operation_date >= $2::date AND m.operation_date < $3::date
+   ) movements GROUP BY operation_date
   ), running AS (
    SELECT c.day, o.amount + SUM(COALESCE(d.net,0)) OVER (ORDER BY c.day) AS balance
    FROM calendar c CROSS JOIN opening o LEFT JOIN daily d ON d.operation_date=c.day
@@ -218,10 +249,11 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 
 	largestRows, err := database.Query(r.Context(), `
 		SELECT title, amount::text, operation_date::text
-		FROM transactions
-		WHERE user_id = $1 AND operation_type = 'expense'
-		  AND operation_date >= $2::date AND operation_date < $3::date
-		ORDER BY amount DESC, operation_date DESC LIMIT 5
+		FROM transactions t
+		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency='RUB'
+		  AND t.operation_date >= $2::date AND t.operation_date < $3::date
+		ORDER BY t.amount DESC, t.operation_date DESC LIMIT 5
 	`, userID, from, to)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось получить крупнейшие расходы"}`, http.StatusInternalServerError)
