@@ -670,7 +670,7 @@ type csvImportDB interface {
 func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow, create bool) error {
 	var structure, currency string
 	if row.AccountID > 0 {
-		err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", row.AccountID, userID).Scan(&structure, &currency)
+		err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active'", row.AccountID, userID).Scan(&structure, &currency)
 		if err != nil {
 			return fmt.Errorf("Счёт не найден")
 		}
@@ -691,19 +691,19 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		if row.BankName != "" && row.ExternalAccountKey != "" {
 			lookupErr = database.QueryRow(ctx, `
 				SELECT id FROM accounts
-				WHERE user_id=$1 AND lower(bank_name)=lower($2) AND external_account_key=$3
+				WHERE user_id=$1 AND status='active' AND lower(bank_name)=lower($2) AND external_account_key=$3
 			`, userID, row.BankName, row.ExternalAccountKey).Scan(&foundID)
 		} else {
 			lookupErr = database.QueryRow(ctx, `
 				SELECT id FROM accounts
-				WHERE user_id=$1 AND lower(name)=lower($2) AND currency=$3 AND structure_type=$4
+				WHERE user_id=$1 AND status='active' AND lower(name)=lower($2) AND currency=$3 AND structure_type=$4
 				  AND COALESCE(lower(bank_name),'')=lower($5)
 				ORDER BY id LIMIT 1
 			`, userID, row.AccountName, currency, structure, row.BankName).Scan(&foundID)
 		}
 		if lookupErr == nil {
 			row.AccountID = foundID
-			if err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", foundID, userID).Scan(&structure, &currency); err != nil {
+			if err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active'", foundID, userID).Scan(&structure, &currency); err != nil {
 				return fmt.Errorf("Не удалось прочитать найденный счёт")
 			}
 			if structure != row.AccountStructure || currency != row.Currency {
