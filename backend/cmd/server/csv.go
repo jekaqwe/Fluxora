@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,29 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var csvExchangeRatePattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,10})?package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/csv"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
 )
 
 const (
@@ -37,6 +61,13 @@ type importCSVRow struct {
 	Title             string   `json:"title"`
 	Type              string   `json:"type"`
 	Amount            string   `json:"amount"`
+	BankFee string `json:"bankFee"`
+	SourceAmount string `json:"sourceAmount"`
+	DestinationAmount string `json:"destinationAmount"`
+	ExchangeRate string `json:"exchangeRate"`
+	SourceCurrency string `json:"sourceCurrency"`
+	DestinationCurrency string `json:"destinationCurrency"`
+	ExchangeRateDate string `json:"exchangeRateDate"`
 	Category          string   `json:"category"`
 	AccountID         int64    `json:"accountId"`
 	TransferAccountID int64    `json:"transferAccountId"`
@@ -126,6 +157,13 @@ func csvSuggestedMapping(headers []string) map[string]string {
 		"productInitialBalance": {"productinitialbalance", "начальныйбаланспродукта"},
 		"creditLimit": {"creditlimit", "кредитныйлимит"},
 		"creditDebt": {"creditdebt", "кредитнаязадолженность", "долгпокредитке"},
+		"bankFee": {"bankfee", "fee", "комиссия", "комиссиябанка"},
+		"sourceAmount": {"sourceamount", "исходнаясумма", "суммаобмена"},
+		"destinationAmount": {"destinationamount", "creditedamount", "суммазачисления"},
+		"exchangeRate": {"exchangerate", "rate", "курс", "курсобмена"},
+		"sourceCurrency": {"sourcecurrency", "исходнаявалюта"},
+		"destinationCurrency": {"destinationcurrency", "валютазачисления"},
+		"exchangeRateDate": {"exchangeratedate", "датакурса"},
 	}
 	normalized := make(map[string]string, len(headers))
 	for _, header := range headers {
@@ -211,7 +249,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		indexes[header] = i
 	}
 
-	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt"}
+	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt", "bankFee", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate"}
 	required := map[string]bool{"date": true, "title": true, "type": true, "amount": true, "category": true}
 	resolved := make(map[string]int, len(fields))
 	special := make(map[string]string)
@@ -393,6 +431,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			Date: dateValue, Title: value("title"), Type: kind, Amount: amount,
 			Category: value("category"), AccountID: accountID, TransferAccountID: transferID,
 			ProductID: productID, TransferProductID: transferProductID, Comment: value("comment"),
+			BankFee: normalizeImportAmount(value("bankFee"), false), SourceAmount: normalizeImportAmount(value("sourceAmount"), false), DestinationAmount: normalizeImportAmount(value("destinationAmount"), false), ExchangeRate: normalizeImportAmount(value("exchangeRate"), false), SourceCurrency: strings.ToUpper(value("sourceCurrency")), DestinationCurrency: strings.ToUpper(value("destinationCurrency")), ExchangeRateDate: value("exchangeRateDate"),
 			BankName: bankName, ExternalAccountKey: externalAccountKey, AccountName: accountName,
 			AccountStructure: accountStructure, Currency: currency,
 			InitialBalance: normalizeImportAmount(value("initialBalance"), false),
@@ -483,7 +522,7 @@ func validateImportRow(row *importCSVRow) {
 	if row.Title == "" || len([]rune(row.Title)) > 160 {
 		row.Errors = append(row.Errors, "Некорректное название")
 	}
-	if row.Type != "income" && row.Type != "expense" && row.Type != "transfer" && row.Type != "debt_payment" {
+	if row.Type != "income" && row.Type != "expense" && row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" {
 		row.Errors = append(row.Errors, "Неизвестный тип")
 	}
 	if !accountAmountPattern.MatchString(row.Amount) || strings.HasPrefix(row.Amount, "-") || strings.Trim(row.Amount, "0.") == "" {
@@ -520,14 +559,52 @@ func validateImportRow(row *importCSVRow) {
 			break
 		}
 	}
-	if row.Type == "transfer" && row.TransferAccountID <= 0 {
-		row.Errors = append(row.Errors, "Некорректный счёт перевода")
+	if (row.Type == "transfer" || row.Type == "exchange") && row.TransferAccountID <= 0 {
+		row.Errors = append(row.Errors, "Некорректный счёт получения")
 	}
 	if row.Type == "debt_payment" && (row.TransferAccountID <= 0 || row.TransferProductID <= 0) {
 		row.Errors = append(row.Errors, "Для погашения долга выберите оба продукта")
 	}
-	if row.Type != "transfer" && row.Type != "debt_payment" && row.TransferAccountID != 0 {
+	if row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" && row.TransferAccountID != 0 {
 		row.Errors = append(row.Errors, "Второй счёт допустим только для перевода")
+	}
+	if row.BankFee != "" && (!accountAmountPattern.MatchString(row.BankFee) || strings.HasPrefix(row.BankFee, "-")) {
+		row.Errors = append(row.Errors, "Некорректная комиссия")
+	}
+	if row.Type != "transfer" && row.Type != "exchange" && row.BankFee != "" && strings.Trim(row.BankFee, "0.") != "" {
+		row.Errors = append(row.Errors, "Комиссия допустима только для перевода или обмена")
+	}
+	if row.Type == "exchange" {
+		if !accountAmountPattern.MatchString(row.SourceAmount) || strings.HasPrefix(row.SourceAmount, "-") ||
+			!accountAmountPattern.MatchString(row.DestinationAmount) || strings.HasPrefix(row.DestinationAmount, "-") ||
+			!csvExchangeRatePattern.MatchString(row.ExchangeRate) {
+			row.Errors = append(row.Errors, "Некорректные данные валютного обмена")
+		}
+		if row.SourceCurrency != "RUB" && !supportedExchangeCurrency(row.SourceCurrency) {
+			row.Errors = append(row.Errors, "Неподдерживаемая исходная валюта обмена")
+		}
+		if row.DestinationCurrency != "RUB" && !supportedExchangeCurrency(row.DestinationCurrency) {
+			row.Errors = append(row.Errors, "Неподдерживаемая валюта зачисления")
+		}
+		if !((row.SourceCurrency == "RUB" && supportedExchangeCurrency(row.DestinationCurrency)) ||
+			(row.DestinationCurrency == "RUB" && supportedExchangeCurrency(row.SourceCurrency))) {
+			row.Errors = append(row.Errors, "Обмен поддерживается только между RUB и иностранной валютой")
+		}
+		if row.SourceAmount != "" && normalizeCSVAmount(row.SourceAmount) != normalizeCSVAmount(row.Amount) {
+			row.Errors = append(row.Errors, "Сумма операции не совпадает с исходной суммой обмена")
+		}
+		if row.SourceCurrency == "JPY" && hasNonZeroFraction(row.SourceAmount) {
+			row.Errors = append(row.Errors, "Исходная сумма в JPY должна быть целой")
+		}
+		if _, err := parseImportDate(row.ExchangeRateDate); err != nil {
+			row.Errors = append(row.Errors, "Некорректная дата курса")
+		}
+		if len(row.Errors) == 0 {
+			expected, err := calculateExchangeDestination(row.SourceAmount, row.BankFee, row.ExchangeRate, row.SourceCurrency, row.DestinationCurrency)
+			if err != nil || normalizeCSVAmount(expected) != normalizeCSVAmount(row.DestinationAmount) {
+				row.Errors = append(row.Errors, "Сумма зачисления не соответствует сохранённому курсу и комиссии")
+			}
+		}
 	}
 	if len([]rune(row.Comment)) > 1000 {
 		row.Errors = append(row.Errors, "Слишком длинный комментарий")
