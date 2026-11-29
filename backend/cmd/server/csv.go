@@ -583,11 +583,30 @@ func validateImportRow(row *importCSVRow) {
 			break
 		}
 	}
-	if (row.Type == "transfer" || row.Type == "exchange") && row.TransferAccountID <= 0 {
+	if (row.Type == "transfer" || row.Type == "exchange") && row.TransferAccountID <= 0 && (strings.TrimSpace(row.TransferAccountName) == "" || row.TransferCurrency == "") {
 		row.Errors = append(row.Errors, "Некорректный счёт получения")
 	}
-	if row.Type == "debt_payment" && (row.TransferAccountID <= 0 || row.TransferProductID <= 0) {
+	if row.Type == "debt_payment" && (row.TransferAccountID <= 0 && row.TransferAccountName == "" || row.TransferProductID <= 0 && row.TransferProductName == "") {
 		row.Errors = append(row.Errors, "Для погашения долга выберите оба продукта")
+	}
+	if row.Type == "transfer" || row.Type == "debt_payment" || row.Type == "exchange" {
+		if row.TransferAccountID <= 0 {
+			if row.TransferAccountName == "" || row.TransferCurrency == "" {
+				row.Errors = append(row.Errors, "Не указаны данные счёта получения")
+			} else if row.TransferAccountStructure != "ordinary" && row.TransferAccountStructure != "savings" && row.TransferAccountStructure != "foreign" {
+				row.Errors = append(row.Errors, "Не удалось определить тип счёта получения")
+			} else if row.TransferAccountStructure == "foreign" && !supportedExchangeCurrency(row.TransferCurrency) {
+				row.Errors = append(row.Errors, "Неподдерживаемая валюта счёта получения")
+			} else if row.TransferAccountStructure != "foreign" && row.TransferCurrency != "RUB" {
+				row.Errors = append(row.Errors, "Обычный и накопительный счёт получения должны быть в RUB")
+			}
+			if row.TransferAccountStructure == "ordinary" && row.TransferProductID <= 0 && row.TransferProductName == "" {
+				row.Errors = append(row.Errors, "Не указан продукт счёта получения")
+			}
+			if row.TransferAccountStructure != "ordinary" && (row.TransferProductID > 0 || row.TransferProductName != "") {
+				row.Errors = append(row.Errors, "У счёта получения нет банковских продуктов")
+			}
+		}
 	}
 	if row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" && row.TransferAccountID != 0 {
 		row.Errors = append(row.Errors, "Второй счёт допустим только для перевода")
@@ -776,6 +795,29 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		VALUES($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8,$9) RETURNING id
 	`, userID, row.AccountID, product.Name, product.Type, product.InitialBalance, product.CreditLimit, product.CreditDebt, product.Icon, product.Color).Scan(&row.ProductID)
 	if err != nil { return fmt.Errorf("Не удалось создать банковский продукт из CSV") }
+	return nil
+}
+
+
+func resolveCSVTransferEndpoint(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow, create bool) error {
+	if row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" { return nil }
+	destination := importCSVRow{
+		AccountID: row.TransferAccountID, BankName: row.TransferBankName,
+		ExternalAccountKey: row.TransferExternalAccountKey, AccountName: row.TransferAccountName,
+		AccountStructure: row.TransferAccountStructure, Currency: row.TransferCurrency,
+		InitialBalance: row.TransferInitialBalance, ProductID: row.TransferProductID,
+		ProductName: row.TransferProductName, ProductType: row.TransferProductType,
+		ProductInitialBalance: row.TransferProductInitialBalance, CreditLimit: row.TransferCreditLimit,
+		CreditDebt: row.TransferCreditDebt,
+	}
+	if err := resolveCSVAccountAndProduct(ctx, database, userID, &destination, create); err != nil {
+		return fmt.Errorf("Счёт получения: %w", err)
+	}
+	row.TransferAccountID, row.TransferProductID = destination.AccountID, destination.ProductID
+	row.TransferBankName, row.TransferExternalAccountKey = destination.BankName, destination.ExternalAccountKey
+	row.TransferAccountName, row.TransferAccountStructure, row.TransferCurrency = destination.AccountName, destination.AccountStructure, destination.Currency
+	row.TransferInitialBalance, row.TransferProductName, row.TransferProductType = destination.InitialBalance, destination.ProductName, destination.ProductType
+	row.TransferProductInitialBalance, row.TransferCreditLimit, row.TransferCreditDebt = destination.ProductInitialBalance, destination.CreditLimit, destination.CreditDebt
 	return nil
 }
 
