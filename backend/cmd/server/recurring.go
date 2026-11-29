@@ -310,6 +310,10 @@ func recurringItemHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 			http.Error(w, `{"error":"Расписание не найдено"}`, 404)
 			return
 		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, `{"error":"Не удалось завершить изменение расписания"}`, 500)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]bool{"success": true})
 	case http.MethodPatch:
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
@@ -322,28 +326,43 @@ func recurringItemHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 			http.Error(w, `{"error":"Статус должен быть active или paused"}`, 400)
 			return
 		}
-		if in.AccountID > 0 {
-			var ok bool
-			if err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2)`, in.AccountID, userID).Scan(&ok); err != nil || !ok {
-				http.Error(w, `{"error":"Счёт не найден"}`, 400)
+		if in.Title == "" {
+			tx, err := database.Begin(r.Context())
+			if err != nil {
+				http.Error(w, `{"error":"Не удалось начать обновление расписания"}`, 500)
 				return
 			}
-		}
-		if in.Title == "" {
-			if in.Status == "active" && in.AccountID <= 0 {
-				var currentAccount pgtype.Int8
-				if err := database.QueryRow(r.Context(), `SELECT account_id FROM recurring_operations WHERE id=$1 AND user_id=$2`, id, userID).Scan(&currentAccount); err != nil || !currentAccount.Valid {
-					http.Error(w, `{"error":"Для возобновления выберите счёт"}`, 400)
+			defer tx.Rollback(r.Context())
+			var currentAccount, currentProduct pgtype.Int8
+			if err := tx.QueryRow(r.Context(), `SELECT account_id,product_id FROM recurring_operations WHERE id=$1 AND user_id=$2 AND status<>'deleted' FOR UPDATE`, id, userID).Scan(&currentAccount, &currentProduct); err != nil {
+				http.Error(w, `{"error":"Расписание не найдено"}`, 404)
+				return
+			}
+			accountID, productID := int64(0), int64(0)
+			if currentAccount.Valid { accountID = currentAccount.Int64 }
+			if currentProduct.Valid { productID = currentProduct.Int64 }
+			if in.AccountID > 0 {
+				if in.AccountID != accountID { productID = in.ProductID }
+				accountID = in.AccountID
+				if in.ProductID > 0 { productID = in.ProductID }
+			}
+			if in.Status == "active" || in.AccountID > 0 {
+				if accountID <= 0 {
+					http.Error(w, `{"error":"Для возобновления выберите активный счёт"}`, 400)
+					return
+				}
+				if _, err := validateRecurringAccount(r.Context(), tx, userID, accountID, productID, "income", "1"); err != nil {
+					http.Error(w, `{"error":"`+err.Error()+`"}`, 400)
 					return
 				}
 			}
-			tag, err := database.Exec(r.Context(), `UPDATE recurring_operations SET status=$3,account_id=CASE WHEN $4>0 THEN $4 ELSE account_id END,updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status<>'deleted'`, id, userID, in.Status, in.AccountID)
+			_, err = tx.Exec(r.Context(), `UPDATE recurring_operations SET status=$3,account_id=NULLIF($4,0),product_id=NULLIF($5,0),updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status<>'deleted'`, id, userID, in.Status, accountID, productID)
 			if err != nil {
 				http.Error(w, `{"error":"Не удалось обновить расписание"}`, 500)
 				return
 			}
-			if tag.RowsAffected() == 0 {
-				http.Error(w, `{"error":"Расписание не найдено"}`, 404)
+			if err := tx.Commit(r.Context()); err != nil {
+				http.Error(w, `{"error":"Не удалось завершить обновление расписания"}`, 500)
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]bool{"success": true})
@@ -373,7 +392,17 @@ func recurringItemHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 			http.Error(w, `{"error":"Проверьте поля регулярной операции"}`, 400)
 			return
 		}
-		tag, err := database.Exec(r.Context(), `UPDATE recurring_operations SET title=$3,operation_type=$4,amount=$5::numeric,category=$6,account_id=$7,frequency=$8,next_date=$9,end_date=$10,anchor_day=EXTRACT(DAY FROM $9::date)::smallint,anchor_month=EXTRACT(MONTH FROM $9::date)::smallint,status=$11,updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status<>'deleted'`, id, userID, in.Title, in.Type, in.Amount, in.Category, in.AccountID, in.Frequency, nextDate, endDate, in.Status)
+		tx, err := database.Begin(r.Context())
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось начать изменение расписания"}`, 500)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		if _, err := validateRecurringAccount(r.Context(), tx, userID, in.AccountID, in.ProductID, in.Type, in.Amount); err != nil {
+			http.Error(w, `{"error":"`+err.Error()+`"}`, 400)
+			return
+		}
+		tag, err := tx.Exec(r.Context(), `UPDATE recurring_operations SET title=$3,operation_type=$4,amount=$5::numeric,category=$6,account_id=$7,product_id=NULLIF($8,0),frequency=$9,next_date=$10,end_date=$11,anchor_day=EXTRACT(DAY FROM $10::date)::smallint,anchor_month=EXTRACT(MONTH FROM $10::date)::smallint,status=$12,updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status<>'deleted'`, id, userID, in.Title, in.Type, in.Amount, in.Category, in.AccountID, in.ProductID, in.Frequency, nextDate, endDate, in.Status)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось изменить регулярную операцию"}`, 500)
 			return
@@ -407,10 +436,10 @@ func occurrenceAction(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	}
 	defer tx.Rollback(r.Context())
 	var recurringID int64
-	var accountID pgtype.Int8
+	var accountID, productID pgtype.Int8
 	var title, kind, amount, category, date string
 	var status, recurringStatus string
-	err = tx.QueryRow(r.Context(), `SELECT o.recurring_id,r.account_id,r.title,r.operation_type,r.amount::text,r.category,o.occurrence_date::text,o.status,r.status FROM recurring_occurrences o JOIN recurring_operations r ON r.id=o.recurring_id WHERE o.id=$1 AND o.user_id=$2 FOR UPDATE OF o`, id, userID).Scan(&recurringID, &accountID, &title, &kind, &amount, &category, &date, &status, &recurringStatus)
+	err = tx.QueryRow(r.Context(), `SELECT o.recurring_id,r.account_id,r.product_id,r.title,r.operation_type,r.amount::text,r.category,o.occurrence_date::text,o.status,r.status FROM recurring_occurrences o JOIN recurring_operations r ON r.id=o.recurring_id WHERE o.id=$1 AND o.user_id=$2 FOR UPDATE OF o`, id, userID).Scan(&recurringID, &accountID, &productID, &title, &kind, &amount, &category, &date, &status, &recurringStatus)
 	if err != nil {
 		http.Error(w, `{"error":"Пропущенная дата не найдена"}`, 404)
 		return
@@ -431,7 +460,9 @@ func occurrenceAction(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		}
 		parsed, _ := time.Parse("2006-01-02", date)
 		var idValue int64
-		idValue, err = insertRecurringTransaction(r.Context(), tx, userID, accountID.Int64, title, kind, amount, category, parsed, "Создано из регулярной операции", "recurring-occurrence:"+strconv.FormatInt(id, 10))
+		productValue := int64(0)
+		if productID.Valid { productValue = productID.Int64 }
+		idValue, err = insertRecurringTransaction(r.Context(), tx, userID, accountID.Int64, productValue, title, kind, amount, category, parsed, "Создано из регулярной операции", "recurring-occurrence:"+strconv.FormatInt(id, 10))
 		if err != nil {
 			http.Error(w, `{"error":"Ключ регулярной операции уже занят другой финансовой записью или не удалось создать операцию"}`, 409)
 			return
