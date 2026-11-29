@@ -8,6 +8,8 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 	"time"
 )
 
@@ -124,7 +126,7 @@ func roundRatToDecimal(value *big.Rat, places int) string {
 	return digits
 }
 
-func calculateExchangeDestination(sourceAmount, bankFee, rate, sourceCurrency string) (string, error) {
+func calculateExchangeDestination(sourceAmount, bankFee, rate, sourceCurrency, destinationCurrency string) (string, error) {
 	amount, ok := new(big.Rat).SetString(normalizeDecimal(sourceAmount))
 	if !ok || amount.Sign() <= 0 {
 		return "", fmt.Errorf("некорректная сумма обмена")
@@ -139,23 +141,20 @@ func calculateExchangeDestination(sourceAmount, bankFee, rate, sourceCurrency st
 	}
 
 	var destination *big.Rat
-	var places int
+	places := 2
+	if destinationCurrency == "JPY" { places = 0 }
 	if sourceCurrency == "RUB" {
 		netRUB := new(big.Rat).Sub(amount, fee)
 		if netRUB.Sign() <= 0 {
 			return "", fmt.Errorf("комиссия должна быть меньше суммы обмена")
 		}
 		destination = new(big.Rat).Quo(netRUB, exchangeRate)
-		if sourceCurrency == "RUB" {
-			places = 2
-		}
 	} else {
 		grossRUB := new(big.Rat).Mul(amount, exchangeRate)
 		destination = new(big.Rat).Sub(grossRUB, fee)
 		if destination.Sign() <= 0 {
 			return "", fmt.Errorf("после вычета комиссии сумма зачисления должна быть положительной")
 		}
-		places = 2
 	}
 	return roundRatToDecimal(destination, places), nil
 }
