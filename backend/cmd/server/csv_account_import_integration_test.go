@@ -374,6 +374,11 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := csvWriter.WriteAll(metadataRecords); err != nil { t.Fatal(err) }
 	csvWriter.Flush()
 	if err := csvWriter.Error(); err != nil { t.Fatal(err) }
+	metadataPreview := csvImportEndpointRequest(t, database, portableToken, metadataCSV.String(), "/api/import/preview")
+	if metadataPreview.Code != http.StatusOK { t.Fatalf("metadata-only preview: status %d, body %s", metadataPreview.Code, metadataPreview.Body.String()) }
+	var metadataPreviewResult struct { Rows []struct { Type string `json:"type"`; Errors []string `json:"errors"` } `json:"rows"` }
+	if err := json.Unmarshal(metadataPreview.Body.Bytes(), &metadataPreviewResult); err != nil { t.Fatal(err) }
+	for _, row := range metadataPreviewResult.Rows { if len(row.Errors) > 0 { t.Fatalf("metadata-only row %s rejected: %v", row.Type, row.Errors) } }
 	metadataReimport := csvImportIntegrationRequest(t, database, portableToken, metadataCSV.String())
 	if metadataReimport.Code != http.StatusOK {
 		t.Fatalf("metadata-only re-import: status %d, body %s", metadataReimport.Code, metadataReimport.Body.String())
