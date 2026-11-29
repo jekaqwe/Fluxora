@@ -24,6 +24,11 @@ type Account = {
   currency: string;
   products: Product[];
 };
+const isSupportedExchangePair = (source: Account, destination: Account) =>
+  source.currency !== destination.currency &&
+  ((source.currency === "RUB" && ["USD", "EUR", "JPY", "CNY"].includes(destination.currency)) ||
+    (destination.currency === "RUB" && ["USD", "EUR", "JPY", "CNY"].includes(source.currency)));
+
 type Tx = {
   id: number;
   title: string;
@@ -385,9 +390,17 @@ function Operations() {
                         const nextKind = e.target.value as OperationType;
                         setKind(nextKind);
                         if (nextKind === "exchange") {
-                          const source = accounts.find((a) => String(a.id) === accountId);
-                          const destination = accounts.find((a) => String(a.id) === transferAccountId);
+                          const eligibleSources = accounts.filter((a) =>
+                            ["RUB", "USD", "EUR", "JPY", "CNY"].includes(a.currency) &&
+                            (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card")));
+                          const source = eligibleSources.find((a) => String(a.id) === accountId) || eligibleSources[0];
+                          setAccountId(String(source?.id || ""));
                           setProductId(String(source?.products.find((p) => p.type === "debit_card")?.id || ""));
+                          const eligibleDestinations = source ? accounts.filter((a) =>
+                            isSupportedExchangePair(source, a) &&
+                            (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card"))) : [];
+                          const destination = eligibleDestinations.find((a) => String(a.id) === transferAccountId) || eligibleDestinations[0];
+                          setTransferAccountId(String(destination?.id || ""));
                           setTransferProductId(String(destination?.products.find((p) => p.type === "debit_card")?.id || ""));
                         }
                       }}
@@ -461,9 +474,17 @@ function Operations() {
                         const next = accounts.find((a) => String(a.id) === e.target.value);
                         const nextProduct = kind === "exchange" ? next?.products.find((p) => p.type === "debit_card") : next?.products[0];
                         setProductId(String(nextProduct?.id || ""));
+                        if (kind === "exchange" && next) {
+                          const destinations = accounts.filter((a) =>
+                            isSupportedExchangePair(next, a) &&
+                            (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card")));
+                          const destination = destinations.find((a) => String(a.id) === transferAccountId) || destinations[0];
+                          setTransferAccountId(String(destination?.id || ""));
+                          setTransferProductId(String(destination?.products.find((p) => p.type === "debit_card")?.id || ""));
+                        }
                       }}
                     >
-                      {accounts.filter((a) => kind !== "exchange" || a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card")).map((a) => (
+                      {accounts.filter((a) => kind !== "exchange" || (["RUB", "USD", "EUR", "JPY", "CNY"].includes(a.currency) && (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card")))).map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name}
                         </option>
@@ -488,16 +509,18 @@ function Operations() {
                         onChange={(e) => {
                           setTransferAccountId(e.target.value);
                           const next = accounts.find((a) => String(a.id) === e.target.value);
-                          setTransferProductId(String(next?.products[0]?.id || ""));
+                          const nextProduct = kind === "exchange" ? next?.products.find((p) => p.type === "debit_card") : next?.products[0];
+                           setTransferProductId(String(nextProduct?.id || ""));
                         }}
                       >
                         {accounts
                           .filter((a) => kind === "exchange"
-                          ? String(a.id) !== accountId && a.currency !== (accounts.find((x) => String(x.id) === accountId)?.currency || "RUB") &&
-                            ((accounts.find((x) => String(x.id) === accountId)?.currency === "RUB" && ["USD","EUR","JPY","CNY"].includes(a.currency)) ||
-                             (a.currency === "RUB" && ["USD","EUR","JPY","CNY"].includes(accounts.find((x) => String(x.id) === accountId)?.currency || "")))
-                          : String(a.id) !== accountId || (a.structureType === "ordinary" && a.products.some((p) => String(p.id) !== productId)))
-                          .map((a) => (
+                           ? (() => {
+                               const source = accounts.find((x) => String(x.id) === accountId);
+                               return !!source && isSupportedExchangePair(source, a) &&
+                                 (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card"));
+                             })()
+                           : String(a.id) !== accountId || (a.structureType === "ordinary" && a.products.some((p) => String(p.id) !== productId))).map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name}
                             </option>
