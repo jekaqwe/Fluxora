@@ -730,6 +730,40 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &feeTransfer); response.Code != http.StatusCreated {
 		t.Fatalf("fee-bearing transfer: status %d, body %s", response.Code, response.Body.String())
 	}
+
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO transactions(user_id,account_id,transfer_account_id,product_id,title,operation_type,amount,bank_fee,category,operation_date,idempotency_key)
+		VALUES($1,$2,$3,$4,'Analytics fee','transfer',100,5,'Transfer','2001-01-01',$5)
+	`, userID, rubAccountID, savingsAccountID, rubProductID, "analytics-fee-"+suffix); err != nil {
+		t.Fatal(err)
+	}
+	feeAnalyticsRequest := httptest.NewRequest(http.MethodGet, "/api/analytics?period=custom&from=2001-01-01&to=2001-01-01&currency=RUB", nil)
+	feeAnalyticsRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	feeAnalyticsRecorder := httptest.NewRecorder()
+	analyticsHandler(feeAnalyticsRecorder, feeAnalyticsRequest, database)
+	if feeAnalyticsRecorder.Code != http.StatusOK {
+		t.Fatalf("analytics bank fee: status %d, body %s", feeAnalyticsRecorder.Code, feeAnalyticsRecorder.Body.String())
+	}
+	var feeAnalytics analyticsResponse
+	if err := json.Unmarshal(feeAnalyticsRecorder.Body.Bytes(), &feeAnalytics); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, feeAnalytics.Income, "0")
+	assertExchangeDecimal(t, feeAnalytics.Expense, "5")
+	assertExchangeDecimal(t, feeAnalytics.Net, "-5")
+	assertExchangeDecimal(t, feeAnalytics.AverageExpense, "5")
+	if len(feeAnalytics.Categories) != 1 || feeAnalytics.Categories[0].Name != "Банковская комиссия" {
+		t.Fatalf("bank fee analytics category: %#v", feeAnalytics.Categories)
+	}
+	assertExchangeDecimal(t, feeAnalytics.Categories[0].Amount, "5")
+	if len(feeAnalytics.Trend) != 1 {
+		t.Fatalf("bank fee trend points = %d, want 1", len(feeAnalytics.Trend))
+	}
+	assertExchangeDecimal(t, feeAnalytics.Trend[0].Expense, "5")
+	if len(feeAnalytics.Largest) != 1 || feeAnalytics.Largest[0].Title != "Analytics fee · комиссия банка" {
+		t.Fatalf("bank fee largest expenses: %#v", feeAnalytics.Largest)
+	}
+	assertExchangeDecimal(t, feeAnalytics.Largest[0].Amount, "5")
 	cashExchange := transactionPayload{
 		Title: "Exchange before cash withdrawal", Type: "exchange", Amount: "10000", BankFee: "500",
 		Category: "Exchange", Date: operationDate, AccountID: rubAccountID,
