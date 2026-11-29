@@ -192,6 +192,21 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
     COALESCE((SELECT SUM(initial_balance) FROM accounts WHERE user_id=$1 AND currency='RUB' AND status='active' AND structure_type<>'ordinary'),0) +
     COALESCE((SELECT SUM(p.initial_balance) FROM account_products p JOIN accounts a ON a.id=p.account_id
       WHERE p.user_id=$1 AND a.currency='RUB' AND a.status='active' AND a.structure_type='ordinary' AND p.product_type='debit_card'),0) +
+    COALESCE((SELECT SUM(net) FROM (
+      SELECT CASE
+       WHEN t.operation_type='income' AND (a.structure_type<>'ordinary' OR EXISTS (SELECT 1 FROM account_products p WHERE p.id=t.product_id AND p.product_type='debit_card')) THEN t.amount
+       WHEN t.operation_type='expense' AND (a.structure_type<>'ordinary' OR EXISTS (SELECT 1 FROM account_products p WHERE p.id=t.product_id AND p.product_type='debit_card')) THEN -t.amount
+       WHEN t.operation_type='debt_payment' THEN -t.amount
+       WHEN t.operation_type='transfer' THEN -t.amount-t.bank_fee
+       WHEN t.operation_type='exchange' THEN -t.source_amount
+       ELSE 0 END AS net
+      FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+      WHERE t.user_id=$1 AND a.currency='RUB' AND t.operation_date<$2
+      UNION ALL
+      SELECT CASE WHEN t.operation_type='transfer' THEN t.amount WHEN t.operation_type='exchange' THEN t.destination_amount ELSE 0 END AS net
+      FROM transactions t JOIN accounts a ON a.id=t.transfer_account_id AND a.user_id=t.user_id
+      WHERE t.user_id=$1 AND a.currency='RUB' AND t.operation_type IN ('transfer','exchange') AND t.operation_date<$2
+    ) historical_transactions),0) +
     COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END)
       FROM cash_wallet_movements m JOIN accounts a ON a.id=COALESCE(m.account_id,(SELECT p.account_id FROM account_products p WHERE p.id=m.product_id))
       WHERE m.user_id=$1 AND a.currency='RUB' AND m.operation_date<$2),0) AS amount
