@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/mail"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -54,8 +55,8 @@ func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 	// Убираем лишние пробелы
 	user.FirstName = strings.TrimSpace(user.FirstName)
 	user.LastName = strings.TrimSpace(user.LastName)
-	user.Username = strings.TrimSpace(user.Username)
-	user.Email = strings.TrimSpace(user.Email)
+	user.Username = strings.ToLower(strings.TrimSpace(user.Username))
+	user.Email = strings.ToLower(strings.TrimSpace(user.Email))
 
 	// Проверяем обязательные поля
 	if user.FirstName == "" || user.LastName == "" ||
@@ -89,8 +90,42 @@ func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		return
 	}
 
-	// Сохраняем пользователя в PostgreSQL
-	_, err = database.Exec(r.Context(),
+	// Serialize registrations for the same login/email, then check both
+	// identity columns case-insensitively before inserting.
+	tx, err := database.Begin(r.Context())
+	if err != nil {
+		http.Error(w, `{"error":"Ошибка при регистрации пользователя"}`, http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback(r.Context())
+
+	identifiers := []string{user.Username, user.Email}
+	sort.Strings(identifiers)
+	for i, identifier := range identifiers {
+		if i > 0 && identifier == identifiers[i-1] {
+			continue
+		}
+		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended('fluxora-identity:' || $1, 0))", identifier); err != nil {
+			http.Error(w, `{"error":"Ошибка проверки логина и email"}`, http.StatusInternalServerError)
+			return
+		}
+	}
+	var identityExists bool
+	if err := tx.QueryRow(r.Context(), `
+		SELECT EXISTS(
+			SELECT 1 FROM users
+			WHERE LOWER(username) IN ($1,$2) OR LOWER(email) IN ($1,$2)
+		)
+	`, user.Username, user.Email).Scan(&identityExists); err != nil {
+		http.Error(w, `{"error":"Ошибка проверки логина и email"}`, http.StatusInternalServerError)
+		return
+	}
+	if identityExists {
+		http.Error(w, `{"error":"Логин или email уже используются"}`, http.StatusConflict)
+		return
+	}
+
+	_, err = tx.Exec(r.Context(),
 		`INSERT INTO users (first_name, last_name, username, email, password_hash)
 		 VALUES ($1, $2, $3, $4, $5)`,
 		user.FirstName,
@@ -99,13 +134,16 @@ func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		user.Email,
 		string(hashedPassword),
 	)
-
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			http.Error(w, `{"error":"Логин или email уже используются"}`, http.StatusConflict)
 			return
 		}
+		http.Error(w, `{"error":"Ошибка при регистрации пользователя"}`, http.StatusInternalServerError)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		http.Error(w, `{"error":"Ошибка при регистрации пользователя"}`, http.StatusInternalServerError)
 		return
 	}
