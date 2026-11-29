@@ -256,7 +256,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	usdToRUB := transactionPayload{
 		Title: "USD to RUB", Type: "exchange", Amount: "100", BankFee: "500",
 		Category: "Exchange", Date: operationDate, AccountID: usdAccountID,
-		TransferAccountID: rubAccountID, TransferProductID: rubProductID,
+		TransferAccountID: rubAccountID, TransferProductID: rubProductID, IdempotencyKey: "usd-rub-" + suffix,
 	}
 	reverseCreated := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &usdToRUB)
 	if reverseCreated.Code != http.StatusCreated {
@@ -296,7 +296,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	fractionalJPY := transactionPayload{
 		Title: "Invalid JPY amount", Type: "exchange", Amount: "10.5", BankFee: "0",
 		Category: "Exchange", Date: operationDate, AccountID: jpyAccountID, TransferAccountID: rubAccountID,
-		TransferProductID: rubProductID,
+		TransferProductID: rubProductID, IdempotencyKey: "fractional-jpy-" + suffix,
 	}
 	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &fractionalJPY); response.Code != http.StatusBadRequest {
 		t.Fatalf("fractional JPY source amount: status %d, body %s", response.Code, response.Body.String())
