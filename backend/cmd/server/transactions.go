@@ -18,6 +18,7 @@ type transactionPayload struct {
 	Title             string `json:"title"`
 	Type              string `json:"type"`
 	Amount            string `json:"amount"`
+	BankFee           string `json:"bankFee"`
 	Category          string `json:"category"`
 	Date              string `json:"date"`
 	AccountID         int64  `json:"accountId"`
@@ -33,6 +34,7 @@ type transactionResponse struct {
 	Title             string    `json:"title"`
 	Type              string    `json:"type"`
 	Amount            string    `json:"amount"`
+	BankFee           string    `json:"bankFee"`
 	Category          string    `json:"category"`
 	Date              string    `json:"date"`
 	AccountID         int64     `json:"accountId"`
@@ -47,7 +49,7 @@ func scanTransaction(row interface{ Scan(...any) error }) (transactionResponse, 
 	var item transactionResponse
 	var transferID, productID, transferProductID pgtype.Int8
 	var date time.Time
-	err := row.Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.Category, &date,
+	err := row.Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.BankFee, &item.Category, &date,
 		&item.AccountID, &transferID, &productID, &transferProductID, &item.Comment, &item.CreatedAt)
 	item.Date = date.Format("2006-01-02")
 	if transferID.Valid { value := transferID.Int64; item.TransferAccountID = &value }
@@ -60,6 +62,8 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	input.Title = strings.TrimSpace(input.Title)
 	input.Type = strings.TrimSpace(input.Type)
 	input.Amount = strings.TrimSpace(input.Amount)
+	input.BankFee = strings.TrimSpace(input.BankFee)
+	if input.BankFee == "" { input.BankFee = "0" }
 	input.Category = strings.TrimSpace(input.Category)
 	input.Comment = strings.TrimSpace(input.Comment)
 	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
@@ -69,6 +73,8 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	if !accountAmountPattern.MatchString(input.Amount) || strings.HasPrefix(input.Amount, "-") || strings.Trim(input.Amount, "0.") == "" {
 		return time.Time{}, nil, "Сумма должна быть положительным числом с точностью до двух знаков"
 	}
+	if !accountAmountPattern.MatchString(input.BankFee) || strings.HasPrefix(input.BankFee, "-") { return time.Time{}, nil, "Комиссия должна быть неотрицательной суммой в рублях" }
+	if input.Type != "transfer" && input.BankFee != "0" && input.BankFee != "0.0" && input.BankFee != "0.00" { return time.Time{}, nil, "Комиссия допустима только для перевода" }
 	if input.Category == "" || len([]rune(input.Category)) > 80 || len([]rune(input.Comment)) > 1000 {
 		return time.Time{}, nil, "Проверьте категорию и комментарий"
 	}
@@ -225,7 +231,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	switch r.Method {
 	case http.MethodGet:
 		rows, err := database.Query(r.Context(), `
-			SELECT id, title, operation_type, amount::text, category, operation_date,
+			SELECT id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
 			       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
 			FROM transactions WHERE user_id = $1
 			ORDER BY operation_date DESC, id DESC LIMIT 500
@@ -317,17 +323,17 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	
 		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
-			INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, category, operation_date, comment, idempotency_key)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12)
+			INSERT INTO transactions (user_id, account_id, transfer_account_id, product_id, transfer_product_id, title, operation_type, amount, bank_fee, category, operation_date, comment, idempotency_key)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10,$11,$12,$13)
 			ON CONFLICT (user_id, idempotency_key) DO NOTHING
-			RETURNING id, title, operation_type, amount::text, category, operation_date,
+			RETURNING id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
 			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
-		`, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.Category, date, input.Comment, input.IdempotencyKey))
+		`, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment, input.IdempotencyKey))
 		created := true
 		if err == pgx.ErrNoRows {
 			created = false
 			item, err = scanTransaction(tx.QueryRow(r.Context(), `
-				SELECT id, title, operation_type, amount::text, category, operation_date,
+				SELECT id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
 				       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
 				FROM transactions WHERE user_id = $1 AND idempotency_key = $2
 			`, userID, input.IdempotencyKey))
@@ -338,7 +344,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		if !created {
 			var samePayload bool
-			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM transactions WHERE id=$1 AND title=$2 AND operation_type=$3 AND amount=$4::numeric AND category=$5 AND operation_date=$6::date AND account_id=$7 AND transfer_account_id IS NOT DISTINCT FROM $8::bigint AND product_id IS NOT DISTINCT FROM $9::bigint AND transfer_product_id IS NOT DISTINCT FROM $10::bigint AND comment=$11)`, item.ID, input.Title, input.Type, input.Amount, input.Category, date, input.AccountID, transferID, productID, transferProductID, input.Comment).Scan(&samePayload); err != nil {
+			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM transactions WHERE id=$1 AND title=$2 AND operation_type=$3 AND amount=$4::numeric AND bank_fee=$5::numeric AND category=$6 AND operation_date=$7::date AND account_id=$8 AND transfer_account_id IS NOT DISTINCT FROM $9::bigint AND product_id IS NOT DISTINCT FROM $10::bigint AND transfer_product_id IS NOT DISTINCT FROM $11::bigint AND comment=$12)`, item.ID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.AccountID, transferID, productID, transferProductID, input.Comment).Scan(&samePayload); err != nil {
 				http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, http.StatusInternalServerError)
 				return
 			}
@@ -485,11 +491,11 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		item, err := scanTransaction(tx.QueryRow(r.Context(), `
 			UPDATE transactions SET account_id=$3, transfer_account_id=$4, product_id=$5, transfer_product_id=$6,
-				title=$7, operation_type=$8, amount=$9::numeric, category=$10, operation_date=$11, comment=$12, updated_at=NOW()
+				title=$7, operation_type=$8, amount=$9::numeric, bank_fee=$10::numeric, category=$11, operation_date=$12, comment=$13, updated_at=NOW()
 			WHERE id=$1 AND user_id=$2
-			RETURNING id, title, operation_type, amount::text, category, operation_date,
+			RETURNING id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
 			          account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at
-		`, id, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.Category, date, input.Comment))
+		`, id, userID, input.AccountID, transferID, productID, transferProductID, input.Title, input.Type, input.Amount, input.BankFee, input.Category, date, input.Comment))
 		if err != nil {
 			http.Error(w, `{"error":"Операция не найдена или не удалось сохранить изменения"}`, http.StatusNotFound)
 			return
