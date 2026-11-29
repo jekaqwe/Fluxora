@@ -30,6 +30,48 @@ const isSupportedExchangePair = (source: Account, destination: Account) =>
   ((source.currency === "RUB" && ["USD", "EUR", "JPY", "CNY"].includes(destination.currency)) ||
     (destination.currency === "RUB" && ["USD", "EUR", "JPY", "CNY"].includes(source.currency)));
 
+const hasDebitProduct = (account: Account) =>
+  account.structureType !== "ordinary" || account.products.some((product) => product.type === "debit_card");
+
+const getSourceAccounts = (accounts: Account[], kind: OperationType) =>
+  accounts.filter((account) => {
+    if (account.status !== "active") return false;
+    if (kind === "expense") return true;
+    if (kind === "debt_payment") {
+      return account.currency === "RUB" &&
+        (account.structureType === "savings" ||
+          (account.structureType === "ordinary" && account.products.some((product) => product.type === "debit_card")));
+    }
+    if (kind === "exchange") {
+      return ["RUB", "USD", "EUR", "JPY", "CNY"].includes(account.currency) && hasDebitProduct(account);
+    }
+    return hasDebitProduct(account);
+  });
+
+const getDestinationAccounts = (accounts: Account[], kind: OperationType, source?: Account) =>
+  accounts.filter((account) => {
+    if (account.status !== "active") return false;
+    if (kind === "exchange") return !!source && isSupportedExchangePair(source, account) && hasDebitProduct(account);
+    if (kind === "debt_payment") {
+      return account.currency === "RUB" && account.structureType === "ordinary" &&
+        account.products.some((product) => product.type === "credit_card");
+    }
+    if (kind === "transfer") {
+      return !!source && account.id !== source.id && account.currency === source.currency && hasDebitProduct(account);
+    }
+    return false;
+  });
+
+const getSourceProducts = (account: Account | undefined, kind: OperationType) =>
+  account?.structureType === "ordinary"
+    ? account.products.filter((product) => kind === "expense" || product.type === "debit_card")
+    : [];
+
+const getDestinationProducts = (account: Account | undefined, kind: OperationType) =>
+  account?.structureType === "ordinary"
+    ? account.products.filter((product) => kind === "debt_payment" ? product.type === "credit_card" : product.type === "debit_card")
+    : [];
+
 type Tx = {
   id: number;
   title: string;
@@ -135,13 +177,15 @@ function Operations() {
       }));
       setItems(txData);
       setAccounts(accountData);
-      if (accountData.length && !accountId) {
-        setAccountId(String(accountData[0].id));
-        setProductId(String(accountData[0].products[0]?.id || ""));
+      const activeAccounts = accountData.filter((account) => account.status === "active");
+      if (activeAccounts.length && !accountId) {
+        setAccountId(String(activeAccounts[0].id));
+        setProductId(String(activeAccounts[0].products[0]?.id || ""));
       }
-      if (accountData.length > 1 && !transferAccountId) {
-        setTransferAccountId(String(accountData[1].id));
-        setTransferProductId(String(accountData[1].products[0]?.id || ""));
+      if (activeAccounts.length > 1 && !transferAccountId) {
+        const secondAccount = activeAccounts.find((account) => account.id !== activeAccounts[0].id);
+        setTransferAccountId(String(secondAccount?.id || ""));
+        setTransferProductId(String(secondAccount?.products[0]?.id || ""));
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка загрузки");
@@ -402,20 +446,16 @@ function Operations() {
                       onChange={(e) => {
                         const nextKind = e.target.value as OperationType;
                         setKind(nextKind);
-                        if (nextKind === "exchange") {
-                          const eligibleSources = accounts.filter((a) =>
-                            ["RUB", "USD", "EUR", "JPY", "CNY"].includes(a.currency) &&
-                            (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card")));
-                          const source = eligibleSources.find((a) => String(a.id) === accountId) || eligibleSources[0];
-                          setAccountId(String(source?.id || ""));
-                          setProductId(String(source?.products.find((p) => p.type === "debit_card")?.id || ""));
-                          const eligibleDestinations = source ? accounts.filter((a) =>
-                            isSupportedExchangePair(source, a) &&
-                            (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card"))) : [];
-                          const destination = eligibleDestinations.find((a) => String(a.id) === transferAccountId) || eligibleDestinations[0];
-                          setTransferAccountId(String(destination?.id || ""));
-                          setTransferProductId(String(destination?.products.find((p) => p.type === "debit_card")?.id || ""));
-                        }
+                        const eligibleSources = getSourceAccounts(accounts, nextKind);
+                        const source = eligibleSources.find((account) => String(account.id) === accountId) || eligibleSources[0];
+                        setAccountId(String(source?.id || ""));
+                        setProductId(String(getSourceProducts(source, nextKind)[0]?.id || ""));
+                        const eligibleDestinations = getDestinationAccounts(accounts, nextKind, source);
+                        const destination = eligibleDestinations.find((account) => String(account.id) === transferAccountId) || eligibleDestinations[0];
+                        setTransferAccountId(String(destination?.id || ""));
+                        setTransferProductId(String(getDestinationProducts(destination, nextKind)[0]?.id || ""));
+                        if (nextKind !== "exchange") setExchangeRateInfo(null);
+                        if (nextKind === "transfer" && source?.currency !== "RUB") setBankFee("0");
                       }}
                     >
                       {Object.entries(typeLabels).filter(([key]) => key !== "debt_payment" || kind === "debt_payment").map(([key, label]) => (
@@ -490,19 +530,15 @@ function Operations() {
                       onChange={(e) => {
                         setAccountId(e.target.value);
                         const next = accounts.find((a) => String(a.id) === e.target.value);
-                        const nextProduct = kind === "exchange" ? next?.products.find((p) => p.type === "debit_card") : next?.products[0];
-                        setProductId(String(nextProduct?.id || ""));
-                        if (kind === "exchange" && next) {
-                          const destinations = accounts.filter((a) =>
-                            isSupportedExchangePair(next, a) &&
-                            (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card")));
-                          const destination = destinations.find((a) => String(a.id) === transferAccountId) || destinations[0];
-                          setTransferAccountId(String(destination?.id || ""));
-                          setTransferProductId(String(destination?.products.find((p) => p.type === "debit_card")?.id || ""));
-                        }
+                        setProductId(String(getSourceProducts(next, kind)[0]?.id || ""));
+                        const destinations = getDestinationAccounts(accounts, kind, next);
+                        const destination = destinations.find((a) => String(a.id) === transferAccountId) || destinations[0];
+                        setTransferAccountId(String(destination?.id || ""));
+                        setTransferProductId(String(getDestinationProducts(destination, kind)[0]?.id || ""));
+                        if (kind === "transfer" && next?.currency !== "RUB") setBankFee("0");
                       }}
                     >
-                      {accounts.filter((a) => kind !== "exchange" || (["RUB", "USD", "EUR", "JPY", "CNY"].includes(a.currency) && (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card")))).map((a) => (
+                      {getSourceAccounts(accounts, kind).map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name}
                         </option>
@@ -514,7 +550,7 @@ function Operations() {
                       Продукт
                       <select className="pure-select" value={productId} onChange={(e) => setProductId(e.target.value)}>
                         <option value="">Выберите продукт</option>
-                        {(accounts.find((a) => String(a.id) === accountId)?.products || []).filter((p) => kind !== "exchange" || p.type === "debit_card").map((p) => <option key={p.id} value={p.id}>{p.name}{p.type === "credit_card" ? " · кредитная" : ""}</option>)}
+                        {getSourceProducts(accounts.find((a) => String(a.id) === accountId), kind).map((p) => <option key={p.id} value={p.id}>{p.name}{p.type === "credit_card" ? " · кредитная" : ""}</option>)}
                       </select>
                     </label>
                   )}
@@ -527,18 +563,10 @@ function Operations() {
                         onChange={(e) => {
                           setTransferAccountId(e.target.value);
                           const next = accounts.find((a) => String(a.id) === e.target.value);
-                          const nextProduct = kind === "exchange" ? next?.products.find((p) => p.type === "debit_card") : next?.products[0];
-                           setTransferProductId(String(nextProduct?.id || ""));
+                          setTransferProductId(String(getDestinationProducts(next, kind)[0]?.id || ""));
                         }}
                       >
-                        {accounts
-                          .filter((a) => kind === "exchange"
-                           ? (() => {
-                               const source = accounts.find((x) => String(x.id) === accountId);
-                               return !!source && isSupportedExchangePair(source, a) &&
-                                 (a.structureType !== "ordinary" || a.products.some((p) => p.type === "debit_card"));
-                             })()
-                           : String(a.id) !== accountId || (a.structureType === "ordinary" && a.products.some((p) => String(p.id) !== productId))).map((a) => (
+                        {getDestinationAccounts(accounts, kind, accounts.find((a) => String(a.id) === accountId)).map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name}
                             </option>
@@ -551,7 +579,7 @@ function Operations() {
                       Продукт получения
                       <select className="pure-select" value={transferProductId} onChange={(e) => setTransferProductId(e.target.value)}>
                         <option value="">Выберите продукт</option>
-                        {(accounts.find((a) => String(a.id) === transferAccountId)?.products || []).filter((p) => kind !== "exchange" || p.type === "debit_card").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        {getDestinationProducts(accounts.find((a) => String(a.id) === transferAccountId), kind).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
                     </label>
                   )}
