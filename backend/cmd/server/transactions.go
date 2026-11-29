@@ -318,6 +318,78 @@ func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, 
 	return nil
 }
 
+func incomingBalanceReplacementSafe(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, transactionID int64, replacementAmount string) error {
+	if productID != nil {
+		var safe bool
+		err := tx.QueryRow(ctx, `
+			WITH balances AS (
+				SELECT
+					p.initial_balance
+					+ COALESCE((SELECT SUM(CASE
+						WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
+						WHEN t.operation_type IN ('expense','debt_payment') AND t.product_id=p.id THEN -t.amount
+						WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount-t.bank_fee
+						WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
+						WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount
+						WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount
+						ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
+					+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0) AS current_balance,
+					p.initial_balance
+					+ COALESCE((SELECT SUM(CASE
+						WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
+						WHEN t.operation_type IN ('expense','debt_payment') AND t.product_id=p.id THEN -t.amount
+						WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount-t.bank_fee
+						WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
+						WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount
+						WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount
+						ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id) AND t.id<>$4),0)
+					+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0)
+					+ $5::numeric AS new_balance
+				FROM account_products p
+				WHERE p.id=$1 AND p.account_id=$2 AND p.user_id=$3 AND p.product_type='debit_card'
+			)
+			SELECT new_balance>=0 OR new_balance>=current_balance FROM balances
+		`, *productID, accountID, userID, transactionID, replacementAmount).Scan(&safe)
+		if err != nil || !safe {
+			return fmt.Errorf("изменение операции приведёт к отрицательному остатку на дебетовой карте")
+		}
+		return nil
+	}
+	var safe bool
+	err := tx.QueryRow(ctx, `
+		WITH balances AS (
+			SELECT
+				a.initial_balance
+				+ COALESCE((SELECT SUM(CASE
+					WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
+					WHEN t.operation_type IN ('expense','debt_payment') AND t.account_id=a.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee
+					WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+					WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount
+					WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
+					ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)
+				+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0) AS current_balance,
+				a.initial_balance
+				+ COALESCE((SELECT SUM(CASE
+					WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
+					WHEN t.operation_type IN ('expense','debt_payment') AND t.account_id=a.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee
+					WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+					WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount
+					WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
+					ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id) AND t.id<>$3),0)
+				+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)
+				+ $4::numeric AS new_balance
+			FROM accounts a WHERE a.id=$1 AND a.user_id=$2 AND a.structure_type<>'ordinary'
+		)
+		SELECT new_balance>=0 OR new_balance>=current_balance FROM balances
+	`, accountID, userID, transactionID, replacementAmount).Scan(&safe)
+	if err != nil || !safe {
+		return fmt.Errorf("изменение операции приведёт к отрицательному остатку на счёте")
+	}
+	return nil
+}
+
 func validateDeletionBalance(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, excludeTransactionID int64) error {
 	if productID != nil {
 		var isCreditCard bool
