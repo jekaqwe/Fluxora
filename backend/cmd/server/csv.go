@@ -553,10 +553,10 @@ func validateImportRow(row *importCSVRow) {
 	if row.Title == "" || len([]rune(row.Title)) > 160 {
 		row.Errors = append(row.Errors, "Некорректное название")
 	}
-	if row.Type != "income" && row.Type != "expense" && row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" && row.Type != "cash_withdrawal" && row.Type != "cash_deposit" && row.Type != "cash_snapshot" {
+	if row.Type != "income" && row.Type != "expense" && row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" && row.Type != "cash_withdrawal" && row.Type != "cash_deposit" && row.Type != "cash_snapshot" && row.Type != "account_snapshot" {
 		row.Errors = append(row.Errors, "Неизвестный тип")
 	}
-	if !accountAmountPattern.MatchString(row.Amount) || strings.HasPrefix(row.Amount, "-") || (strings.Trim(row.Amount, "0.") == "" && row.Type != "cash_snapshot") {
+	if !accountAmountPattern.MatchString(row.Amount) || strings.HasPrefix(row.Amount, "-") || (strings.Trim(row.Amount, "0.") == "" && row.Type != "cash_snapshot" && row.Type != "account_snapshot") {
 		row.Errors = append(row.Errors, "Некорректная сумма")
 	}
 	if row.Category == "" || len([]rune(row.Category)) > 80 {
@@ -889,6 +889,29 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
 		writer := csv.NewWriter(w)
 		_ = writer.Write([]string{"date", "title", "type", "amount", "bankFee", "category", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate", "accountId", "transferAccountId", "productId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt", "transferBankName", "transferExternalAccountKey", "transferAccountName", "transferAccountStructure", "transferCurrency", "transferInitialBalance", "transferProductName", "transferProductType", "transferProductInitialBalance", "transferCreditLimit", "transferCreditDebt", "cashInitialBalance"})
+		if fromValue == nil && toValue == nil && accountFilter == 0 && r.URL.Query().Get("category") == "" {
+			accountRows, accountErr := database.Query(r.Context(), `
+				SELECT a.id,COALESCE(a.bank_name,''),COALESCE(a.external_account_key,''),a.name,a.structure_type,a.currency,a.initial_balance::text,
+					p.id,COALESCE(p.name,''),COALESCE(p.product_type,''),COALESCE(p.initial_balance::text,'0'),COALESCE(p.credit_limit::text,'0'),COALESCE(p.credit_debt::text,'0')
+				FROM accounts a LEFT JOIN account_products p ON p.account_id=a.id AND p.user_id=a.user_id
+				WHERE a.user_id=$1 AND a.status='active' ORDER BY a.id,p.id
+			`,userID)
+			if accountErr != nil { http.Error(w, "Не удалось экспортировать банковские счета", 500); return }
+			for accountRows.Next() {
+				var accountID, productID int64
+				var bankName, externalKey, accountName, structure, currency, initialBalance, productName, productType, productInitial, creditLimit, creditDebt string
+				if scanErr:=accountRows.Scan(&accountID,&bankName,&externalKey,&accountName,&structure,&currency,&initialBalance,&productID,&productName,&productType,&productInitial,&creditLimit,&creditDebt); scanErr!=nil { accountRows.Close(); http.Error(w,"Не удалось прочитать банковские счета",500); return }
+				if structure=="ordinary" && productID==0 {
+					productName="Основная карта"
+					productType="debit_card"
+					productInitial=initialBalance
+					initialBalance="0"
+				}
+				_ = writer.Write([]string{"1970-01-01",safeCSVCell(accountName),"account_snapshot","0","0","Account metadata","","","","","","",strconv.FormatInt(accountID,10),"0",strconv.FormatInt(productID,10),"0","",safeCSVCell(bankName),safeCSVCell(externalKey),safeCSVCell(accountName),structure,currency,initialBalance,safeCSVCell(productName),productType,productInitial,creditLimit,creditDebt,"","","","","","","","","","","",""})
+			}
+			if accountRows.Err()!=nil { accountRows.Close(); http.Error(w,"Ошибка экспорта банковских счетов",500); return }
+			accountRows.Close()
+		}
 		for rows.Next() {
 			var record []string
 			var date, title, kind, amount, bankFee, category string
@@ -1066,7 +1089,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 					seenRows[fingerprint] = struct{}{}
 				}
 			}
-			if len(row.Errors) == 0 && row.AccountID > 0 && row.Type != "cash_withdrawal" && row.Type != "cash_deposit" {
+			if len(row.Errors) == 0 && row.AccountID > 0 && row.Type != "cash_withdrawal" && row.Type != "cash_deposit" && row.Type != "cash_snapshot" && row.Type != "account_snapshot" {
 				date, _ := parseImportDate(row.Date)
 				var duplicate bool
 				err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND operation_date=$2 AND LOWER(title)=LOWER($3) AND operation_type=$4 AND amount=$5::numeric AND LOWER(category)=LOWER($6) AND account_id=$7 AND product_id IS NOT DISTINCT FROM NULLIF($8,0)::bigint AND COALESCE(transfer_account_id,0)=$9 AND transfer_product_id IS NOT DISTINCT FROM NULLIF($10,0)::bigint AND comment=$11 AND bank_fee=$12::numeric AND source_amount IS NOT DISTINCT FROM NULLIF($13,'')::numeric AND destination_amount IS NOT DISTINCT FROM NULLIF($14,'')::numeric AND exchange_rate IS NOT DISTINCT FROM NULLIF($15,'')::numeric AND source_currency IS NOT DISTINCT FROM NULLIF($16,'') AND destination_currency IS NOT DISTINCT FROM NULLIF($17,'') AND exchange_rate_date IS NOT DISTINCT FROM NULLIF($18,'')::date)`, userID, date, row.Title, row.Type, row.Amount, row.Category, row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment, row.BankFee, row.SourceAmount, row.DestinationAmount, row.ExchangeRate, row.SourceCurrency, row.DestinationCurrency, row.ExchangeRateDate).Scan(&duplicate)
@@ -1097,11 +1120,17 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		}
 		defer tx.Rollback(r.Context())
 		imported := 0
+		metadataImported := 0
 		for i, item := range items {
 			if item.Type == "cash_snapshot" {
 				_, err := tx.Exec(r.Context(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,$2::numeric) ON CONFLICT(user_id) DO UPDATE SET initial_balance=EXCLUDED.initial_balance WHERE cash_wallets.initial_balance=0 AND NOT EXISTS(SELECT 1 FROM cash_wallet_movements WHERE user_id=$1)", userID, item.CashInitialBalance)
 				if err != nil { http.Error(w, `{"error":"Не удалось импортировать начальный остаток наличных"}`, 500); return }
-				imported++
+				metadataImported++
+				continue
+			}
+			if item.Type == "account_snapshot" {
+				if err := resolveCSVAccountAndProduct(r.Context(), tx, userID, &item, true); err != nil { http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict); return }
+				metadataImported++
 				continue
 			}
 			if item.Type != "cash_snapshot" {
@@ -1187,7 +1216,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			http.Error(w, `{"error":"Не удалось завершить импорт"}`, 500)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]int{"imported": imported, "duplicates": len(items) - imported, "skipped": skipped})
+		_ = json.NewEncoder(w).Encode(map[string]int{"imported": imported, "metadataImported": metadataImported, "duplicates": len(items) - imported - metadataImported, "skipped": skipped})
 	default:
 		http.NotFound(w, r)
 	}
