@@ -103,8 +103,8 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 	if structure=="foreign" { http.Error(w,`{"error":"Нельзя перемещать валюту иностранного счёта в рублёвый кошелёк наличных без конвертации"}`,http.StatusBadRequest); return }
 	if structure=="ordinary" {
 		if input.ProductID<=0 { http.Error(w,`{"error":"Выберите дебетовую карту"}`,http.StatusBadRequest); return }
-		var isDebit bool
-		if err:=tx.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND product_type='debit_card')",input.ProductID,input.AccountID,userID).Scan(&isDebit); err!=nil || !isDebit {
+		var lockedProductID int64
+		if err:=tx.QueryRow(r.Context(),"SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND product_type='debit_card' FOR UPDATE",input.ProductID,input.AccountID,userID).Scan(&lockedProductID); err!=nil {
 			http.Error(w,`{"error":"Для наличных выберите дебетовый продукт этого счёта"}`,http.StatusBadRequest); return
 		}
 	} else if input.ProductID!=0 { http.Error(w,`{"error":"У накопительного счёта нет продуктов"}`,http.StatusBadRequest); return }
