@@ -105,8 +105,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		VALUES($1,'CSV USD','bank',0,'USD','foreign') RETURNING id
 	`, userID).Scan(&usdAccountID); err != nil { t.Fatal(err) }
 
-	exchangeCSV := "date,title,type,amount,bankFee,category,accountId,transferAccountId,productId,transferProductId,sourceAmount,destinationAmount,exchangeRate,sourceCurrency,destinationCurrency,exchangeRateDate\\n" +
-		fmt.Sprintf("2026-11-24,CSV exchange,exchange,100000,500,Exchange,%d,%d,0,0,100000,1243.75,80.0000000000,RUB,USD,2026-11-23\\n", savingsAccountID, usdAccountID)
+	exchangeCSV := "date,title,type,amount,bankFee,category,accountId,transferAccountId,productId,transferProductId,sourceAmount,destinationAmount,exchangeRate,sourceCurrency,destinationCurrency,exchangeRateDate\n" +
+		fmt.Sprintf("2026-11-24,CSV exchange,exchange,100000,500,Exchange,%d,%d,0,0,100000,1243.75,80.0000000000,RUB,USD,2026-11-23\n", savingsAccountID, usdAccountID)
 	exchangeImport := csvImportIntegrationRequest(t, database, token, exchangeCSV)
 	if exchangeImport.Code != http.StatusOK {
 		t.Fatalf("CSV exchange import: status %d, body %s", exchangeImport.Code, exchangeImport.Body.String())
