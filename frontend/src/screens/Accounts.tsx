@@ -18,6 +18,7 @@ type Account = {
   status: "active" | "archived";
   createdAt: string;
 };
+type CashMovement = { id: number; type: "withdrawal" | "deposit"; accountId?: number; productId?: number; amount: string; date: string; title: string };
 type Product = {
   id: number;
   accountId: number;
@@ -56,6 +57,13 @@ const formatMoney = (value: string, currency: Currency = "RUB") => formatCents(p
 function Accounts() {
   const [items, setItems] = useState<Account[]>([]);
   const [products, setProducts] = useState<Record<number, Product[]>>({});
+  const [cashBalance, setCashBalance] = useState("0");
+  const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
+  const [cashType, setCashType] = useState<"withdrawal" | "deposit">("withdrawal");
+  const [cashAccountId, setCashAccountId] = useState("");
+  const [cashProductId, setCashProductId] = useState("");
+  const [cashAmount, setCashAmount] = useState("");
+  const [cashTitle, setCashTitle] = useState("");
   const [name, setName] = useState("");
   const [structureType, setStructureType] = useState<StructureType>("ordinary");
   const [currency, setCurrency] = useState<Currency>("RUB");
@@ -86,6 +94,18 @@ function Accounts() {
           return [account.id, await result.json() as Product[]] as const;
         }));
       setProducts(Object.fromEntries(productPairs));
+      const cashResponse = await fetch("/api/cash-wallet");
+      if (!cashResponse.ok) throw new Error("Не удалось загрузить кошелёк наличных");
+      const cashData = await cashResponse.json();
+      setCashBalance(cashData.balance || "0");
+      setCashMovements(cashData.movements || []);
+      if (!cashAccountId) {
+        const firstRubAccount = accounts.find((account) => account.currency === "RUB" && account.status === "active");
+        if (firstRubAccount) {
+          setCashAccountId(String(firstRubAccount.id));
+          setCashProductId(String((Object.fromEntries(productPairs)[firstRubAccount.id] || [])[0]?.id || ""));
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка загрузки");
     } finally {
@@ -172,6 +192,35 @@ function Accounts() {
     setCreditDebt(product.creditDebt);
   };
 
+  const moveCash = async () => {
+    setError("");
+    setSaving(true);
+    try {
+      const response = await fetch("/api/cash-wallet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: cashType,
+          accountId: Number(cashAccountId),
+          productId: Number(cashProductId) || 0,
+          amount: cashAmount.replace(",", "."),
+          date: new Date().toISOString().slice(0, 10),
+          title: cashTitle.trim() || (cashType === "withdrawal" ? "Снятие наличных" : "Внесение наличных"),
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Не удалось выполнить движение наличных");
+      setCashAmount("");
+      setCashTitle("");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ошибка движения наличных");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const deleteProduct = async (id: number) => {
     try {
       const response = await fetch(`/api/products/${id}`, { method: "DELETE" });
@@ -227,6 +276,49 @@ function Accounts() {
           <button type="button" className="pure-button" style={{ marginTop: 14 }} disabled={saving || !name.trim() || (structureType !== "ordinary" && !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance))} onClick={() => void createAccount()}>
             <Plus size={16} />{saving ? "Сохранение…" : "Добавить счёт"}
           </button>
+        </Panel>
+      </div>
+      <div style={{ marginTop: 16 }}>
+        <Panel title="Наличные" subtitle="Единый кошелёк вне банковских счетов">
+          <div style={{ fontSize: 28, fontWeight: 700, marginBottom: 12 }}>{formatMoney(cashBalance)}</div>
+          <div className="pure-grid three">
+            <label className="form-label">Движение
+              <select className="pure-select" value={cashType} onChange={(e) => setCashType(e.target.value as "withdrawal" | "deposit")}>
+                <option value="withdrawal">Снять со счёта</option>
+                <option value="deposit">Внести на счёт</option>
+              </select>
+            </label>
+            <label className="form-label">{cashType === "withdrawal" ? "Откуда снять" : "Куда внести"}
+              <select className="pure-select" value={cashAccountId} onChange={(e) => {
+                const value = e.target.value;
+                setCashAccountId(value);
+                const nextAccount = items.find((account) => String(account.id) === value);
+                setCashProductId(String((products[nextAccount?.id || 0] || [])[0]?.id || ""));
+              }}>
+                {items.filter((account) => account.currency === "RUB" && account.status === "active").map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+              </select>
+            </label>
+            {items.find((account) => String(account.id) === cashAccountId)?.structureType === "ordinary" && <label className="form-label">Дебетовая карта
+              <select className="pure-select" value={cashProductId} onChange={(e) => setCashProductId(e.target.value)}>
+                {(products[Number(cashAccountId)] || []).filter((product) => product.type === "debit_card").map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+              </select>
+            </label>}
+            <label className="form-label">Сумма, ₽
+              <input className="pure-input" inputMode="decimal" value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} placeholder="0.00" />
+            </label>
+            <label className="form-label">Название операции
+              <input className="pure-input" value={cashTitle} onChange={(e) => setCashTitle(e.target.value)} placeholder={cashType === "withdrawal" ? "Снятие наличных" : "Внесение наличных"} />
+            </label>
+          </div>
+          <button type="button" className="pure-button" style={{ marginTop: 12 }} disabled={saving || !cashAccountId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(cashAmount) || Number(cashAmount.replace(",", ".")) <= 0 || (items.find((account) => String(account.id) === cashAccountId)?.structureType === "ordinary" && !cashProductId)} onClick={() => void moveCash()}>
+            {saving ? "Сохранение…" : cashType === "withdrawal" ? "Снять наличные" : "Внести наличные"}
+          </button>
+          {cashMovements.length > 0 && <div className="transaction-list" style={{ marginTop: 14 }}>
+            {cashMovements.slice(0, 5).map((movement) => <div key={movement.id} className="transaction-row">
+              <span className="transaction-copy"><strong>{movement.title}</strong><small>{movement.date} · {movement.type === "withdrawal" ? "Снятие" : "Внесение"}</small></span>
+              <strong className="transaction-amount">{movement.type === "withdrawal" ? "+" : "−"}{formatMoney(movement.amount)}</strong>
+            </div>)}
+          </div>}
         </Panel>
       </div>
       <div style={{ marginTop: 16 }}>
