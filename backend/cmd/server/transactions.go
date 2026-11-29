@@ -330,7 +330,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		var destinationAccountID *int64
 		if transferID != nil { destinationAccountID = transferID }
-		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID, input.Type); message != "" {
+		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID, input.Type, input.BankFee); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
