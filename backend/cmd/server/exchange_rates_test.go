@@ -18,9 +18,9 @@ func TestCalculateExchangeDestination(t *testing.T) {
 			sourceCurrency: "USD", destinationCurrency: "RUB", want: "7500.00",
 		},
 		{
-			name: "JPY to RUB requires integer source and deducts fee after conversion",
-			sourceAmount: "100", bankFee: "500.00", rate: "0.5000000000",
-			sourceCurrency: "JPY", destinationCurrency: "RUB", want: "0.00", wantError: true,
+			name: "JPY to RUB deducts RUB fee after conversion",
+			sourceAmount: "2000", bankFee: "500.00", rate: "0.5000000000",
+			sourceCurrency: "JPY", destinationCurrency: "RUB", want: "500.00",
 		},
 		{
 			name: "fee cannot consume whole RUB amount",
