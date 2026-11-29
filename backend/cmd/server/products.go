@@ -61,6 +61,23 @@ func scanProduct(row interface{ Scan(...any) error }) (productResponse, error) {
  return item, err
 }
 
+func creditDebtWithinLimit(baseDebt, creditLimit, transactionNet string) bool {
+	debt, ok := new(big.Rat).SetString(baseDebt)
+	if !ok {
+		return false
+	}
+	limit, ok := new(big.Rat).SetString(creditLimit)
+	if !ok {
+		return false
+	}
+	net, ok := new(big.Rat).SetString(transactionNet)
+	if !ok {
+		return false
+	}
+	debt.Add(debt, net)
+	return debt.Sign() >= 0 && debt.Cmp(limit) <= 0
+}
+
 func validateProduct(input *productPayload) string {
  input.Name = strings.TrimSpace(input.Name)
  if input.AccountID <= 0 || input.Name == "" || len([]rune(input.Name)) > 100 { return "Проверьте счёт и название продукта" }
@@ -186,6 +203,25 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
  }
  if input.Type != existingType {
   http.Error(w, `{"error":"Тип банковского продукта задаётся при создании и не может быть изменён"}`, http.StatusConflict); return
+ }
+ if existingType == "credit_card" {
+  var transactionNet string
+  err := tx.QueryRow(r.Context(), `
+   SELECT COALESCE(SUM(CASE
+    WHEN t.operation_type='expense' AND t.product_id=p.id THEN t.amount
+    WHEN t.operation_type='income' AND t.product_id=p.id THEN -t.amount
+    WHEN t.operation_type='debt_payment' AND t.transfer_product_id=p.id THEN -t.amount
+    ELSE 0 END),0)::text
+   FROM account_products p
+   LEFT JOIN transactions t ON t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)
+   WHERE p.id=$1 AND p.user_id=$2
+  `, id, userID).Scan(&transactionNet)
+  if err != nil {
+   http.Error(w, `{"error":"Не удалось проверить текущую задолженность"}`, http.StatusInternalServerError); return
+  }
+  if !creditDebtWithinLimit(input.CreditDebt, input.CreditLimit, transactionNet) {
+   http.Error(w, `{"error":"Новая задолженность с учётом истории операций не может превышать кредитный лимит"}`, http.StatusConflict); return
+  }
  }
  var item productResponse
  _, err = tx.Exec(r.Context(),"UPDATE account_products SET name=$3,initial_balance=$4::numeric,credit_limit=$5::numeric,credit_debt=$6::numeric,icon=$7,color=$8,updated_at=NOW() WHERE id=$1 AND user_id=$2",
