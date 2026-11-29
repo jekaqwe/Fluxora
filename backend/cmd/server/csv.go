@@ -921,7 +921,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		// Cash wallet opening balance and movements are exported separately from transactions.
 		var cashInitialBalance string
 		err = database.QueryRow(r.Context(), "SELECT initial_balance::text FROM cash_wallets WHERE user_id=$1", userID).Scan(&cashInitialBalance)
-		if err == nil {
+		if err == nil && fromValue == nil && toValue == nil && accountFilter == 0 && r.URL.Query().Get("category") == "" {
 			_ = writer.Write([]string{"1970-01-01", "Cash wallet opening balance", "cash_snapshot", "0", "0", "Cash", "", "", "", "", "", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", cashInitialBalance})
 			cashRows, cashErr := database.Query(r.Context(), `
 				SELECT m.operation_date::text,m.title,m.movement_type,m.amount::text,m.account_id,
@@ -1051,7 +1051,8 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			}
 			if len(row.Errors) == 0 && row.Type == "cash_snapshot" {
 				var exists bool
-				if err:=database.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM cash_wallets WHERE user_id=$1)",userID).Scan(&exists); err!=nil { row.Errors=append(row.Errors,"Не удалось проверить кошелёк наличных") } else if exists { row.Errors=append(row.Errors,"Кошелёк наличных уже существует") }
+				if row.CashInitialBalance == "" || !accountAmountPattern.MatchString(row.CashInitialBalance) || strings.HasPrefix(row.CashInitialBalance,"-") { row.Errors=append(row.Errors,"Некорректный начальный остаток наличных") }
+				if err:=database.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM cash_wallets WHERE user_id=$1)",userID).Scan(&exists); err!=nil { row.Errors=append(row.Errors,"Не удалось проверить кошелёк наличных") }
 			}
 			if len(row.Errors) == 0 && (row.Type == "cash_withdrawal" || row.Type == "cash_deposit") {
 				date,_:=parseImportDate(row.Date); var duplicate bool
@@ -1098,12 +1099,12 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		imported := 0
 		for i, item := range items {
 			if item.Type == "cash_snapshot" {
-				_, err := tx.Exec(r.Context(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,$2::numeric) ON CONFLICT(user_id) DO NOTHING", userID, item.CashInitialBalance)
+				_, err := tx.Exec(r.Context(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,$2::numeric) ON CONFLICT(user_id) DO UPDATE SET initial_balance=EXCLUDED.initial_balance WHERE cash_wallets.initial_balance=0 AND NOT EXISTS(SELECT 1 FROM cash_wallet_movements WHERE user_id=$1)", userID, item.CashInitialBalance)
 				if err != nil { http.Error(w, `{"error":"Не удалось импортировать начальный остаток наличных"}`, 500); return }
 				imported++
 				continue
 			}
-			if item.Type != "cash_withdrawal" && item.Type != "cash_deposit" {
+			if item.Type != "cash_snapshot" {
 				if err := resolveCSVAccountAndProduct(r.Context(), tx, userID, &item, true); err != nil {
 				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
 				return
@@ -1118,6 +1119,8 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			if item.Type == "cash_withdrawal" || item.Type == "cash_deposit" {
 				_, err := tx.Exec(r.Context(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,$2::numeric) ON CONFLICT(user_id) DO NOTHING", userID, item.CashInitialBalance)
 				if err != nil { http.Error(w, `{"error":"Не удалось открыть кошелёк наличных"}`, 500); return }
+				var lockedWalletID int64
+				if err:=tx.QueryRow(r.Context(),"SELECT user_id FROM cash_wallets WHERE user_id=$1 FOR UPDATE",userID).Scan(&lockedWalletID); err!=nil { http.Error(w, `{"error":"Не удалось заблокировать кошелёк наличных"}`,500); return }
 				var walletBalance string
 				err = tx.QueryRow(r.Context(), `SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id WHERE w.user_id=$1 GROUP BY w.user_id,w.initial_balance`,userID).Scan(&walletBalance)
 				if err != nil { http.Error(w, `{"error":"Не удалось проверить наличные"}`, 500); return }
