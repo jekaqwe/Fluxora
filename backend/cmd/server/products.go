@@ -147,7 +147,7 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
       WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
       ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
      + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0) <> 0
-     OR p.credit_debt <> 0 OR p.credit_limit <> 0
+     OR p.credit_debt <> 0
     )
    )
   `,id,userID).Scan(&hasFunds)
