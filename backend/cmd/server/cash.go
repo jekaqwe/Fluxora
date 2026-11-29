@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -58,12 +59,14 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 		items := make([]cashMovementResponse,0)
 		for rows.Next() {
 			var item cashMovementResponse
-			var accountID, productID *int64
+			var accountID, productID pgtype.Int8
 			var date time.Time
 			if err := rows.Scan(&item.ID,&item.Type,&accountID,&productID,&item.Amount,&date,&item.Title,&item.CreatedAt); err != nil {
 				http.Error(w, `{"error":"Не удалось прочитать движения наличных"}`, http.StatusInternalServerError); return
 			}
-			item.AccountID=accountID; item.ProductID=productID; item.Date=date.Format("2006-01-02")
+			if accountID.Valid { value:=accountID.Int64; item.AccountID=&value }
+			if productID.Valid { value:=productID.Int64; item.ProductID=&value }
+			item.Date=date.Format("2006-01-02")
 			items=append(items,item)
 		}
 		if rows.Err()!=nil { http.Error(w, `{"error":"Ошибка чтения движений наличных"}`, http.StatusInternalServerError); return }
@@ -138,6 +141,7 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 		if err!=nil || !enough { http.Error(w,`{"error":"В кошельке недостаточно наличных"}`,http.StatusConflict); return }
 	}
 	var item cashMovementResponse
+	var accountID, productID pgtype.Int8
 	var productArg any
 	if input.ProductID>0 { productArg=input.ProductID }
 	err=tx.QueryRow(r.Context(),`
@@ -145,8 +149,10 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 		VALUES($1,$2,$3,$4,$5::numeric,$6,$7,$8)
 		ON CONFLICT(user_id,idempotency_key) DO NOTHING
 		RETURNING id,movement_type,account_id,product_id,amount::text,operation_date,title,created_at
-	`,userID,input.AccountID,productArg,input.Type,input.Amount,date,input.Title,input.IdempotencyKey).Scan(&item.ID,&item.Type,&item.AccountID,&item.ProductID,&item.Amount,&date,&item.Title,&item.CreatedAt)
+	`,userID,input.AccountID,productArg,input.Type,input.Amount,date,input.Title,input.IdempotencyKey).Scan(&item.ID,&item.Type,&accountID,&productID,&item.Amount,&date,&item.Title,&item.CreatedAt)
 	if err!=nil { http.Error(w,`{"error":"Не удалось сохранить движение наличных или ключ уже использован"}`,http.StatusConflict); return }
+	if accountID.Valid { value:=accountID.Int64; item.AccountID=&value }
+	if productID.Valid { value:=productID.Int64; item.ProductID=&value }
 	item.Date=date.Format("2006-01-02")
 	if err:=tx.Commit(r.Context()); err!=nil { http.Error(w,`{"error":"Не удалось завершить движение наличных"}`,http.StatusInternalServerError); return }
 	w.WriteHeader(http.StatusCreated)
