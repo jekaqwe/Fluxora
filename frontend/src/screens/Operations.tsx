@@ -49,6 +49,10 @@ type Tx = {
   destinationCurrency?: string;
   exchangeRateDate?: string;
 };
+const hasNonZeroFraction = (value: string) => {
+  const fraction = value.replace(",", ".").split(".")[1] || "";
+  return /[1-9]/.test(fraction);
+};
 const cents = (value: string) => {
   const negative = value.startsWith("-");
   const [whole, fraction = ""] = value.replace("-", "").replace(",", ".").split(".");
@@ -426,12 +430,17 @@ function Operations() {
                     Сумма, {accounts.find((a) => String(a.id) === accountId)?.currency || "RUB"}
                     <input
                       className="pure-input"
-                      inputMode="decimal"
+                      inputMode={kind === "exchange" && accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" ? "numeric" : "decimal"}
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       placeholder="0.00"
                     />
                   </label>
+                  {kind === "exchange" && accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" && hasNonZeroFraction(amount) && (
+                    <p className="negative" style={{ gridColumn: "1 / -1", margin: 0 }}>
+                      Для исходной суммы в JPY допускается только целое число.
+                    </p>
+                  )}
                   {(kind === "exchange" || (kind === "transfer" && accounts.find((a) => String(a.id) === accountId)?.currency === "RUB")) && (
                     <label className="form-label">
                       Комиссия банка, ₽
@@ -554,6 +563,7 @@ function Operations() {
                       saving ||
                       !title.trim() ||
                       !isPositiveAmount(amount) ||
+                      (kind === "exchange" && accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" && hasNonZeroFraction(amount)) ||
                       (accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && !productId) ||
                       ((kind === "transfer" || kind === "debt_payment" || kind === "exchange") &&
                         (!transferAccountId || (kind !== "debt_payment" && transferAccountId === accountId) ||
