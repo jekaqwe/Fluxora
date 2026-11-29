@@ -51,17 +51,6 @@ const cents = (value: string) => {
     BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
   return negative ? -result : result;
 };
-const formatCents = (value: bigint) => {
-  const negative = value < 0n;
-  const absolute = negative ? -value : value;
-  return (
-    (negative ? "−" : "") +
-    new Intl.NumberFormat("ru-RU").format(absolute / 100n) +
-    "," +
-    (absolute % 100n).toString().padStart(2, "0") +
-    " ₽"
-  );
-};
 const isPositiveAmount = (value: string) => {
   if (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(value)) return false;
   const [whole, fraction = ""] = value.replace(",", ".").split(".");
