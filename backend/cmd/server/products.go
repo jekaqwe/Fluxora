@@ -3,6 +3,7 @@ package main
 import (
  "encoding/json"
  "net/http"
+ "math/big"
  "strconv"
  "strings"
  "time"
@@ -76,6 +77,11 @@ func validateProduct(input *productPayload) string {
  }
  if input.Type == "debit_card" && (!isZeroAmount(input.CreditLimit) || !isZeroAmount(input.CreditDebt)) { return "У дебетовой карты не может быть кредитного лимита или задолженности" }
  if input.Type == "credit_card" && !isZeroAmount(input.InitialBalance) { return "У кредитной карты начальный денежный баланс должен быть равен нулю" }
+ if input.Type == "credit_card" {
+  limit, _ := new(big.Rat).SetString(input.CreditLimit)
+  debt, _ := new(big.Rat).SetString(input.CreditDebt)
+  if debt.Cmp(limit) > 0 { return "Задолженность не может превышать кредитный лимит" }
+ }
  if !isZeroAmount(input.CreditDebt) && input.Type != "credit_card" { return "Задолженность доступна только для кредитной карты" }
  if input.Icon == "" { input.Icon = "credit-card" }
  if input.Color == "" { input.Color = "#64748b" }
