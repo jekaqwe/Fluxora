@@ -49,7 +49,7 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 				ELSE 0 END) FROM transactions t
 				WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0))
 				FROM account_products p JOIN accounts a ON a.id=p.account_id
-				WHERE p.user_id=$1 AND a.currency='RUB' AND a.structure_type='ordinary'),0)
+				WHERE p.user_id=$1 AND a.currency='RUB' AND a.structure_type='ordinary' AND p.product_type='debit_card'),0)
 		)::text
 	`, userID).Scan(&result.TotalBalance)
 	if err != nil {
