@@ -502,4 +502,16 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if foreign.ProductID != 0 {
 		t.Fatalf("foreign account must not have a product: %#v", foreign)
 	}
+
+	var archivedCSVAccountID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,status)
+		VALUES($1,'Archived CSV account','savings',100,'RUB','savings','archived') RETURNING id
+	`, userID).Scan(&archivedCSVAccountID); err != nil {
+		t.Fatal(err)
+	}
+	archivedCSVRow := importCSVRow{AccountID: archivedCSVAccountID, AccountStructure: "savings", Currency: "RUB"}
+	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &archivedCSVRow, false); err == nil {
+		t.Fatal("CSV import accepted an archived account")
+	}
 }
