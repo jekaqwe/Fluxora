@@ -44,7 +44,14 @@ WHERE r.status = 'active'
             AND (
                 (a.structure_type = 'savings' AND r.product_id IS NULL)
                 OR
-                (a.structure_type = 'ordinary' AND r.product_id IS NOT NULL)
+                (a.structure_type = 'ordinary' AND EXISTS (
+                    SELECT 1
+                    FROM account_products p
+                    WHERE p.id = r.product_id
+                      AND p.user_id = r.user_id
+                      AND p.account_id = r.account_id
+                      AND p.product_type = 'debit_card'
+                ))
             )
       )
   );
