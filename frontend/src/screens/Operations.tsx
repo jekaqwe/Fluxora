@@ -508,7 +508,7 @@ function Operations() {
                       !title.trim() ||
                       !isPositiveAmount(amount) ||
                       (accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && !productId) ||
-                      ((kind === "transfer" || kind === "debt_payment") &&
+                      ((kind === "transfer" || kind === "debt_payment" || kind === "exchange") &&
                         (!transferAccountId || (kind !== "debt_payment" && transferAccountId === accountId) ||
                          (accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && !transferProductId)))
                     }
