@@ -181,7 +181,7 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		       COALESCE(SUM(amount) FILTER (WHERE operation_type = 'expense'), 0)::text
 		FROM transactions t
 		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$4
+		WHERE t.user_id = $1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$5
 		GROUP BY date_trunc($4, t.operation_date::timestamp)
 		ORDER BY date_trunc($4, t.operation_date::timestamp)
 	`, userID, from, to, bucket, currency)
