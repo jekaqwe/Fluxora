@@ -1,45 +1,79 @@
-import { useEffect, useState } from "react";
-import { WalletCards, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { WalletCards, Plus, CreditCard, Pencil, Trash2 } from "lucide-react";
 import { ConfirmPopover, PageHeading, Panel } from "./ui";
 import "./Pure.css";
 
+type StructureType = "ordinary" | "savings" | "foreign";
+type Currency = "RUB" | "USD" | "EUR" | "JPY" | "CNY";
 type Account = {
   id: number;
   name: string;
-  type: "cash" | "bank" | "card" | "savings" | "other";
+  type: string;
+  structureType: StructureType;
   initialBalance: string;
   currentBalance: string;
-  currency: "RUB";
+  currency: Currency;
+  icon: string;
+  color: string;
+  status: "active" | "archived";
   createdAt: string;
 };
-
-const accountTypes: Record<Account["type"], string> = {
-  cash: "Наличные",
-  bank: "Банковский счёт",
-  card: "Карта",
-  savings: "Накопительный",
-  other: "Другой",
+type Product = {
+  id: number;
+  accountId: number;
+  name: string;
+  type: "debit_card" | "credit_card";
+  initialBalance: string;
+  currentBalance: string;
+  creditLimit: string;
+  creditDebt: string;
+  availableCredit: string;
+  icon: string;
+  color: string;
 };
+
+const structureLabels: Record<StructureType, string> = {
+  ordinary: "Обычный счёт",
+  savings: "Накопительный счёт",
+  foreign: "Иностранный счёт",
+};
+const currencyOptions: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
+const formatMoney = (value: string, currency: Currency = "RUB") =>
+  new Intl.NumberFormat("ru-RU", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value || 0));
 
 function Accounts() {
   const [items, setItems] = useState<Account[]>([]);
+  const [products, setProducts] = useState<Record<number, Product[]>>({});
   const [name, setName] = useState("");
-  const [type, setType] = useState<Account["type"]>("bank");
+  const [structureType, setStructureType] = useState<StructureType>("ordinary");
+  const [currency, setCurrency] = useState<Currency>("RUB");
   const [balance, setBalance] = useState("0");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editType, setEditType] = useState<Account["type"]>("bank");
-  const [editBalance, setEditBalance] = useState("0");
+  const [productAccountId, setProductAccountId] = useState<number | null>(null);
+  const [productName, setProductName] = useState("");
+  const [productType, setProductType] = useState<Product["type"]>("debit_card");
+  const [productBalance, setProductBalance] = useState("0");
+  const [creditLimit, setCreditLimit] = useState("0");
+  const [creditDebt, setCreditDebt] = useState("0");
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const load = async () => {
     try {
       const response = await fetch("/api/accounts");
       if (!response.ok) throw new Error("Не удалось загрузить счета");
-      setItems(await response.json());
+      const accounts: Account[] = await response.json();
+      setItems(accounts);
+      const productPairs = await Promise.all(accounts
+        .filter((account) => account.structureType === "ordinary")
+        .map(async (account) => {
+          const result = await fetch(`/api/products?accountId=${account.id}`);
+          if (!result.ok) throw new Error("Не удалось загрузить банковские продукты");
+          return [account.id, await result.json() as Product[]] as const;
+        }));
+      setProducts(Object.fromEntries(productPairs));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка загрузки");
     } finally {
@@ -47,11 +81,9 @@ function Accounts() {
     }
   };
 
-  useEffect(() => {
-    void load();
-  }, []);
+  useEffect(() => { void load(); }, []);
 
-  const create = async () => {
+  const createAccount = async () => {
     setError("");
     setSaving(true);
     try {
@@ -60,16 +92,18 @@ function Accounts() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
-          type,
-          initialBalance: balance.replace(",", "."),
+          type: structureType === "savings" ? "savings" : "bank",
+          structureType,
+          currency: structureType === "foreign" ? currency : "RUB",
+          initialBalance: structureType === "ordinary" ? "0" : balance.replace(",", "."),
         }),
       });
       const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Не удалось создать счёт");
-      setItems((old) => [...old, data]);
+      if (!response.ok) throw new Error(data.error || "Не удалось создать счёт");
       setName("");
       setBalance("0");
+      await load();
+      if (structureType === "ordinary") setProductAccountId(data.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка создания счёта");
     } finally {
@@ -77,254 +111,178 @@ function Accounts() {
     }
   };
 
-  const beginEdit = (item: Account) => {
-    setEditingId(item.id);
-    setEditName(item.name);
-    setEditType(item.type);
-    setEditBalance(item.initialBalance);
+  const resetProductForm = () => {
+    setProductAccountId(null);
+    setEditingProduct(null);
+    setProductName("");
+    setProductType("debit_card");
+    setProductBalance("0");
+    setCreditLimit("0");
+    setCreditDebt("0");
   };
 
-  const saveEdit = async () => {
-    if (editingId === null) return;
+  const saveProduct = async () => {
+    if (productAccountId === null) return;
     setError("");
+    setSaving(true);
     try {
-      const response = await fetch(`/api/accounts/${editingId}`, {
-        method: "PATCH",
+      const payload = {
+        accountId: productAccountId,
+        name: productName,
+        type: productType,
+        initialBalance: productType === "debit_card" ? productBalance.replace(",", ".") : "0",
+        creditLimit: productType === "credit_card" ? creditLimit.replace(",", ".") : "0",
+        creditDebt: productType === "credit_card" ? creditDebt.replace(",", ".") : "0",
+      };
+      const response = await fetch(editingProduct ? `/api/products/${editingProduct.id}` : "/api/products", {
+        method: editingProduct ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: editName,
-          type: editType,
-          initialBalance: editBalance.replace(",", "."),
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Не удалось обновить счёт");
-      setItems((old) => old.map((item) => (item.id === data.id ? data : item)));
-      setEditingId(null);
+      if (!response.ok) throw new Error(data.error || "Не удалось сохранить продукт");
+      resetProductForm();
+      await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка обновления счёта");
+      setError(e instanceof Error ? e.message : "Ошибка сохранения продукта");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const removeAccount = async (id: number) => {
-    setError("");
+  const beginEditProduct = (product: Product) => {
+    setEditingProduct(product);
+    setProductAccountId(product.accountId);
+    setProductName(product.name);
+    setProductType(product.type);
+    setProductBalance(product.initialBalance);
+    setCreditLimit(product.creditLimit);
+    setCreditDebt(product.creditDebt);
+  };
+
+  const deleteProduct = async (id: number) => {
     try {
-      const response = await fetch(`/api/accounts/${id}`, { method: "DELETE" });
+      const response = await fetch(`/api/products/${id}`, { method: "DELETE" });
       const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Не удалось удалить счёт");
-      setItems((old) => old.filter((item) => item.id !== id));
+      if (!response.ok) throw new Error(data.error || "Не удалось удалить продукт");
+      setConfirmDeleteId(null);
+      await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка удаления счёта");
+      setError(e instanceof Error ? e.message : "Ошибка удаления продукта");
     }
   };
 
-  const totalCents = items.reduce((sum, item) => {
-    const negative = item.currentBalance.startsWith("-");
-    const [wholePart, fractionPart = ""] = item.currentBalance
-      .replace("-", "")
-      .split(".");
-    const value =
-      BigInt(wholePart) * 100n + BigInt((fractionPart + "00").slice(0, 2));
-    return sum + (negative ? -value : value);
-  }, 0n);
-  const absoluteCents = totalCents < 0n ? -totalCents : totalCents;
-  const totalText =
-    (totalCents < 0n ? "−" : "") +
-    new Intl.NumberFormat("ru-RU").format(absoluteCents / 100n) +
-    "," +
-    (absoluteCents % 100n).toString().padStart(2, "0") +
-    " ₽";
+  const rubleTotal = useMemo(() => items
+    .filter((item) => item.status === "active" && item.currency === "RUB")
+    .reduce((sum, item) => {
+      if (item.structureType === "ordinary") {
+        return sum + (products[item.id] || []).reduce((productSum, product) => {
+          const [whole, fraction = ""] = product.currentBalance.split(".");
+          return productSum + BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
+        }, 0n);
+      }
+      const [whole, fraction = ""] = item.currentBalance.split(".");
+      return sum + BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
+    }, 0n), [items, products]);
+  const rubleTotalText = formatMoney((Number(rubleTotal / 100n) + Number(rubleTotal % 100n) / 100).toFixed(2));
 
   return (
     <div className="pure-page" style={{ padding: 16 }}>
-      <PageHeading title="Счета" subtitle="Ваши деньги в одном месте" />
+      <PageHeading title="Счета" subtitle="Банковские счета, продукты и накопления" />
       <div className="pure-grid two">
-        <Panel
-          title="Общий баланс"
-          subtitle="Сумма текущих остатков на всех ваших счетах"
-        >
-          <div style={{ fontSize: 30, fontWeight: 700 }}>{totalText}</div>
-          <p className="muted" style={{ fontSize: 11 }}>
-            {items.length} {items.length === 1 ? "счёт" : "счетов"}
-          </p>
+        <Panel title="Общий баланс в рублях" subtitle="Иностранные счета пока отображаются отдельно">
+          <div style={{ fontSize: 30, fontWeight: 700 }}>{rubleTotalText}</div>
+          <p className="muted" style={{ fontSize: 11 }}>{items.filter((item) => item.status === "active").length} активных счетов</p>
         </Panel>
-        <Panel
-          title="Добавить счёт"
-          subtitle="Укажите баланс на момент подключения к Fluxora"
-        >
-          <label className="form-label">
-            Название
-            <input
-              className="pure-input"
-              value={name}
-              maxLength={100}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Например, Основная карта"
-            />
+        <Panel title="Добавить счёт" subtitle="Выберите структуру нового счёта">
+          <label className="form-label">Название
+            <input className="pure-input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Например, СберБанк" />
           </label>
-          <label className="form-label" style={{ marginTop: 12 }}>
-            Тип
-            <select
-              className="pure-select"
-              value={type}
-              onChange={(e) => setType(e.target.value as Account["type"])}
-            >
-              {Object.entries(accountTypes).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
+          <label className="form-label" style={{ marginTop: 12 }}>Тип счёта
+            <select className="pure-select" value={structureType} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); if (next !== "foreign") setCurrency("RUB"); }}>
+              <option value="ordinary">Обычный</option>
+              <option value="savings">Накопительный</option>
+              <option value="foreign">Иностранный</option>
             </select>
           </label>
-          <label className="form-label" style={{ marginTop: 12 }}>
-            Начальный баланс, ₽
-            <input
-              className="pure-input"
-              inputMode="decimal"
-              value={balance}
-              onChange={(e) => setBalance(e.target.value)}
-              placeholder="0.00"
-            />
-          </label>
-          <button
-            type="button"
-            className="pure-button"
-            style={{ marginTop: 14 }}
-            disabled={
-              saving ||
-              !name.trim() ||
-              !/^-?(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance)
-            }
-            onClick={() => void create()}
-          >
-            <Plus size={16} />
-            {saving ? "Сохранение…" : "Добавить счёт"}
+          {structureType === "foreign" && <label className="form-label" style={{ marginTop: 12 }}>Валюта
+            <select className="pure-select" value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
+              {currencyOptions.filter((value) => value !== "RUB").map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>}
+          {structureType !== "ordinary" && <label className="form-label" style={{ marginTop: 12 }}>Начальный баланс, {currency}
+            <input className="pure-input" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0.00" />
+          </label>}
+          {structureType === "ordinary" && <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>После создания счёта вы сможете добавить до пяти дебетовых и кредитных продуктов.</p>}
+          <button type="button" className="pure-button" style={{ marginTop: 14 }} disabled={saving || !name.trim() || (structureType !== "ordinary" && !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance))} onClick={() => void createAccount()}>
+            <Plus size={16} />{saving ? "Сохранение…" : "Добавить счёт"}
           </button>
         </Panel>
       </div>
       <div style={{ marginTop: 16 }}>
-        <Panel
-          title="Мои счета"
-          subtitle="Текущие остатки и начальные балансы в рублях"
-        >
-          {loading ? (
-            <div className="empty-note">Загружаем счета…</div>
-          ) : items.length === 0 ? (
-            <div className="empty-note">
-              Счетов пока нет. Создайте первый, чтобы начать вести баланс.
-            </div>
-          ) : (
+        <Panel title="Мои счета" subtitle="Остатки продуктов и отдельных накопительных счетов">
+          {loading ? <div className="empty-note">Загружаем счета…</div> : items.length === 0 ? <div className="empty-note">Счетов пока нет. Создайте первый, чтобы начать вести баланс.</div> : (
             <div className="transaction-list">
-              {items.map((item) => (
-                <div className="transaction-row" key={item.id}>
-                  <span className="transaction-icon mint">
-                    <WalletCards size={16} />
-                  </span>
-                  {editingId === item.id ? (
-                    <div
-                      className="transaction-copy"
-                      style={{ display: "grid", gap: 6 }}
-                    >
-                      <input
-                        className="pure-input"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        aria-label="Название счёта"
-                      />
-                      <select
-                        className="pure-select"
-                        value={editType}
-                        onChange={(e) =>
-                          setEditType(e.target.value as Account["type"])
-                        }
-                      >
-                        {Object.entries(accountTypes).map(([key, label]) => (
-                          <option key={key} value={key}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        className="pure-input"
-                        value={editBalance}
-                        onChange={(e) => setEditBalance(e.target.value)}
-                        aria-label="Начальный баланс"
-                      />
-                      <div className="form-row">
-                        <button
-                          type="button"
-                          className="pure-button"
-                          onClick={() => void saveEdit()}
-                        >
-                          Сохранить
-                        </button>
-                        <button
-                          type="button"
-                          className="pure-button ghost"
-                          onClick={() => setEditingId(null)}
-                        >
-                          Отмена
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <span className="transaction-copy">
-                        <strong>{item.name}</strong>
-                        <small>{accountTypes[item.type]}</small>
+              {items.map((account) => {
+                const accountProducts = products[account.id] || [];
+                const productTotal = accountProducts.reduce((sum, product) => sum + Number(product.currentBalance), 0);
+                return <div key={account.id} style={{ padding: "14px 0", borderBottom: "1px solid var(--border, rgba(148,163,184,.16))" }}>
+                  <div className="transaction-row" style={{ border: 0 }}>
+                    <span className="transaction-icon mint"><WalletCards size={16} /></span>
+                    <span className="transaction-copy"><strong>{account.name}</strong><small>{structureLabels[account.structureType]} · {account.currency}</small></span>
+                    <strong className="transaction-amount" style={{ fontSize: 18 }}>{formatMoney(account.structureType === "ordinary" ? productTotal.toFixed(2) : account.currentBalance, account.currency)}</strong>
+                  </div>
+                  {account.structureType === "ordinary" && <div style={{ margin: "8px 0 0 44px" }}>
+                    {accountProducts.map((product) => <div key={product.id} className="transaction-row" style={{ padding: "8px 0" }}>
+                      <span className="transaction-icon"><CreditCard size={15} /></span>
+                      <span className="transaction-copy"><strong>{product.name}</strong><small>{product.type === "credit_card" ? "Кредитная карта" : "Дебетовая карта"}</small></span>
+                      <span style={{ textAlign: "right" }}>
+                        <strong className="transaction-amount">{formatMoney(product.currentBalance)}</strong>
+                        {product.type === "credit_card" && <small style={{ display: "block", color: Number(product.creditDebt) > 0 ? "#f87171" : "var(--muted)" }}>Задолженность: {formatMoney(product.creditDebt)} · Доступно: {formatMoney(product.availableCredit)}</small>}
                       </span>
-                      <strong
-                        className="transaction-amount"
-                        style={{ fontSize: 18 }}
-                      >
-                        {item.currentBalance} ₽
-                      </strong>
-                      <span className="transaction-date">
-                        Начальный: {item.initialBalance} ₽
-                      </span>
-                      <div className="form-row">
-                        <button
-                          type="button"
-                          className="pure-button secondary"
-                          onClick={() => beginEdit(item)}
-                        >
-                          Изменить
-                        </button>
-                        <button
-                          type="button"
-                          className="pure-button ghost"
-                          onClick={() => setConfirmDeleteId(item.id)}
-                        >
-                          Удалить
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              ))}
+                      <button type="button" className="pure-button ghost" aria-label="Изменить продукт" onClick={() => beginEditProduct(product)}><Pencil size={14} /></button>
+                      <button type="button" className="pure-button ghost" aria-label="Удалить продукт" onClick={() => setConfirmDeleteId(product.id)}><Trash2 size={14} /></button>
+                    </div>)}
+                    {accountProducts.length === 0 && <p className="muted" style={{ fontSize: 12 }}>В этом счёте пока нет продуктов.</p>}
+                    <button type="button" className="pure-button secondary" style={{ marginTop: 8 }} onClick={() => { resetProductForm(); setProductAccountId(account.id); }}><Plus size={14} /> Добавить продукт ({accountProducts.length}/5)</button>
+                  </div>}
+                </div>;
+              })}
             </div>
           )}
         </Panel>
       </div>
-      {confirmDeleteId !== null && (
-        <ConfirmPopover
-          title="Удалить счёт?"
-          message="Его история операций также будет удалена."
-          onCancel={() => setConfirmDeleteId(null)}
-          onConfirm={() => {
-            const id = confirmDeleteId;
-            setConfirmDeleteId(null);
-            void removeAccount(id);
-          }}
-        />
-      )}
-      {error && (
-        <p role="alert" style={{ color: "#f87171", fontSize: 12 }}>
-          {error}
-        </p>
-      )}
+      {productAccountId !== null && <div style={{ marginTop: 16 }}>
+        <Panel title={editingProduct ? "Изменить продукт" : "Новый продукт"} subtitle="Дебетовая карта хранит собственный остаток, кредитная карта отдельно хранит долг и лимит">
+          <div className="pure-grid two">
+            <label className="form-label">Название
+              <input className="pure-input" value={productName} maxLength={100} onChange={(e) => setProductName(e.target.value)} placeholder="Например, Карта Platinum" />
+            </label>
+            <label className="form-label">Тип продукта
+              <select className="pure-select" value={productType} onChange={(e) => setProductType(e.target.value as Product["type"])}>
+                <option value="debit_card">Дебетовая карта</option>
+                <option value="credit_card">Кредитная карта</option>
+              </select>
+            </label>
+            {productType === "debit_card" ? <label className="form-label">Начальный баланс, ₽
+              <input className="pure-input" value={productBalance} onChange={(e) => setProductBalance(e.target.value)} inputMode="decimal" />
+            </label> : <>
+              <label className="form-label">Кредитный лимит, ₽
+                <input className="pure-input" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} inputMode="decimal" />
+              </label>
+              <label className="form-label">Текущая задолженность, ₽
+                <input className="pure-input" value={creditDebt} onChange={(e) => setCreditDebt(e.target.value)} inputMode="decimal" />
+              </label>
+            </>}
+          </div>
+          <div className="form-row" style={{ marginTop: 14 }}>
+            <button type="button" className="pure-button" disabled={saving || !productName.trim()} onClick={() => void saveProduct()}>{saving ? "Сохранение…" : "Сохранить продукт"}</button>
+            <button type="button" className="pure-button ghost" onClick={resetProductForm}>Отмена</button>
+          </div>
+        </Panel>
+      </div>}
+      {confirmDeleteId !== null && <ConfirmPopover title="Удалить продукт?" message="Если у продукта есть история операций, удалить его не получится." onCancel={() => setConfirmDeleteId(null)} onConfirm={() => void deleteProduct(confirmDeleteId)} />}
+      {error && <p role="alert" style={{ color: "#f87171", fontSize: 12 }}>{error}</p>}
     </div>
   );
 }
