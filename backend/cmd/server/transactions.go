@@ -183,10 +183,6 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	if sourceStructure == "ordinary" && sourceProductID == nil { return "Для операции по обычному счёту выберите банковский продукт" }
 	if sourceStructure != "ordinary" && sourceProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
 	if destinationAccountID == nil { return "" }
-	var destinationStructure, destinationCurrency string
-	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", *destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency); err != nil {
-		return "Счёт получения не найден"
-	}
 	if operationType == "transfer" && sourceCurrency != "RUB" && strings.Trim(bankFee, "0.") != "" { return "Комиссия указывается в рублях. Для перевода из иностранной валюты используйте обмен валют." }
 	if operationType == "exchange" {
 		if sourceCurrency == destinationCurrency { return "Для обмена выберите счета в разных валютах" }
