@@ -1201,22 +1201,12 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			if item.Type=="transfer" || item.Type=="debt_payment" || item.Type=="exchange" { destinationAccountID=&item.TransferAccountID }
 			if message:=validateTransactionEndpoints(r.Context(),tx,userID,item.AccountID,productID,destinationAccountID,transferProductID,item.Type,item.Amount,item.BankFee); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
 			if message:=validateProductOperationType(r.Context(),tx,userID,item.Type,productID,transferProductID); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
-			if item.Type=="expense" {
-				isCreditCard:=false
-				if productID!=nil {
-					if err:=tx.QueryRow(r.Context(),"SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2",*productID,userID).Scan(&isCreditCard); err!=nil {
-						http.Error(w,`{"error":"Не удалось проверить банковский продукт импорта"}`,500); return
-					}
-				}
-				if isCreditCard {
-					if err:=ensureCreditLimit(r.Context(),tx,userID,*productID,item.Amount,0); err!=nil { http.Error(w,`{"error":"Покупка превышает доступный кредитный лимит"}`,409); return }
-				} else if err:=validateExchangeSourceBalance(r.Context(),tx,userID,item.AccountID,productID,item.Amount,"0",0); err!=nil {
-					http.Error(w,`{"error":"Недостаточно средств для импортируемого расхода"}`,409); return
-				}
-			}
-			if item.Type=="transfer" {
-				if err:=validateExchangeSourceBalance(r.Context(),tx,userID,item.AccountID,productID,item.Amount,item.BankFee,0); err!=nil {
-					http.Error(w,`{"error":"Недостаточно средств для импортируемого перевода с комиссией"}`,409); return
+			// Imported statements may start mid-history and omit the opening
+			// balance, so do not reject historical debit expenses or transfers
+			// merely because the imported ledger temporarily goes below zero.
+			if item.Type=="expense" && productID!=nil {
+				if err:=ensureCreditLimit(r.Context(),tx,userID,*productID,item.Amount,0); err!=nil {
+					http.Error(w,`{"error":"Покупка превышает доступный кредитный лимит"}`,409); return
 				}
 			}
 			if item.Type=="debt_payment" {
