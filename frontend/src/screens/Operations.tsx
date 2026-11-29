@@ -13,7 +13,7 @@ import "./Pure.css";
 import RecurringPanel from "./RecurringPanel";
 import CSVTools from "./CSVTools";
 
-type OperationType = "income" | "expense" | "transfer";
+type OperationType = "income" | "expense" | "transfer" | "debt_payment";
 type Product = { id: number; accountId: number; name: string; type: "debit_card" | "credit_card" };
 type Account = {
   id: number;
@@ -72,6 +72,7 @@ const typeLabels: Record<OperationType, string> = {
   income: "Доход",
   expense: "Расход",
   transfer: "Перевод",
+  debt_payment: "Погашение задолженности",
 };
 
 function Operations() {
@@ -178,7 +179,7 @@ function Operations() {
             date,
             accountId: Number(accountId),
             transferAccountId:
-              kind === "transfer" ? Number(transferAccountId) : 0,
+              kind === "transfer" || kind === "debt_payment" ? Number(transferAccountId) : 0,
             productId: productId ? Number(productId) : 0,
             transferProductId: kind === "transfer" && transferProductId ? Number(transferProductId) : 0,
             comment,
@@ -307,7 +308,7 @@ function Operations() {
                       value={kind}
                       onChange={(e) => setKind(e.target.value as OperationType)}
                     >
-                      {Object.entries(typeLabels).map(([key, label]) => (
+                      {Object.entries(typeLabels).filter(([key]) => key !== "debt_payment" || kind === "debt_payment").map(([key, label]) => (
                         <option key={key} value={key}>
                           {label}
                         </option>
@@ -379,7 +380,7 @@ function Operations() {
                       </select>
                     </label>
                   )}
-                  {kind === "transfer" && (
+                  {(kind === "transfer" || kind === "debt_payment") && (
                     <label className="form-label">
                       На какой счёт
                       <select
@@ -401,7 +402,7 @@ function Operations() {
                       </select>
                     </label>
                   )}
-                  {kind === "transfer" && accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && (
+                  {(kind === "transfer" || kind === "debt_payment") && accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && (
                     <label className="form-label">
                       Продукт получения
                       <select className="pure-select" value={transferProductId} onChange={(e) => setTransferProductId(e.target.value)}>
@@ -428,8 +429,8 @@ function Operations() {
                       !title.trim() ||
                       !isPositiveAmount(amount) ||
                       (accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && !productId) ||
-                      (kind === "transfer" &&
-                        (!transferAccountId || transferAccountId === accountId ||
+                      ((kind === "transfer" || kind === "debt_payment") &&
+                        (!transferAccountId || (kind === "transfer" && transferAccountId === accountId) ||
                          (accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && !transferProductId)))
                     }
                     onClick={() => void add()}
@@ -502,7 +503,7 @@ function Operations() {
         <div className="transaction-list operations-history-list">
           {paginatedVisible.map((item) => {
             const isIncome = item.type === "income";
-            const isTransfer = item.type === "transfer";
+            const isTransfer = item.type === "transfer" || item.type === "debt_payment";
             const account =
               accounts.find((a) => a.id === item.accountId)?.name || "Счёт";
             const destination = accounts.find(
