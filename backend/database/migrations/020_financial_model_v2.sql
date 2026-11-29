@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS account_products (
     product_type VARCHAR(20) NOT NULL CHECK (product_type IN ('debit_card', 'credit_card')),
     initial_balance NUMERIC(20, 2) NOT NULL DEFAULT 0 CHECK (initial_balance >= 0),
     credit_limit NUMERIC(20, 2) NOT NULL DEFAULT 0 CHECK (credit_limit >= 0),
+    credit_debt NUMERIC(20, 2) NOT NULL DEFAULT 0 CHECK (credit_debt >= 0),
     icon VARCHAR(40) NOT NULL DEFAULT 'credit-card',
     color VARCHAR(20) NOT NULL DEFAULT '#64748b',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
