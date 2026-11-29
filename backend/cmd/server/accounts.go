@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math/big"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -37,6 +38,15 @@ type accountResponse struct {
 	Color          string    `json:"color"`
 	Status         string    `json:"status"`
 	CreatedAt      time.Time `json:"createdAt"`
+}
+
+func accountBalanceNonNegative(initialBalance, ledgerDelta string) bool {
+	initial, ok := new(big.Rat).SetString(initialBalance)
+	if !ok { return false }
+	delta, ok := new(big.Rat).SetString(ledgerDelta)
+	if !ok { return false }
+	initial.Add(initial, delta)
+	return initial.Sign() >= 0
 }
 
 func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
@@ -234,8 +244,19 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			http.Error(w, `{"error":"Неизвестный тип счёта"}`, http.StatusBadRequest)
 			return
 		}
+		if strings.HasPrefix(input.InitialBalance, "-") {
+			http.Error(w, `{"error":"Начальный баланс должен быть неотрицательным"}`, http.StatusBadRequest)
+			return
+		}
+		tx, err := database.Begin(r.Context())
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось начать изменение счёта"}`, http.StatusInternalServerError)
+			return
+		}
+		defer tx.Rollback(r.Context())
+
 		var existingStructure, existingCurrency string
-		if err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", accountID, userID).Scan(&existingStructure, &existingCurrency); err != nil {
+		if err := tx.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&existingStructure, &existingCurrency); err != nil {
 			http.Error(w, `{"error":"Счёт не найден"}`, http.StatusNotFound)
 			return
 		}
@@ -243,15 +264,42 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			http.Error(w, `{"error":"Тип структуры и валюта счёта задаются при создании и не могут быть изменены"}`, http.StatusConflict)
 			return
 		}
+		if existingStructure != "ordinary" {
+			var ledgerDelta string
+			err := tx.QueryRow(r.Context(), `
+				SELECT (
+					COALESCE((SELECT SUM(CASE
+						WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
+						WHEN t.operation_type IN ('expense','debt_payment') AND t.account_id=a.id THEN -t.amount
+						WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee
+						WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+						WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount
+						WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
+						ELSE 0 END) FROM transactions t
+						WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)
+					+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END)
+						FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)
+				)::text
+				FROM accounts a WHERE a.id=$1 AND a.user_id=$2
+			`, accountID, userID).Scan(&ledgerDelta)
+			if err != nil {
+				http.Error(w, `{"error":"Не удалось проверить текущий остаток счёта"}`, http.StatusInternalServerError)
+				return
+			}
+			if !accountBalanceNonNegative(input.InitialBalance, ledgerDelta) {
+				http.Error(w, `{"error":"Изменение начального баланса приведёт к отрицательному остатку счёта"}`, http.StatusConflict)
+				return
+			}
+		}
+
 		var item accountResponse
-		err := database.QueryRow(r.Context(), `
+		err = tx.QueryRow(r.Context(), `
 			UPDATE accounts SET name = $3, account_type = $4, initial_balance = $5::numeric, structure_type = COALESCE(NULLIF($6,''), structure_type), currency = COALESCE(NULLIF($7,''), currency), bank_name = NULLIF($8,''), updated_at = NOW()
 			WHERE id = $1 AND user_id = $2 AND structure_type = $9 AND currency = $10
 			RETURNING id, name, COALESCE(bank_name,''), account_type, initial_balance::text,
 			(initial_balance + COALESCE((SELECT SUM(CASE
 			    WHEN t.operation_type = 'income' AND t.account_id = accounts.id THEN t.amount
-			    WHEN t.operation_type = 'expense' AND t.account_id = accounts.id THEN -t.amount
-			    WHEN t.operation_type = 'debt_payment' AND t.account_id = accounts.id THEN -t.amount
+			    WHEN t.operation_type IN ('expense','debt_payment') AND t.account_id = accounts.id THEN -t.amount
 			    WHEN t.operation_type = 'transfer' AND t.account_id = accounts.id THEN -t.amount - t.bank_fee
 			    WHEN t.operation_type = 'transfer' AND t.transfer_account_id = accounts.id THEN t.amount
 			    WHEN t.operation_type = 'exchange' AND t.account_id = accounts.id THEN -t.source_amount
@@ -265,6 +313,10 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		)
 		if err != nil {
 			http.Error(w, `{"error":"Счёт не найден или не удалось сохранить изменения"}`, http.StatusNotFound)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, `{"error":"Не удалось сохранить изменения счёта"}`, http.StatusInternalServerError)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(item)
