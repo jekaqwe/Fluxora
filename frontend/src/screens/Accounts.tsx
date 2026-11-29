@@ -477,10 +477,11 @@ function Accounts() {
               <input className="pure-input" value={productName} maxLength={100} onChange={(e) => setProductName(e.target.value)} placeholder="Например, Карта Platinum" />
             </label>
             <label className="form-label">Тип продукта
-              <select className="pure-select" value={productType} onChange={(e) => setProductType(e.target.value as Product["type"])}>
+              <select className="pure-select" value={productType} disabled={!!editingProduct} onChange={(e) => setProductType(e.target.value as Product["type"])}>
                 <option value="debit_card">Дебетовая карта</option>
                 <option value="credit_card">Кредитная карта</option>
               </select>
+              {editingProduct && <small style={{ color: "var(--muted)" }}>Тип продукта нельзя изменить после создания.</small>}
             </label>
             {productType === "debit_card" ? <label className="form-label">Начальный баланс, ₽
               <input className="pure-input" value={productBalance} onChange={(e) => setProductBalance(e.target.value)} inputMode="decimal" />
