@@ -147,6 +147,51 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	return ""
 }
 
+func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, amount string, excludeTransactionID int64) error {
+	var structureType string
+	if err := tx.QueryRow(ctx, "SELECT structure_type FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&structureType); err != nil {
+		return fmt.Errorf("исходный счёт не найден")
+	}
+	var available bool
+	if structureType == "ordinary" {
+		if productID == nil { return fmt.Errorf("выберите продукт списания") }
+		var lockedProductID int64
+		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 FOR UPDATE", *productID, accountID, userID).Scan(&lockedProductID); err != nil {
+			return fmt.Errorf("исходный продукт не найден")
+		}
+		err := tx.QueryRow(ctx, `
+			SELECT p.product_type='debit_card' AND
+				(p.initial_balance + COALESCE((SELECT SUM(CASE
+					WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
+					WHEN t.operation_type IN ('expense','debt_payment') AND t.product_id=p.id THEN -t.amount
+					WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount-t.bank_fee
+					WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
+					WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount
+					WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount
+					ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id) AND t.id<>$4),0)
+				 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0)) >= $5::numeric
+			FROM account_products p WHERE p.id=$1 AND p.account_id=$2 AND p.user_id=$3
+		`, *productID, accountID, userID, excludeTransactionID, amount).Scan(&available)
+		if err != nil { return err }
+	} else {
+		err := tx.QueryRow(ctx, `
+			SELECT (a.initial_balance + COALESCE((SELECT SUM(CASE
+				WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
+				WHEN t.operation_type IN ('expense','debt_payment') AND t.account_id=a.id THEN -t.amount
+				WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee
+				WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+				WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount
+				WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
+				ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id) AND t.id<>$3),0)
+			 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)) >= $4::numeric
+			FROM accounts a WHERE a.id=$1 AND a.user_id=$2
+		`, accountID, userID, excludeTransactionID, amount).Scan(&available)
+		if err != nil { return err }
+	}
+	if !available { return fmt.Errorf("недостаточно средств на исходном счёте") }
+	return nil
+}
+
 func prepareExchangeSnapshot(ctx context.Context, tx pgx.Tx, userID int64, sourceAccountID, destinationAccountID int64, amount, bankFee string) (string, string, string, string, string, string, error) {
 	var sourceCurrency, destinationCurrency string
 	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден исходный счёт") }
@@ -341,6 +386,11 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, http.StatusInternalServerError); return
 		}
 		if !idempotencyAlreadyUsed {
+			if input.Type == "exchange" {
+				if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, 0); err != nil {
+					http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict); return
+				}
+			}
 			if input.Type == "debt_payment" {
 				if transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest); return }
 				if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, 0); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
@@ -518,6 +568,11 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
+		}
+		if input.Type == "exchange" {
+			if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, id); err != nil {
+				http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict); return
+			}
 		}
 		if input.Type == "debt_payment" {
 			if transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest); return }
