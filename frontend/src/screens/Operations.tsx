@@ -51,7 +51,7 @@ type Tx = {
 };
 const cents = (value: string) => {
   const negative = value.startsWith("-");
-  const [whole, fraction = ""] = value.replace("-", "").split(".");
+  const [whole, fraction = ""] = value.replace("-", "").replace(",", ".").split(".");
   const result =
     BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
   return negative ? -result : result;
