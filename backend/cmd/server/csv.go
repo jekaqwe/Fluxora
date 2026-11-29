@@ -16,11 +16,17 @@ import (
 )
 
 const (
-	csvTinkoffTypeMapping   = "__tinkoff_type_from_amount__"
+	csvTinkoffTypeMapping = "__tinkoff_type_from_amount__"
+	csvTinkoffAccountAuto = "__tinkoff_account_auto__"
 	csvTinkoffAccountPrefix = "__tinkoff_account_id__:"
 	csvTinkoffProductPrefix = "__tinkoff_product_id__:"
 	csvProductPrefix = "__fluxora_product_id__:"
 	csvTransferProductPrefix = "__fluxora_transfer_product_id__:"
+	csvTinkoffBankValue = "__tinkoff_bank__"
+	csvTinkoffStructureValue = "__tinkoff_structure__"
+	csvTinkoffExternalKeyValue = "__tinkoff_external_key__"
+	csvDefaultProductNameValue = "__default_product_name__"
+	csvDefaultDebitTypeValue = "__default_debit_type__"
 )
 
 type importCSVRow struct {
@@ -33,6 +39,17 @@ type importCSVRow struct {
 	TransferAccountID int64    `json:"transferAccountId"`
 	ProductID int64 `json:"productId"`
 	TransferProductID int64 `json:"transferProductId"`
+	BankName string `json:"bankName"`
+	ExternalAccountKey string `json:"externalAccountKey"`
+	AccountName string `json:"accountName"`
+	AccountStructure string `json:"accountStructure"`
+	Currency string `json:"currency"`
+	InitialBalance string `json:"initialBalance"`
+	ProductName string `json:"productName"`
+	ProductType string `json:"productType"`
+	ProductInitialBalance string `json:"productInitialBalance"`
+	CreditLimit string `json:"creditLimit"`
+	CreditDebt string `json:"creditDebt"`
 	Comment           string   `json:"comment"`
 	Errors            []string `json:"errors"`
 }
@@ -67,12 +84,20 @@ func csvFormat(headers []string) string {
 func csvSuggestedMapping(headers []string) map[string]string {
 	if isTinkoffCSV(headers) {
 		return map[string]string{
-			"date":     "Дата операции",
-			"title":    "Описание",
-			"type":     csvTinkoffTypeMapping,
-			"amount":   "Сумма в валюте счёта",
+			"date": "Дата операции",
+			"title": "Описание",
+			"type": csvTinkoffTypeMapping,
+			"amount": "Сумма в валюте счёта",
 			"category": "Категория по-умолчанию",
-			"comment":  "Сообщение",
+			"comment": "Сообщение",
+			"accountId": csvTinkoffAccountAuto,
+			"accountName": "Имя счёта",
+			"bankName": csvTinkoffBankValue,
+			"externalAccountKey": csvTinkoffExternalKeyValue,
+			"accountStructure": csvTinkoffStructureValue,
+			"currency": "Валюта счёта",
+			"productName": csvDefaultProductNameValue,
+			"productType": csvDefaultDebitTypeValue,
 		}
 	}
 
@@ -86,7 +111,18 @@ func csvSuggestedMapping(headers []string) map[string]string {
 		"productId":         {"productid", "product", "продукт", "продуктid", "карта", "картаid"},
 		"transferAccountId": {"transferaccountid", "transferaccount", "счетперевода", "счётперевода", "счетполучения", "счётполучения"},
 		"transferProductId": {"transferproductid", "transferproduct", "продуктполучения", "картаполучения"},
-		"comment":           {"comment", "note", "комментарий", "примечание"},
+		"comment": {"comment", "note", "комментарий", "примечание"},
+		"bankName": {"bank", "bankname", "банк", "названиебанка"},
+		"externalAccountKey": {"externalaccountkey", "accountnumber", "счетномер", "счётномер", "номерсчета", "номерсчета"},
+		"accountName": {"accountname", "счетназвание", "счётназвание", "имясчета", "названиесчета", "названиесчёта"},
+		"accountStructure": {"accounttype", "structuretype", "типсчета", "типсчёта", "структурасчета", "структурасчёта"},
+		"currency": {"currency", "accountcurrency", "валюта", "валюта счета", "валюта счёта"},
+		"initialBalance": {"initialbalance", "openingbalance", "начальныйбаланс", "остатокначало"},
+		"productName": {"productname", "cardname", "названиепродукта", "названиекарты"},
+		"productType": {"producttype", "cardtype", "типпродукта", "типкарты"},
+		"productInitialBalance": {"productinitialbalance", "начальныйбаланспродукта"},
+		"creditLimit": {"creditlimit", "кредитныйлимит"},
+		"creditDebt": {"creditdebt", "кредитнаязадолженность", "долгпокредитке"},
 	}
 	normalized := make(map[string]string, len(headers))
 	for _, header := range headers {
@@ -172,8 +208,8 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		indexes[header] = i
 	}
 
-	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment"}
-	required := map[string]bool{"date": true, "title": true, "type": true, "amount": true, "category": true, "accountId": true}
+	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt"}
+	required := map[string]bool{"date": true, "title": true, "type": true, "amount": true, "category": true}
 	resolved := make(map[string]int, len(fields))
 	special := make(map[string]string)
 	for _, field := range fields {
@@ -185,6 +221,30 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			continue
 		}
 		if field == "type" && tinkoff && source == csvTinkoffTypeMapping {
+			special[field] = source
+			continue
+		}
+		if field == "accountId" && tinkoff && (source == csvTinkoffAccountAuto || strings.HasPrefix(source, csvTinkoffAccountPrefix)) {
+			special[field] = source
+			continue
+		}
+		if field == "bankName" && tinkoff && source == csvTinkoffBankValue {
+			special[field] = source
+			continue
+		}
+		if field == "accountStructure" && tinkoff && source == csvTinkoffStructureValue {
+			special[field] = source
+			continue
+		}
+		if field == "externalAccountKey" && tinkoff && source == csvTinkoffExternalKeyValue {
+			special[field] = source
+			continue
+		}
+		if field == "productName" && tinkoff && source == csvDefaultProductNameValue {
+			special[field] = source
+			continue
+		}
+		if field == "productType" && tinkoff && source == csvDefaultDebitTypeValue {
 			special[field] = source
 			continue
 		}
@@ -212,7 +272,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			return nil, 0, fmt.Errorf("Для Tinkoff тип операции должен определяться по знаку суммы")
 		}
 		if special["accountId"] == "" {
-			return nil, 0, fmt.Errorf("Выберите счёт Fluxora для импорта Tinkoff")
+			return nil, 0, fmt.Errorf("Выберите автоматическое создание счёта или существующий счёт Fluxora")
 		}
 	}
 
