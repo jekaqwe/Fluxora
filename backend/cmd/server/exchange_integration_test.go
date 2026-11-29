@@ -464,6 +464,25 @@ func TestExchangeAPIIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	processOneRecurring(context.Background(), database, recurringItem.ID, time.Now().UTC().Truncate(24*time.Hour))
+
+	var recurringTransactionID int64
+	if err := database.QueryRow(context.Background(), "SELECT transaction_id FROM recurring_occurrences WHERE recurring_id=$1 AND status='confirmed' AND transaction_id IS NOT NULL ORDER BY occurrence_date DESC LIMIT 1", recurringItem.ID).Scan(&recurringTransactionID); err != nil {
+		t.Fatal(err)
+	}
+	deleteRecurringTransactionRequest := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/transactions/%d", recurringTransactionID), nil)
+	deleteRecurringTransactionRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	deleteRecurringTransactionResponse := httptest.NewRecorder()
+	transactionItemHandler(deleteRecurringTransactionResponse, deleteRecurringTransactionRequest, database)
+	if deleteRecurringTransactionResponse.Code != http.StatusOK {
+		t.Fatalf("delete recurring transaction: status %d, body %s", deleteRecurringTransactionResponse.Code, deleteRecurringTransactionResponse.Body.String())
+	}
+	var skippedOccurrence bool
+	if err := database.QueryRow(context.Background(), "SELECT status='skipped' AND transaction_id IS NULL FROM recurring_occurrences WHERE recurring_id=$1 AND occurrence_date=CURRENT_DATE", recurringItem.ID).Scan(&skippedOccurrence); err != nil {
+		t.Fatal(err)
+	}
+	if !skippedOccurrence {
+		t.Fatal("deleting a recurring transaction did not mark its occurrence skipped")
+	}
 	recurringProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, secondDebtProductID))
 	if err != nil {
 		t.Fatal(err)
