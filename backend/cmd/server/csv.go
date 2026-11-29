@@ -410,7 +410,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			Date: dateValue, Title: value("title"), Type: kind, Amount: amount,
 			Category: value("category"), AccountID: accountID, TransferAccountID: transferID,
 			ProductID: productID, TransferProductID: transferProductID, Comment: value("comment"),
-			BankFee: normalizeImportAmount(value("bankFee"), false), SourceAmount: normalizeImportAmount(value("sourceAmount"), false), DestinationAmount: normalizeImportAmount(value("destinationAmount"), false), ExchangeRate: normalizeImportAmount(value("exchangeRate"), false), SourceCurrency: strings.ToUpper(value("sourceCurrency")), DestinationCurrency: strings.ToUpper(value("destinationCurrency")), ExchangeRateDate: value("exchangeRateDate"),
+			BankFee: func() string { v := normalizeImportAmount(value("bankFee"), false); if v == "" { return "0" }; return v }(), SourceAmount: normalizeImportAmount(value("sourceAmount"), false), DestinationAmount: normalizeImportAmount(value("destinationAmount"), false), ExchangeRate: normalizeImportAmount(value("exchangeRate"), false), SourceCurrency: strings.ToUpper(value("sourceCurrency")), DestinationCurrency: strings.ToUpper(value("destinationCurrency")), ExchangeRateDate: value("exchangeRateDate"),
 			BankName: bankName, ExternalAccountKey: externalAccountKey, AccountName: accountName,
 			AccountStructure: accountStructure, Currency: currency,
 			InitialBalance: normalizeImportAmount(value("initialBalance"), false),
@@ -466,6 +466,11 @@ func normalizeImportedProductType(value string) string {
 	default:
 		return ""
 	}
+}
+
+func hasNonZeroFraction(value string) bool {
+	parts := strings.SplitN(strings.TrimSpace(value), ".", 2)
+	return len(parts) == 2 && strings.Trim(parts[1], "0") != ""
 }
 
 func normalizeImportAmount(value string, absolute bool) string {
