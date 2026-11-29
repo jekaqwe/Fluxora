@@ -18,6 +18,7 @@ import (
 const (
 	csvTinkoffTypeMapping   = "__tinkoff_type_from_amount__"
 	csvTinkoffAccountPrefix = "__tinkoff_account_id__:"
+	csvTinkoffProductPrefix = "__tinkoff_product_id__:"
 )
 
 type importCSVRow struct {
@@ -28,6 +29,8 @@ type importCSVRow struct {
 	Category          string   `json:"category"`
 	AccountID         int64    `json:"accountId"`
 	TransferAccountID int64    `json:"transferAccountId"`
+	ProductID int64 `json:"productId"`
+	TransferProductID int64 `json:"transferProductId"`
 	Comment           string   `json:"comment"`
 	Errors            []string `json:"errors"`
 }
@@ -165,7 +168,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		indexes[header] = i
 	}
 
-	fields := []string{"date", "title", "type", "amount", "category", "accountId", "transferAccountId", "comment"}
+	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment"}
 	required := map[string]bool{"date": true, "title": true, "type": true, "amount": true, "category": true, "accountId": true}
 	resolved := make(map[string]int, len(fields))
 	special := make(map[string]string)
@@ -182,6 +185,10 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			continue
 		}
 		if field == "accountId" && tinkoff && strings.HasPrefix(source, csvTinkoffAccountPrefix) {
+			special[field] = source
+			continue
+		}
+		if field == "productId" && tinkoff && strings.HasPrefix(source, csvTinkoffProductPrefix) {
 			special[field] = source
 			continue
 		}
@@ -275,6 +282,13 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			accountID, _ = strconv.ParseInt(value("accountId"), 10, 64)
 		}
 		transferID, _ := strconv.ParseInt(value("transferAccountId"), 10, 64)
+		productID := int64(0)
+		if source := special["productId"]; source != "" {
+			productID, _ = strconv.ParseInt(strings.TrimPrefix(source, csvTinkoffProductPrefix), 10, 64)
+		} else {
+			productID, _ = strconv.ParseInt(value("productId"), 10, 64)
+		}
+		transferProductID, _ := strconv.ParseInt(value("transferProductId"), 10, 64)
 
 		if len(rows) >= 5000 {
 			return nil, skipped, fmt.Errorf("Файл содержит больше 5000 строк")
@@ -287,6 +301,8 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			Category:          value("category"),
 			AccountID:         accountID,
 			TransferAccountID: transferID,
+			ProductID: productID,
+			TransferProductID: transferProductID,
 			Comment:           value("comment"),
 			Errors:            []string{},
 		})
@@ -327,7 +343,7 @@ func validateImportRow(row *importCSVRow) {
 	if row.Title == "" || len([]rune(row.Title)) > 160 {
 		row.Errors = append(row.Errors, "Некорректное название")
 	}
-	if row.Type != "income" && row.Type != "expense" && row.Type != "transfer" {
+	if row.Type != "income" && row.Type != "expense" && row.Type != "transfer" && row.Type != "debt_payment" {
 		row.Errors = append(row.Errors, "Неизвестный тип")
 	}
 	if !accountAmountPattern.MatchString(row.Amount) || strings.HasPrefix(row.Amount, "-") || strings.Trim(row.Amount, "0.") == "" {
@@ -339,10 +355,13 @@ func validateImportRow(row *importCSVRow) {
 	if row.AccountID <= 0 {
 		row.Errors = append(row.Errors, "Не указан счёт")
 	}
-	if row.Type == "transfer" && (row.TransferAccountID <= 0 || row.TransferAccountID == row.AccountID) {
+	if row.Type == "transfer" && row.TransferAccountID <= 0 {
 		row.Errors = append(row.Errors, "Некорректный счёт перевода")
 	}
-	if row.Type != "transfer" && row.TransferAccountID != 0 {
+	if row.Type == "debt_payment" && (row.TransferAccountID <= 0 || row.ProductID <= 0 || row.TransferProductID <= 0) {
+		row.Errors = append(row.Errors, "Для погашения долга выберите оба продукта")
+	}
+	if row.Type != "transfer" && row.Type != "debt_payment" && row.TransferAccountID != 0 {
 		row.Errors = append(row.Errors, "Второй счёт допустим только для перевода")
 	}
 	if len([]rune(row.Comment)) > 1000 {
@@ -476,7 +495,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				}
 			}
 			if len(row.Errors) == 0 {
-				fingerprint := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d|%s", row.Date, strings.ToLower(row.Title), row.Type, normalizeCSVAmount(row.Amount), strings.ToLower(row.Category), row.AccountID, row.TransferAccountID, row.Comment)
+				fingerprint := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d|%d|%d|%s", row.Date, strings.ToLower(row.Title), row.Type, normalizeCSVAmount(row.Amount), strings.ToLower(row.Category), row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment)
 				if _, ok := seenRows[fingerprint]; ok {
 					row.Errors = append(row.Errors, "Повтор этой строки в CSV-файле")
 				} else {
