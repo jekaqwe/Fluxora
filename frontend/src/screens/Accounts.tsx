@@ -40,6 +40,7 @@ const structureLabels: Record<StructureType, string> = {
   foreign: "Иностранный счёт",
 };
 const currencyOptions: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
+const hasNonZeroFraction = (value: string) => /[1-9]/.test(value.replace(",", ".").split(".")[1] || "");
 const parseCents = (value: string) => {
   const negative = value.startsWith("-");
   const [whole, fraction = ""] = value.replace("-", "").split(".");
@@ -371,11 +372,12 @@ function Accounts() {
             </select>
           </label>}
           {structureType !== "ordinary" && <label className="form-label" style={{ marginTop: 12 }}>Начальный баланс, {currency}
-            <input className="pure-input" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0.00" />
+            <input className="pure-input" inputMode={currency === "JPY" ? "numeric" : "decimal"} value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0.00" />
+            {currency === "JPY" && hasNonZeroFraction(balance) && <small className="negative">Для JPY допускается только целый баланс.</small>}
           </label>}
           {structureType === "ordinary" && <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>После создания счёта вы сможете добавить до пяти дебетовых и кредитных продуктов.</p>}
           <div className="form-row" style={{ marginTop: 14 }}>
-            <button type="button" className="pure-button" disabled={saving || !name.trim() || (structureType !== "ordinary" && !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance))} onClick={() => void saveAccount()}>
+            <button type="button" className="pure-button" disabled={saving || !name.trim() || (structureType !== "ordinary" && (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance) || (currency === "JPY" && hasNonZeroFraction(balance)))} onClick={() => void saveAccount()}>
               {saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : "Добавить счёт"}
             </button>
             {editingAccount && <button type="button" className="pure-button ghost" onClick={resetAccountForm}>Отмена</button>}
