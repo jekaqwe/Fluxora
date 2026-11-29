@@ -80,6 +80,12 @@ type importCSVRow struct {
 	Errors            []string `json:"errors"`
 }
 
+func csvRowFingerprint(row importCSVRow) string {
+	row.Errors = nil
+	encoded, _ := json.Marshal(row)
+	return string(encoded)
+}
+
 func csvHeaderKey(value string) string {
 	value = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(value)), "ё", "е")
 	replacer := strings.NewReplacer(" ", "", "_", "", "-", "", ".", "")
@@ -1107,7 +1113,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				if err:=database.QueryRow(r.Context(),`SELECT EXISTS(SELECT 1 FROM cash_wallet_movements WHERE user_id=$1 AND operation_date=$2 AND lower(title)=lower($3) AND movement_type=$4 AND amount=$5::numeric AND account_id=$6 AND product_id IS NOT DISTINCT FROM NULLIF($7,0)::bigint)`,userID,date,row.Title,strings.TrimPrefix(row.Type,"cash_"),row.Amount,row.AccountID,row.ProductID).Scan(&duplicate); err!=nil { row.Errors=append(row.Errors,"Не удалось проверить движения наличных") } else if duplicate { row.Errors=append(row.Errors,"Такое движение наличных уже существует") }
 			}
 			if len(row.Errors) == 0 {
-				fingerprint := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d|%d|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", row.Date, strings.ToLower(row.Title), row.Type, normalizeCSVAmount(row.Amount), strings.ToLower(row.Category), row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment, strings.ToLower(row.BankName), strings.ToLower(row.AccountName), row.Currency, strings.ToLower(row.TransferBankName), strings.ToLower(row.TransferAccountName), row.TransferCurrency, strings.ToLower(row.TransferProductName), strings.ToLower(row.ProductName), row.ProductType, row.ProductInitialBalance, row.CashInitialBalance, strings.ToLower(row.ExternalAccountKey))
+				fingerprint := csvRowFingerprint(row)
 				if _, ok := seenRows[fingerprint]; ok {
 					row.Errors = append(row.Errors, "Повтор этой строки в CSV-файле")
 				} else {
