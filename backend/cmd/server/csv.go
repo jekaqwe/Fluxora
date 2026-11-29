@@ -839,7 +839,6 @@ func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, u
 	if err := database.QueryRow(ctx, `
 		SELECT structure_type,currency FROM accounts
 		WHERE id=$1 AND user_id=$2 AND status='active'
-		FOR UPDATE
 	`, accountID, userID).Scan(&structure, &currency); err != nil {
 		return fmt.Errorf("Для движения наличных нужен активный счёт")
 	}
@@ -855,7 +854,6 @@ func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, u
 		if err := database.QueryRow(ctx, `
 			SELECT product_type FROM account_products
 			WHERE id=$1 AND account_id=$2 AND user_id=$3
-			FOR UPDATE
 		`, productID, accountID, userID).Scan(&productType); err != nil {
 			return fmt.Errorf("Дебетовая карта не найдена в выбранном счёте")
 		}
@@ -1144,18 +1142,9 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				}
 			}
 			if len(row.Errors) == 0 && (row.Type == "cash_withdrawal" || row.Type == "cash_deposit") {
-				structure, currency, productType := row.AccountStructure, row.Currency, row.ProductType
-				if row.AccountID > 0 {
-					if err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", row.AccountID, userID).Scan(&structure,&currency); err != nil { row.Errors=append(row.Errors,"Счёт движения наличных не найден") }
+				if err := validateCSVCashMovementAccount(r.Context(), database, userID, row.AccountID, row.ProductID); err != nil {
+					row.Errors = append(row.Errors, err.Error())
 				}
-				if len(row.Errors)==0 && (currency!="RUB" || (structure!="ordinary" && structure!="savings")) { row.Errors=append(row.Errors,"Наличные можно перемещать только через рублёвый дебетовый или накопительный счёт") }
-				if len(row.Errors)==0 && structure=="ordinary" {
-					if row.ProductID > 0 {
-						if database.QueryRow(r.Context(),"SELECT product_type FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3",row.ProductID,row.AccountID,userID).Scan(&productType)!=nil { productType="" }
-					}
-					if productType!="debit_card" { row.Errors=append(row.Errors,"Для движения наличных выберите дебетовую карту") }
-				}
-				if len(row.Errors)==0 && structure=="savings" && row.ProductID>0 { row.Errors=append(row.Errors,"У накопительного счёта нет продуктов") }
 			}
 			if len(row.Errors) == 0 && row.Type == "cash_snapshot" {
 				var exists bool

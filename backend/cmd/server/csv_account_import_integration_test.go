@@ -503,15 +503,17 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("foreign account must not have a product: %#v", foreign)
 	}
 
-	creditCashCSV := "date,title,type,amount,category,accountId,productId\n" +
-		fmt.Sprintf("2026-11-29,Invalid credit cash deposit,cash_deposit,10,Cash,%d,%d\n", importedAccountID, creditProductID)
-	if response := csvImportIntegrationRequest(t, database, token, creditCashCSV); response.Code != http.StatusConflict {
-		t.Fatalf("CSV cash movement through credit card must be rejected: status %d, body %s", response.Code, response.Body.String())
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, importedAccountID, creditProductID); err == nil {
+		t.Fatal("CSV cash movement accepted a credit card")
 	}
-	foreignCashCSV := "date,title,type,amount,category,accountId,productId\n" +
-		fmt.Sprintf("2026-11-29,Invalid foreign cash withdrawal,cash_withdrawal,10,Cash,%d,0\n", foreign.AccountID)
-	if response := csvImportIntegrationRequest(t, database, token, foreignCashCSV); response.Code != http.StatusConflict {
-		t.Fatalf("CSV cash movement through foreign account must be rejected: status %d, body %s", response.Code, response.Body.String())
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, foreign.AccountID, 0); err == nil {
+		t.Fatal("CSV cash movement accepted a foreign-currency account")
+	}
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, standaloneAccountID, standaloneProductID); err != nil {
+		t.Fatalf("CSV cash movement rejected a RUB debit card: %v", err)
+	}
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, savingsAccountID, 0); err != nil {
+		t.Fatalf("CSV cash movement rejected a RUB savings account: %v", err)
 	}
 
 	var archivedCSVAccountID int64
