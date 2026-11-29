@@ -834,6 +834,44 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 }
 
 
+func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, userID, accountID, productID int64) error {
+	var structure, currency string
+	if err := database.QueryRow(ctx, `
+		SELECT structure_type,currency FROM accounts
+		WHERE id=$1 AND user_id=$2 AND status='active'
+		FOR UPDATE
+	`, accountID, userID).Scan(&structure, &currency); err != nil {
+		return fmt.Errorf("Для движения наличных нужен активный счёт")
+	}
+	if currency != "RUB" {
+		return fmt.Errorf("Движения наличных доступны только для рублёвых счетов")
+	}
+	switch structure {
+	case "ordinary":
+		if productID <= 0 {
+			return fmt.Errorf("Для обычного счёта выберите дебетовую карту")
+		}
+		var productType string
+		if err := database.QueryRow(ctx, `
+			SELECT product_type FROM account_products
+			WHERE id=$1 AND account_id=$2 AND user_id=$3
+			FOR UPDATE
+		`, productID, accountID, userID).Scan(&productType); err != nil {
+			return fmt.Errorf("Дебетовая карта не найдена в выбранном счёте")
+		}
+		if productType != "debit_card" {
+			return fmt.Errorf("Движения наличных нельзя проводить через кредитную карту")
+		}
+	case "savings":
+		if productID != 0 {
+			return fmt.Errorf("У накопительного счёта не должно быть банковского продукта")
+		}
+	default:
+		return fmt.Errorf("Для движения наличных выберите рублёвый счёт или дебетовую карту")
+	}
+	return nil
+}
+
 func resolveCSVTransferEndpoint(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow, create bool) error {
 	if row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" { return nil }
 	destination := importCSVRow{
@@ -1193,6 +1231,10 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			date, _ := parseImportDate(item.Date)
 			key := "csv:" + fileKey[:40] + ":" + strconv.Itoa(i)
 			if item.Type == "cash_withdrawal" || item.Type == "cash_deposit" {
+				if err := validateCSVCashMovementAccount(r.Context(), tx, userID, item.AccountID, item.ProductID); err != nil {
+					http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
+					return
+				}
 				_, err := tx.Exec(r.Context(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,$2::numeric) ON CONFLICT(user_id) DO NOTHING", userID, item.CashInitialBalance)
 				if err != nil { http.Error(w, `{"error":"Не удалось открыть кошелёк наличных"}`, 500); return }
 				var lockedWalletID int64
