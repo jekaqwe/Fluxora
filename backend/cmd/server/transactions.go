@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -127,6 +128,22 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 func hasNonZeroFraction(value string) bool {
 	parts := strings.Split(normalizeDecimal(value), ".")
 	return len(parts) == 2 && strings.Trim(parts[1], "0") != ""
+}
+
+func lockTransactionAccountsInOrder(ctx context.Context, tx pgx.Tx, userID int64, accountIDs ...int64) error {
+	sort.Slice(accountIDs, func(i, j int) bool { return accountIDs[i] < accountIDs[j] })
+	var previous int64
+	for _, accountID := range accountIDs {
+		if accountID <= 0 || accountID == previous {
+			continue
+		}
+		var lockedID int64
+		if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&lockedID); err != nil {
+			return err
+		}
+		previous = accountID
+	}
+	return nil
 }
 
 func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, sourceAmount, bankFee string) string {
@@ -789,6 +806,18 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			&existingSourceAccountID, &existingDestinationAccountID, &existingSourceProductID, &existingDestinationProductID,
 			&existingAmount, &existingDestinationAmount); err != nil {
 			http.Error(w, `{"error":"Не удалось прочитать текущую операцию"}`, http.StatusInternalServerError)
+			return
+		}
+
+		accountIDsToLock := []int64{input.AccountID, existingSourceAccountID}
+		if transferID != nil {
+			accountIDsToLock = append(accountIDsToLock, *transferID)
+		}
+		if existingDestinationAccountID.Valid {
+			accountIDsToLock = append(accountIDsToLock, existingDestinationAccountID.Int64)
+		}
+		if err := lockTransactionAccountsInOrder(r.Context(), tx, userID, accountIDsToLock...); err != nil {
+			http.Error(w, `{"error":"Не удалось заблокировать счета операции"}`, http.StatusConflict)
 			return
 		}
 		var linkedToDebt bool
