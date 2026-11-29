@@ -38,8 +38,20 @@ const structureLabels: Record<StructureType, string> = {
   foreign: "Иностранный счёт",
 };
 const currencyOptions: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
-const formatMoney = (value: string, currency: Currency = "RUB") =>
-  new Intl.NumberFormat("ru-RU", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value || 0));
+const parseCents = (value: string) => {
+  const negative = value.startsWith("-");
+  const [whole, fraction = ""] = value.replace("-", "").split(".");
+  const amount = BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
+  return negative ? -amount : amount;
+};
+const formatCents = (value: bigint, currency: Currency = "RUB") => {
+  const negative = value < 0n;
+  const absolute = negative ? -value : value;
+  return (negative ? "−" : "") +
+    new Intl.NumberFormat("ru-RU").format(absolute / 100n) + "," +
+    (absolute % 100n).toString().padStart(2, "0") + " " + currency;
+};
+const formatMoney = (value: string, currency: Currency = "RUB") => formatCents(parseCents(value), currency);
 
 function Accounts() {
   const [items, setItems] = useState<Account[]>([]);
@@ -177,14 +189,12 @@ function Accounts() {
     .reduce((sum, item) => {
       if (item.structureType === "ordinary") {
         return sum + (products[item.id] || []).reduce((productSum, product) => {
-          const [whole, fraction = ""] = product.currentBalance.split(".");
-          return productSum + BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
+          return productSum + parseCents(product.currentBalance);
         }, 0n);
       }
-      const [whole, fraction = ""] = item.currentBalance.split(".");
-      return sum + BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
+      return sum + parseCents(item.currentBalance);
     }, 0n), [items, products]);
-  const rubleTotalText = formatMoney((Number(rubleTotal / 100n) + Number(rubleTotal % 100n) / 100).toFixed(2));
+  const rubleTotalText = formatCents(rubleTotal);
 
   return (
     <div className="pure-page" style={{ padding: 16 }}>
@@ -225,12 +235,12 @@ function Accounts() {
             <div className="transaction-list">
               {items.map((account) => {
                 const accountProducts = products[account.id] || [];
-                const productTotal = accountProducts.reduce((sum, product) => sum + Number(product.currentBalance), 0);
+                const productTotal = accountProducts.reduce((sum, product) => sum + parseCents(product.currentBalance), 0n);
                 return <div key={account.id} style={{ padding: "14px 0", borderBottom: "1px solid var(--border, rgba(148,163,184,.16))" }}>
                   <div className="transaction-row" style={{ border: 0 }}>
                     <span className="transaction-icon mint"><WalletCards size={16} /></span>
                     <span className="transaction-copy"><strong>{account.name}</strong><small>{structureLabels[account.structureType]} · {account.currency}</small></span>
-                    <strong className="transaction-amount" style={{ fontSize: 18 }}>{formatMoney(account.structureType === "ordinary" ? productTotal.toFixed(2) : account.currentBalance, account.currency)}</strong>
+                    <strong className="transaction-amount" style={{ fontSize: 18 }}>{account.structureType === "ordinary" ? formatCents(productTotal, account.currency) : formatMoney(account.currentBalance, account.currency)}</strong>
                   </div>
                   {account.structureType === "ordinary" && <div style={{ margin: "8px 0 0 44px" }}>
                     {accountProducts.map((product) => <div key={product.id} className="transaction-row" style={{ padding: "8px 0" }}>
