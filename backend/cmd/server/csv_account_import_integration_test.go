@@ -154,6 +154,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	`, usdAccountID).Scan(&usdBalance); err != nil { t.Fatal(err) }
 	assertExchangeDecimal(t, savingsBalance, "0")
 	assertExchangeDecimal(t, usdBalance, "1243.75")
+	if _, err := database.Exec(context.Background(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,500)", userID); err != nil { t.Fatal(err) }
+	if _, err := database.Exec(context.Background(), `INSERT INTO cash_wallet_movements(user_id,account_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,'deposit',50,'2026-11-25','CSV cash deposit','cash-csv-test')`, userID, savingsAccountID); err != nil { t.Fatal(err) }
 	exportRequest := httptest.NewRequest(http.MethodGet, "/api/export.csv", nil)
 	exportRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
 	exportResponse := httptest.NewRecorder()
@@ -162,11 +164,13 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("CSV export: status %d, body %s", exportResponse.Code, exportResponse.Body.String())
 	}
 	exportedRows, _, err := parseImportCSVWithMappingStats(exportResponse.Body.Bytes(), nil)
-	if err != nil || len(exportedRows) != 2 {
+	if err != nil || len(exportedRows) != 4 {
 		t.Fatalf("exported CSV could not be parsed back: rows=%d err=%v", len(exportedRows), err)
 	}
-	var exportedTinkoff, exportedExchange bool
+	var exportedTinkoff, exportedExchange, exportedCashSnapshot, exportedCashMovement bool
 	for _, exported := range exportedRows {
+		if exported.Type == "cash_snapshot" { exportedCashSnapshot = exported.CashInitialBalance == "500.00" }
+		if exported.Type == "cash_deposit" { exportedCashMovement = exported.Amount == "50.00" && exported.AccountName == "CSV savings" && exported.AccountStructure == "savings" }
 		if exported.Title == "Тестовая покупка" {
 			exportedTinkoff = exported.BankName == "Т-Банк" && exported.ExternalAccountKey == "Black|RUB" &&
 				exported.AccountName == "Black" && exported.AccountStructure == "ordinary" &&
@@ -179,7 +183,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 				exported.ExchangeRateDate == "2026-11-23" && exported.AccountStructure == "savings"
 		}
 	}
-	if !exportedTinkoff || !exportedExchange {
+	if !exportedTinkoff || !exportedExchange || !exportedCashSnapshot || !exportedCashMovement {
 		t.Fatalf("CSV round-trip lost bank/product or exchange history: %#v", exportedRows)
 	}
 	for _, exported := range exportedRows {
@@ -212,8 +216,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	var portableResult map[string]int
 	if err := json.Unmarshal(portableImport.Body.Bytes(), &portableResult); err != nil { t.Fatal(err) }
-	if portableResult["imported"] != 2 {
-		t.Fatalf("portable CSV import result = %#v, want two operations", portableResult)
+	if portableResult["imported"] != 4 {
+		t.Fatalf("portable CSV import result = %#v, want two operations and two cash records", portableResult)
 	}
 	var portableDestinationName, portableDestinationCurrency string
 	if err := database.QueryRow(context.Background(), `
@@ -230,6 +234,12 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if portableRepeat.Code != http.StatusBadRequest {
 		t.Fatalf("repeat portable import should be blocked as duplicate: status %d, body %s", portableRepeat.Code, portableRepeat.Body.String())
 	}
+	var portableCashBalance string
+	if err := database.QueryRow(context.Background(), `SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id WHERE w.user_id=$1 GROUP BY w.initial_balance`, portableUserID).Scan(&portableCashBalance); err != nil { t.Fatal(err) }
+	assertExchangeDecimal(t, portableCashBalance, "450")
+	var portableCashMovements int
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM cash_wallet_movements WHERE user_id=$1", portableUserID).Scan(&portableCashMovements); err != nil { t.Fatal(err) }
+	if portableCashMovements != 1 { t.Fatalf("portable cash movement count = %d, want 1", portableCashMovements) }
 	var portableTransactions, portableAccounts, portableProducts int
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM transactions WHERE user_id=$1", portableUserID).Scan(&portableTransactions); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", portableUserID).Scan(&portableAccounts); err != nil { t.Fatal(err) }
