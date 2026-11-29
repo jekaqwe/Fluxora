@@ -324,7 +324,7 @@ func goalEntriesHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 	in.Amount = strings.TrimSpace(in.Amount)
 	in.Comment = strings.TrimSpace(in.Comment)
 	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
-	if (in.Type != "contribution" && in.Type != "withdrawal") || !validGoalAmount(in.Amount, false) || len([]rune(in.Comment)) > 500 || in.IdempotencyKey == "" || len(in.IdempotencyKey) > 60 || in.AccountID < 0 || in.TransactionID < 0 {
+	if (in.Type != "contribution" && in.Type != "withdrawal") || !validGoalAmount(in.Amount, false) || len([]rune(in.Comment)) > 500 || in.IdempotencyKey == "" || len(in.IdempotencyKey) > 60 || in.AccountID < 0 || in.ProductID < 0 || in.TransactionID < 0 || (in.TransactionID > 0 && (in.AccountID > 0 || in.ProductID > 0)) || (in.AccountID == 0 && in.ProductID > 0) {
 		http.Error(w, `{"error":"Проверьте тип, сумму, комментарий и ключ операции"}`, 400)
 		return
 	}
