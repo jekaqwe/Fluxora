@@ -368,6 +368,9 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			accountID, _ = strconv.ParseInt(strings.TrimPrefix(source, csvTinkoffAccountPrefix), 10, 64)
 		} else {
 			accountID, _ = strconv.ParseInt(value("accountId"), 10, 64)
+			if value("accountName") != "" && value("currency") != "" {
+				accountID = 0
+			}
 		}
 		transferID, _ := strconv.ParseInt(value("transferAccountId"), 10, 64)
 		productID := int64(0)
@@ -375,6 +378,9 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			productID, _ = strconv.ParseInt(strings.TrimPrefix(strings.TrimPrefix(source, csvTinkoffProductPrefix), csvProductPrefix), 10, 64)
 		} else {
 			productID, _ = strconv.ParseInt(value("productId"), 10, 64)
+			if value("productName") != "" && value("accountName") != "" {
+				productID = 0
+			}
 		}
 		transferProductID := int64(0)
 		if source := special["transferProductId"]; source != "" {
@@ -881,13 +887,17 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 					row.Errors = append(row.Errors, err.Error())
 				}
 			}
-			if len(row.Errors) == 0 && (row.Type == "transfer" || row.Type == "debt_payment") {
+			if len(row.Errors) == 0 && (row.Type == "transfer" || row.Type == "debt_payment" || row.Type == "exchange") {
 				var destinationStructure, destinationCurrency string
 				err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", row.TransferAccountID, userID).Scan(&destinationStructure, &destinationCurrency)
 				if err != nil {
 					row.Errors = append(row.Errors, "Счёт получения не найден")
 				} else {
-					if row.Currency != destinationCurrency {
+					if row.Type == "exchange" {
+						if row.Currency != row.SourceCurrency || destinationCurrency != row.DestinationCurrency {
+							row.Errors = append(row.Errors, "Валюты обмена не совпадают с валютами выбранных счетов")
+						}
+					} else if row.Currency != destinationCurrency {
 						row.Errors = append(row.Errors, "Перевод между валютами должен выполняться через обмен валют")
 					}
 					if destinationStructure == "ordinary" {
