@@ -31,7 +31,8 @@ type Goal = {
   createdAt: string;
   imageUrl?: string;
 };
-type Account = { id: number; name: string };
+type Account = { id: number; name: string; structureType: string; currency: string; status: string };
+type Product = { id: number; name: string; type: string };
 type Entry = {
   id: number;
   type: "contribution" | "withdrawal";
@@ -78,6 +79,8 @@ function Goals() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [entryAccountId, setEntryAccountId] = useState("");
+  const [entryProducts, setEntryProducts] = useState<Product[]>([]);
+  const [entryProductId, setEntryProductId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
@@ -112,12 +115,27 @@ function Goals() {
       const [d, accountData] = await Promise.all([r.json(), a.json()]);
       if (!r.ok || !a.ok) throw new Error("Не удалось загрузить цели и счета");
       setGoals(d);
-      setAccounts(accountData);
+      const eligibleAccounts = (accountData as Account[]).filter(
+        (account) =>
+          account.status === "active" &&
+          account.currency === "RUB" &&
+          (account.structureType === "ordinary" || account.structureType === "savings"),
+      );
+      setAccounts(eligibleAccounts);
       if (
-        accountData.length &&
-        !accountData.some((a: Account) => String(a.id) === entryAccountId)
-      )
-        setEntryAccountId(String(accountData[0].id));
+        eligibleAccounts.length &&
+        !eligibleAccounts.some((account) => String(account.id) === entryAccountId)
+      ) {
+        const firstAccount = eligibleAccounts[0];
+        setEntryAccountId(String(firstAccount.id));
+        if (firstAccount.structureType === "ordinary") {
+          const response = await fetch("/api/products?accountId=" + firstAccount.id);
+          const products = (await response.json()) as Product[];
+          const debitProducts = products.filter((product) => product.type === "debit_card");
+          setEntryProducts(debitProducts);
+          setEntryProductId(debitProducts[0] ? String(debitProducts[0].id) : "");
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка загрузки");
     } finally {
@@ -218,6 +236,7 @@ function Goals() {
           amount: entryAmount.replace(",", "."),
           comment: "",
           accountId: Number(entryAccountId),
+          productId: Number(entryProductId || 0),
           idempotencyKey: entryKey,
         }),
       });
@@ -707,7 +726,20 @@ function Goals() {
                         <select
                           className="pure-select"
                           value={entryAccountId}
-                          onChange={(e) => setEntryAccountId(e.target.value)}
+                          onChange={async (e) => {
+                            const nextId = e.target.value;
+                            setEntryAccountId(nextId);
+                            setEntryProducts([]);
+                            setEntryProductId("");
+                            const selected = accounts.find((account) => account.id === Number(nextId));
+                            if (selected?.structureType === "ordinary") {
+                              const response = await fetch("/api/products?accountId=" + nextId);
+                              const products = (await response.json()) as Product[];
+                              const debitProducts = products.filter((product) => product.type === "debit_card");
+                              setEntryProducts(debitProducts);
+                              setEntryProductId(debitProducts[0] ? String(debitProducts[0].id) : "");
+                            }
+                          }}
                         >
                           {accounts.map((a) => (
                             <option key={a.id} value={a.id}>
@@ -716,11 +748,25 @@ function Goals() {
                           ))}
                         </select>
                       </label>
+                      {accounts.find((account) => account.id === Number(entryAccountId))?.structureType === "ordinary" && (
+                        <label className="form-label" style={{ marginTop: 8 }}>
+                          Дебетовая карта
+                          <select
+                            className="pure-select"
+                            value={entryProductId}
+                            onChange={(e) => setEntryProductId(e.target.value)}
+                          >
+                            {entryProducts.map((product) => (
+                              <option key={product.id} value={product.id}>{product.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       <div className="form-row" style={{ marginTop: 8 }}>
                         <button
                           className="pure-button"
                           disabled={
-                            !validAmount(entryAmount) || !entryAccountId
+                            !validAmount(entryAmount) || !entryAccountId || (accounts.find((account) => account.id === Number(entryAccountId))?.structureType === "ordinary" && !entryProductId)
                           }
                           onClick={() => void recordEntry()}
                         >
