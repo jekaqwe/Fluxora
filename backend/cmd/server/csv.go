@@ -344,7 +344,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		}
 
 		accountID := int64(0)
-		if source := special["accountId"]; source != "" {
+		if source := special["accountId"]; source != "" && source != csvTinkoffAccountAuto {
 			accountID, _ = strconv.ParseInt(strings.TrimPrefix(source, csvTinkoffAccountPrefix), 10, 64)
 		} else {
 			accountID, _ = strconv.ParseInt(value("accountId"), 10, 64)
@@ -363,24 +363,88 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			transferProductID, _ = strconv.ParseInt(value("transferProductId"), 10, 64)
 		}
 
+		bankName := value("bankName")
+		if special["bankName"] == csvTinkoffBankValue { bankName = "Т-Банк" }
+		accountName := value("accountName")
+		currency := strings.ToUpper(strings.TrimSpace(value("currency")))
+		accountStructure := value("accountStructure")
+		if special["accountStructure"] == csvTinkoffStructureValue {
+			accountStructure = inferTinkoffAccountStructure(accountName, currency)
+		} else {
+			accountStructure = normalizeImportedAccountStructure(accountStructure, currency)
+		}
+		externalAccountKey := value("externalAccountKey")
+		if special["externalAccountKey"] == csvTinkoffExternalKeyValue {
+			externalAccountKey = strings.TrimSpace(accountName) + "|" + currency
+		}
+		productName := value("productName")
+		if special["productName"] == csvDefaultProductNameValue { productName = "Основная карта" }
+		productType := value("productType")
+		if special["productType"] == csvDefaultDebitTypeValue { productType = "debit_card" }
+		if productType == "" { productType = "debit_card" }
+
 		if len(rows) >= 5000 {
 			return nil, skipped, fmt.Errorf("Файл содержит больше 5000 строк")
 		}
 		rows = append(rows, importCSVRow{
-			Date:              dateValue,
-			Title:             value("title"),
-			Type:              kind,
-			Amount:            amount,
-			Category:          value("category"),
-			AccountID:         accountID,
-			TransferAccountID: transferID,
-			ProductID: productID,
-			TransferProductID: transferProductID,
-			Comment:           value("comment"),
-			Errors:            []string{},
+			Date: dateValue, Title: value("title"), Type: kind, Amount: amount,
+			Category: value("category"), AccountID: accountID, TransferAccountID: transferID,
+			ProductID: productID, TransferProductID: transferProductID, Comment: value("comment"),
+			BankName: bankName, ExternalAccountKey: externalAccountKey, AccountName: accountName,
+			AccountStructure: accountStructure, Currency: currency,
+			InitialBalance: normalizeImportAmount(value("initialBalance"), false),
+			ProductName: productName, ProductType: normalizeImportedProductType(productType),
+			ProductInitialBalance: normalizeImportAmount(value("productInitialBalance"), false),
+			CreditLimit: normalizeImportAmount(value("creditLimit"), false),
+			CreditDebt: normalizeImportAmount(value("creditDebt"), false),
+			Errors: []string{},
 		})
 	}
 	return rows, skipped, nil
+}
+
+func inferTinkoffAccountStructure(accountName, currency string) string {
+	if currency != "RUB" {
+		return "foreign"
+	}
+	name := strings.ToLower(strings.TrimSpace(accountName))
+	if strings.Contains(name, "накоп") || strings.Contains(name, "кубыш") || strings.Contains(name, "сберег") {
+		return "savings"
+	}
+	return "ordinary"
+}
+
+func normalizeImportedAccountStructure(value, currency string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch value {
+	case "ordinary", "bank", "обычный", "обычный счет", "обычный счёт", "текущий", "расчетный", "расчётный":
+		return "ordinary"
+	case "savings", "накопительный", "накопительный счет", "накопительный счёт", "сберегательный":
+		return "savings"
+	case "foreign", "иностранный", "валютный", "валютный счет", "валютный счёт":
+		return "foreign"
+	case "":
+		if currency != "" && currency != "RUB" {
+			return "foreign"
+		}
+		return "ordinary"
+	default:
+		return ""
+	}
+}
+
+func normalizeImportedProductType(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch value {
+	case "credit_card", "credit", "кредитная", "кредитная карта", "кредитка":
+		return "credit_card"
+	case "debit_card", "debit", "дебетовая", "дебетовая карта":
+		return "debit_card"
+	case "":
+		return "debit_card"
+	default:
+		return ""
+	}
 }
 
 func normalizeImportAmount(value string, absolute bool) string {
@@ -425,8 +489,33 @@ func validateImportRow(row *importCSVRow) {
 	if row.Category == "" || len([]rune(row.Category)) > 80 {
 		row.Errors = append(row.Errors, "Некорректная категория")
 	}
-	if row.AccountID <= 0 {
-		row.Errors = append(row.Errors, "Не указан счёт")
+	if row.AccountID <= 0 && (strings.TrimSpace(row.AccountName) == "" || strings.TrimSpace(row.Currency) == "") {
+		row.Errors = append(row.Errors, "Не указан счёт и нет данных для его создания")
+	}
+	if row.AccountID <= 0 && row.AccountName != "" {
+		if row.AccountStructure != "ordinary" && row.AccountStructure != "savings" && row.AccountStructure != "foreign" {
+			row.Errors = append(row.Errors, "Не удалось определить тип банковского счёта")
+		}
+		if row.AccountStructure == "foreign" && !supportedExchangeCurrency(row.Currency) {
+			row.Errors = append(row.Errors, "Неподдерживаемая валюта иностранного счёта")
+		}
+		if row.AccountStructure != "foreign" && row.Currency != "RUB" {
+			row.Errors = append(row.Errors, "Обычные и накопительные счета должны быть в RUB")
+		}
+		if row.AccountStructure == "ordinary" && row.ProductID <= 0 {
+			if row.ProductName == "" { row.Errors = append(row.Errors, "Не указано название банковского продукта") }
+			if row.ProductType != "debit_card" && row.ProductType != "credit_card" { row.Errors = append(row.Errors, "Неизвестный тип банковского продукта") }
+			if row.ProductType == "credit_card" && row.ProductInitialBalance != "" && strings.Trim(row.ProductInitialBalance, "0.") != "" {
+				row.Errors = append(row.Errors, "У кредитной карты начальный баланс должен быть равен нулю")
+			}
+			if row.ProductType == "credit_card" && row.CreditLimit == "" { row.Errors = append(row.Errors, "Для кредитной карты укажите кредитный лимит") }
+		}
+	}
+	for _, amount := range []string{row.InitialBalance, row.ProductInitialBalance, row.CreditLimit, row.CreditDebt} {
+		if amount != "" && (!accountAmountPattern.MatchString(amount) || strings.HasPrefix(amount, "-")) {
+			row.Errors = append(row.Errors, "Некорректные данные начального баланса или кредитного лимита")
+			break
+		}
 	}
 	if row.Type == "transfer" && row.TransferAccountID <= 0 {
 		row.Errors = append(row.Errors, "Некорректный счёт перевода")
