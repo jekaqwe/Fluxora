@@ -514,4 +514,11 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &archivedCSVRow, false); err == nil {
 		t.Fatal("CSV import accepted an archived account")
 	}
+	fractionalJPYRow := importCSVRow{
+		BankName: "Example Bank", ExternalAccountKey: "JPY fractional", AccountName: "JPY fractional",
+		AccountStructure: "foreign", Currency: "JPY", InitialBalance: "10.5",
+	}
+	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &fractionalJPYRow, true); err == nil {
+		t.Fatal("CSV import accepted a fractional JPY opening balance")
+	}
 }
