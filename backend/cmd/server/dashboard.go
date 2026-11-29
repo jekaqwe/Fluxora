@@ -5,8 +5,14 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type dashboardRecentResponse struct {
+	transactionResponse
+	Currency string `json:"currency"`
+}
 
 type dashboardResponse struct {
 	TotalBalance string                `json:"totalBalance"`
@@ -17,7 +23,7 @@ type dashboardResponse struct {
 	MonthIncomeByCurrency map[string]string `json:"monthIncomeByCurrency"`
 	MonthExpenseByCurrency map[string]string `json:"monthExpenseByCurrency"`
 	MonthNetByCurrency map[string]string `json:"monthNetByCurrency"`
-	Recent       []transactionResponse `json:"recent"`
+	Recent       []dashboardRecentResponse `json:"recent"`
 }
 
 func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
@@ -154,13 +160,15 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	if result.MonthNet == "" { result.MonthNet = "0" }
 
 	rows, err := database.Query(r.Context(), `
-		SELECT id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
-		       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at,
-		       COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''),
-		       COALESCE(exchange_rate::text,''), COALESCE(source_currency,''),
-		       COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
-		FROM transactions WHERE user_id=$1
-		ORDER BY operation_date DESC, id DESC LIMIT 5
+		SELECT t.id, t.title, t.operation_type, t.amount::text, t.bank_fee::text, t.category, t.operation_date,
+		       t.account_id, t.transfer_account_id, t.product_id, t.transfer_product_id, t.comment, t.created_at,
+		       COALESCE(t.source_amount::text,''), COALESCE(t.destination_amount::text,''),
+		       COALESCE(t.exchange_rate::text,''), COALESCE(t.source_currency,''),
+		       COALESCE(t.destination_currency,''), COALESCE(t.exchange_rate_date::text,''), a.currency
+		FROM transactions t
+		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+		WHERE t.user_id=$1
+		ORDER BY t.operation_date DESC, t.id DESC LIMIT 5
 	`, userID)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось загрузить последние операции"}`, http.StatusInternalServerError)
@@ -169,12 +177,23 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 	defer rows.Close()
 	result.Recent = make([]transactionResponse, 0)
 	for rows.Next() {
-		item, err := scanTransaction(rows)
+		var item transactionResponse
+		var transferID, productID, transferProductID pgtype.Int8
+		var date time.Time
+		var currency string
+		err := rows.Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.BankFee, &item.Category, &date,
+			&item.AccountID, &transferID, &productID, &transferProductID, &item.Comment, &item.CreatedAt,
+			&item.SourceAmount, &item.DestinationAmount, &item.ExchangeRate, &item.SourceCurrency,
+			&item.DestinationCurrency, &item.ExchangeRateDate, &currency)
 		if err != nil {
 			http.Error(w, `{"error":"Ошибка чтения последних операций"}`, http.StatusInternalServerError)
 			return
 		}
-		result.Recent = append(result.Recent, item)
+		item.Date = date.Format("2006-01-02")
+		if transferID.Valid { value := transferID.Int64; item.TransferAccountID = &value }
+		if productID.Valid { value := productID.Int64; item.ProductID = &value }
+		if transferProductID.Valid { value := transferProductID.Int64; item.TransferProductID = &value }
+		result.Recent = append(result.Recent, dashboardRecentResponse{transactionResponse: item, Currency: currency})
 	}
 	if err := rows.Err(); err != nil {
 		http.Error(w, `{"error":"Ошибка чтения последних операций"}`, http.StatusInternalServerError)
