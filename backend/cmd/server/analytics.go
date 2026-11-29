@@ -285,7 +285,7 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		WHERE t.user_id = $1 AND t.operation_type = 'expense' AND a.currency=$4
 		  AND t.operation_date >= $2::date AND t.operation_date < $3::date
 		ORDER BY t.amount DESC, t.operation_date DESC LIMIT 5
-	`, userID, from, to)
+	`, userID, from, to, currency)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось получить крупнейшие расходы"}`, http.StatusInternalServerError)
 		return
