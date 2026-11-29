@@ -44,6 +44,7 @@ type goalEntryPayload struct {
 	Comment        string `json:"comment"`
 	TransactionID  int64  `json:"transactionId"`
 	AccountID      int64  `json:"accountId"`
+	ProductID      int64  `json:"productId"`
 	IdempotencyKey string `json:"idempotencyKey"`
 }
 type goalEntryResponse struct {
@@ -351,11 +352,11 @@ func goalEntriesHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
    SELECT 1 FROM goal_entries e
    WHERE e.id=$1 AND e.goal_id=$2 AND e.entry_type=$3 AND e.amount=$4::numeric AND e.comment=$5
    AND (
-    ($6::bigint>0 AND EXISTS(SELECT 1 FROM transactions t WHERE t.id=e.transaction_id AND t.user_id=$7 AND t.account_id=$6 AND t.amount=$4::numeric AND t.operation_type=$8))
+    ($6::bigint>0 AND EXISTS(SELECT 1 FROM transactions t WHERE t.id=e.transaction_id AND t.user_id=$7 AND t.account_id=$6 AND t.amount=$4::numeric AND t.operation_type=$8 AND t.product_id IS NOT DISTINCT FROM $10::bigint))
     OR ($9::bigint>0 AND e.transaction_id=$9)
     OR ($6::bigint=0 AND $9::bigint=0 AND e.transaction_id IS NULL)
    )
-  )`, item.ID, goalID, in.Type, in.Amount, in.Comment, in.AccountID, userID, expectedType, in.TransactionID).Scan(&samePayload)
+  )`, item.ID, goalID, in.Type, in.Amount, in.Comment, in.AccountID, userID, expectedType, in.TransactionID, nullableCashProduct(in.ProductID)).Scan(&samePayload)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, 500)
 			return
@@ -401,9 +402,29 @@ func goalEntriesHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		return
 	}
 	if in.AccountID > 0 {
-		var accountExists bool
-		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND user_id=$2)`, in.AccountID, userID).Scan(&accountExists); err != nil || !accountExists {
-			http.Error(w, `{"error":"Счёт не найден"}`, 400)
+		var structure, currency string
+		if err := tx.QueryRow(r.Context(), `SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE`, in.AccountID, userID).Scan(&structure, &currency); err != nil {
+			http.Error(w, `{"error":"Активный счёт не найден"}`, 400)
+			return
+		}
+		if currency != "RUB" {
+			http.Error(w, `{"error":"Операции с целями доступны только для рублёвых счетов"}`, 400)
+			return
+		}
+		var productID *int64
+		if structure == "ordinary" {
+			if in.ProductID <= 0 {
+				http.Error(w, `{"error":"Выберите дебетовую карту"}`, 400)
+				return
+			}
+			var isDebit bool
+			if err := tx.QueryRow(r.Context(), `SELECT product_type='debit_card' FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 FOR UPDATE`, in.ProductID, in.AccountID, userID).Scan(&isDebit); err != nil || !isDebit {
+				http.Error(w, `{"error":"Выберите дебетовый продукт выбранного счёта"}`, 400)
+				return
+			}
+			productID = &in.ProductID
+		} else if structure != "savings" || in.ProductID != 0 {
+			http.Error(w, `{"error":"Для операции выберите накопительный счёт или дебетовую карту"}`, 400)
 			return
 		}
 		var goalTitle string
@@ -415,16 +436,30 @@ func goalEntriesHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		if in.Type == "withdrawal" {
 			txType = "income"
 		}
+		if message := validateTransactionEndpoints(r.Context(), tx, userID, in.AccountID, productID, nil, nil, txType, in.Amount, "0"); message != "" {
+			http.Error(w, `{"error":"`+message+`"}`, 400)
+			return
+		}
+		if message := validateProductOperationType(r.Context(), tx, userID, txType, productID, nil); message != "" {
+			http.Error(w, `{"error":"`+message+`"}`, 400)
+			return
+		}
+		if txType == "expense" {
+			if err := validateExchangeSourceBalance(r.Context(), tx, userID, in.AccountID, productID, in.Amount, "0", 0); err != nil {
+				http.Error(w, `{"error":"Недостаточно средств на выбранном счёте"}`, http.StatusConflict)
+				return
+			}
+		}
 		txKey := "goal-entry:" + strconv.FormatInt(userID, 10) + ":" + in.IdempotencyKey
 		transactionTitle := map[bool]string{true: "Снятие из цели: ", false: "Пополнение цели: "}[in.Type == "withdrawal"] + goalTitle
 		var transactionID int64
-		err = tx.QueryRow(r.Context(), `INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,$3,$4,$5::numeric,'Цели',CURRENT_DATE,$6,$7) ON CONFLICT(user_id,idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key RETURNING id`, userID, in.AccountID, transactionTitle, txType, in.Amount, in.Comment, txKey).Scan(&transactionID)
+		err = tx.QueryRow(r.Context(), `INSERT INTO transactions(user_id,account_id,product_id,title,operation_type,amount,category,operation_date,comment,idempotency_key) VALUES($1,$2,$3,$4,$5,$6::numeric,'Цели',CURRENT_DATE,$7,$8) ON CONFLICT(user_id,idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key RETURNING id`, userID, in.AccountID, nullableCashProduct(in.ProductID), transactionTitle, txType, in.Amount, in.Comment, txKey).Scan(&transactionID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось создать связанную финансовую операцию"}`, 500)
 			return
 		}
 		var transactionMatches bool
-		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE id=$1 AND user_id=$2 AND account_id=$3 AND amount=$4::numeric AND operation_type=$5 AND category='Цели' AND comment=$6 AND title=$7)`, transactionID, userID, in.AccountID, in.Amount, txType, in.Comment, transactionTitle).Scan(&transactionMatches); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE id=$1 AND user_id=$2 AND account_id=$3 AND product_id IS NOT DISTINCT FROM $8::bigint AND amount=$4::numeric AND operation_type=$5 AND category='Цели' AND comment=$6 AND title=$7)`, transactionID, userID, in.AccountID, in.Amount, txType, in.Comment, transactionTitle, nullableCashProduct(in.ProductID)).Scan(&transactionMatches); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить связанную операцию"}`, 500)
 			return
 		}
