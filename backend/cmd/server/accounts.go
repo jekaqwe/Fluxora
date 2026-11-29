@@ -339,7 +339,7 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 
 		// Recurring workers lock the schedule before the account. Keep the
 		// same order here to avoid a schedule/account lock cycle.
-		recurringRows, err := tx.Query(r.Context(), "SELECT id FROM recurring_operations WHERE account_id=$1 AND user_id=$2 AND status='active' ORDER BY id FOR UPDATE", accountID, userID)
+		recurringRows, err := tx.Query(r.Context(), "SELECT id FROM recurring_operations WHERE account_id=$1 AND user_id=$2 ORDER BY id FOR UPDATE", accountID, userID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось заблокировать регулярные операции счёта"}`, http.StatusInternalServerError)
 			return
