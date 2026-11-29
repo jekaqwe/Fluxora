@@ -126,13 +126,13 @@ func hasNonZeroFraction(value string) bool {
 	return len(parts) == 2 && strings.Trim(parts[1], "0") != ""
 }
 
-func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, bankFee string) string {
+func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, sourceAmount, bankFee string) string {
 	// JPY has no minor unit. Reject fractional source amounts rather than silently truncating them.
 	var sourceStructure, sourceCurrency string
 	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", sourceAccountID, userID).Scan(&sourceStructure, &sourceCurrency); err != nil {
 		return "Исходный счёт не найден"
 	}
-	if sourceCurrency == "JPY" && hasNonZeroFraction(transactionAmountForValidation(ctx, tx, sourceAccountID, userID, operationType)) {
+	if sourceCurrency == "JPY" && hasNonZeroFraction(sourceAmount) {
 		return "Для счёта в JPY сумма должна быть целым числом"
 	}
 	if sourceStructure == "ordinary" && sourceProductID == nil { return "Для операции по обычному счёту выберите банковский продукт" }
@@ -384,7 +384,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		var destinationAccountID *int64
 		if transferID != nil { destinationAccountID = transferID }
-		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID, input.Type, input.BankFee); message != "" {
+		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID, input.Type, input.Amount, input.BankFee); message != "" {
 			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
 		}
 		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
