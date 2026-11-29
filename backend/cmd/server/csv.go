@@ -19,6 +19,8 @@ const (
 	csvTinkoffTypeMapping   = "__tinkoff_type_from_amount__"
 	csvTinkoffAccountPrefix = "__tinkoff_account_id__:"
 	csvTinkoffProductPrefix = "__tinkoff_product_id__:"
+	csvProductPrefix = "__fluxora_product_id__:"
+	csvTransferProductPrefix = "__fluxora_transfer_product_id__:"
 )
 
 type importCSVRow struct {
@@ -188,7 +190,11 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			special[field] = source
 			continue
 		}
-		if field == "productId" && tinkoff && strings.HasPrefix(source, csvTinkoffProductPrefix) {
+		if field == "productId" && (strings.HasPrefix(source, csvTinkoffProductPrefix) || strings.HasPrefix(source, csvProductPrefix)) {
+			special[field] = source
+			continue
+		}
+		if field == "transferProductId" && strings.HasPrefix(source, csvTransferProductPrefix) {
 			special[field] = source
 			continue
 		}
@@ -284,11 +290,16 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		transferID, _ := strconv.ParseInt(value("transferAccountId"), 10, 64)
 		productID := int64(0)
 		if source := special["productId"]; source != "" {
-			productID, _ = strconv.ParseInt(strings.TrimPrefix(source, csvTinkoffProductPrefix), 10, 64)
+			productID, _ = strconv.ParseInt(strings.TrimPrefix(strings.TrimPrefix(source, csvTinkoffProductPrefix), csvProductPrefix), 10, 64)
 		} else {
 			productID, _ = strconv.ParseInt(value("productId"), 10, 64)
 		}
-		transferProductID, _ := strconv.ParseInt(value("transferProductId"), 10, 64)
+		transferProductID := int64(0)
+		if source := special["transferProductId"]; source != "" {
+			transferProductID, _ = strconv.ParseInt(strings.TrimPrefix(source, csvTransferProductPrefix), 10, 64)
+		} else {
+			transferProductID, _ = strconv.ParseInt(value("transferProductId"), 10, 64)
+		}
 
 		if len(rows) >= 5000 {
 			return nil, skipped, fmt.Errorf("Файл содержит больше 5000 строк")
