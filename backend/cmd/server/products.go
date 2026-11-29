@@ -184,6 +184,13 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
   }
   recurringRows.Close()
   if err := recurringRows.Err(); err != nil { http.Error(w, `{"error":"Не удалось прочитать регулярные операции продукта"}`, http.StatusInternalServerError); return }
+  var hasRecurring bool
+  if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM recurring_operations WHERE product_id=$1 AND user_id=$2 AND status<>'deleted')", id, userID).Scan(&hasRecurring); err != nil {
+   http.Error(w, `{"error":"Не удалось проверить регулярные операции продукта"}`, http.StatusInternalServerError); return
+  }
+  if hasRecurring {
+   http.Error(w, `{"error":"Сначала удалите или переназначьте регулярные операции, использующие этот продукт"}`, http.StatusConflict); return
+  }
   var lockedAccountID int64
   if err := tx.QueryRow(r.Context(), "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&lockedAccountID); err != nil {
    http.Error(w, `{"error":"Счёт продукта не найден"}`, http.StatusNotFound); return
