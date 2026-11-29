@@ -206,11 +206,13 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
       ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
      + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0) <> 0
      OR p.credit_debt <> 0
+     OR EXISTS (SELECT 1 FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id))
+     OR EXISTS (SELECT 1 FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id)
     )
    )
   `,id,userID).Scan(&hasFunds)
   if err != nil { http.Error(w, `{"error":"Не удалось проверить остаток продукта"}`, http.StatusInternalServerError); return }
-  if hasFunds { http.Error(w, `{"error":"Нельзя удалить продукт с остатком или задолженностью. Сначала обнулите его показатели."}`, http.StatusConflict); return }
+  if hasFunds { http.Error(w, `{"error":"Нельзя удалить продукт с остатком, задолженностью или историей операций."}`, http.StatusConflict); return }
   tag, err := tx.Exec(r.Context(),"DELETE FROM account_products WHERE id=$1 AND user_id=$2",id,userID)
   if err != nil { http.Error(w, `{"error":"Нельзя удалить продукт, пока с ним связана история операций"}`, http.StatusConflict); return }
   if tag.RowsAffected()==0 { http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return }
