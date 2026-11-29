@@ -139,7 +139,7 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	if sourceStructure != "ordinary" && sourceProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
 	if destinationAccountID == nil { return "" }
 	var destinationStructure, destinationCurrency string
-	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2", *destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", *destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency); err != nil {
 		return "Счёт получения не найден"
 	}
 	if operationType == "transfer" && sourceCurrency != "RUB" && strings.Trim(bankFee, "0.") != "" { return "Комиссия указывается в рублях. Для перевода из иностранной валюты используйте обмен валют." }
@@ -204,7 +204,7 @@ func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accou
 func prepareExchangeSnapshot(ctx context.Context, tx pgx.Tx, userID int64, sourceAccountID, destinationAccountID int64, amount, bankFee string) (string, string, string, string, string, string, error) {
 	var sourceCurrency, destinationCurrency string
 	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", sourceAccountID, userID).Scan(&sourceCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден исходный счёт") }
-	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", destinationAccountID, userID).Scan(&destinationCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден счёт получения") }
+	if err := tx.QueryRow(ctx, "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", destinationAccountID, userID).Scan(&destinationCurrency); err != nil { return "", "", "", "", "", "", fmt.Errorf("не найден счёт получения") }
 	rateCurrency := sourceCurrency
 	if sourceCurrency == "RUB" { rateCurrency = destinationCurrency }
 	rate, err := getCBRExchangeRate(ctx, rateCurrency)
@@ -394,7 +394,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		defer tx.Rollback(r.Context())
 		var exists bool
-		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2)", input.AccountID, userID).Scan(&exists); err != nil || !exists {
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2 AND status='active')", input.AccountID, userID).Scan(&exists); err != nil || !exists {
 			http.Error(w, `{"error":"Исходный счёт не найден"}`, http.StatusBadRequest)
 			return
 		}
@@ -741,7 +741,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			var srcCurrency, dstCurrency, rate, rateDate, dst string
 			var exchangeErr error
 			if existingType == "exchange" {
-				_ = tx.QueryRow(r.Context(), "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", input.AccountID, userID).Scan(&srcCurrency)
+				_ = tx.QueryRow(r.Context(), "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", input.AccountID, userID).Scan(&srcCurrency)
 				_ = tx.QueryRow(r.Context(), "SELECT currency FROM accounts WHERE id=$1 AND user_id=$2", *transferID, userID).Scan(&dstCurrency)
 			}
 			if existingType == "exchange" && srcCurrency == existingSourceCurrency && dstCurrency == existingDestinationCurrency && existingRate != "" && existingRateDate != "" {
