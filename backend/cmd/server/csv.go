@@ -769,7 +769,21 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			}
 			accountFilter = parsed
 		}
-		rows, err := database.Query(r.Context(), `SELECT operation_date::text,title,operation_type,amount::text,category,account_id,COALESCE(transfer_account_id,0),COALESCE(product_id,0),COALESCE(transfer_product_id,0),comment FROM transactions WHERE user_id=$1 AND ($2::date IS NULL OR operation_date >= $2::date) AND ($3::date IS NULL OR operation_date <= $3::date) AND ($4::bigint=0 OR account_id=$4 OR transfer_account_id=$4) AND ($5='' OR category=$5) ORDER BY operation_date,id`, userID, fromValue, toValue, accountFilter, r.URL.Query().Get("category"))
+		rows, err := database.Query(r.Context(),
+			"SELECT t.operation_date::text,t.title,t.operation_type,t.amount::text,t.bank_fee::text,t.category,"+
+				"COALESCE(t.source_amount::text,''),COALESCE(t.destination_amount::text,''),COALESCE(t.exchange_rate::text,''),"+
+				"COALESCE(t.source_currency,''),COALESCE(t.destination_currency,''),COALESCE(t.exchange_rate_date::text,''),"+
+				"t.account_id,COALESCE(t.transfer_account_id,0),COALESCE(t.product_id,0),COALESCE(t.transfer_product_id,0),t.comment,"+
+				"COALESCE(a.bank_name,''),COALESCE(a.external_account_key,''),a.name,a.structure_type,a.currency,a.initial_balance::text,"+
+				"COALESCE(p.name,''),COALESCE(p.product_type,''),COALESCE(p.initial_balance::text,'0'),"+
+				"COALESCE(p.credit_limit::text,'0'),COALESCE(p.credit_debt::text,'0') "+
+			"FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id "+
+			"LEFT JOIN account_products p ON p.id=t.product_id AND p.user_id=t.user_id "+
+			"WHERE t.user_id=$1 AND ($2::date IS NULL OR t.operation_date >= $2::date) "+
+			"AND ($3::date IS NULL OR t.operation_date <= $3::date) "+
+			"AND ($4::bigint=0 OR t.account_id=$4 OR t.transfer_account_id=$4) "+
+			"AND ($5='' OR t.category=$5) ORDER BY t.operation_date,t.id",
+			userID, fromValue, toValue, accountFilter, r.URL.Query().Get("category"))
 		if err != nil {
 			http.Error(w, `Не удалось подготовить экспорт`, 500)
 			return
@@ -779,15 +793,28 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		w.Header().Set("Content-Disposition", `attachment; filename="fluxora-transactions.csv"`)
 		_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
 		writer := csv.NewWriter(w)
-		_ = writer.Write([]string{"date", "title", "type", "amount", "category", "accountId", "transferAccountId", "productId", "transferProductId", "comment"})
+		_ = writer.Write([]string{"date", "title", "type", "amount", "bankFee", "category", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate", "accountId", "transferAccountId", "productId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt"})
 		for rows.Next() {
 			var record []string
-			var date, title, kind, amount, category, comment string
+			var date, title, kind, amount, bankFee, category string
+			var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate string
+			var comment, bankName, externalAccountKey, accountName, accountStructure, currency, initialBalance string
+			var productName, productType, productInitialBalance, creditLimit, creditDebt string
 			var account, transfer, product, transferProduct int64
-			if err := rows.Scan(&date, &title, &kind, &amount, &category, &account, &transfer, &product, &transferProduct, &comment); err != nil {
+			if err := rows.Scan(&date, &title, &kind, &amount, &bankFee, &category,
+				&sourceAmount, &destinationAmount, &exchangeRate, &sourceCurrency, &destinationCurrency, &exchangeRateDate,
+				&account, &transfer, &product, &transferProduct, &comment,
+				&bankName, &externalAccountKey, &accountName, &accountStructure, &currency, &initialBalance,
+				&productName, &productType, &productInitialBalance, &creditLimit, &creditDebt); err != nil {
 				return
 			}
-			record = []string{date, safeCSVCell(title), kind, amount, safeCSVCell(category), strconv.FormatInt(account, 10), strconv.FormatInt(transfer, 10), strconv.FormatInt(product, 10), strconv.FormatInt(transferProduct, 10), safeCSVCell(comment)}
+			record = []string{
+				date, safeCSVCell(title), kind, amount, bankFee, safeCSVCell(category),
+				sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate,
+				strconv.FormatInt(account, 10), strconv.FormatInt(transfer, 10), strconv.FormatInt(product, 10), strconv.FormatInt(transferProduct, 10),
+				safeCSVCell(comment), safeCSVCell(bankName), safeCSVCell(externalAccountKey), safeCSVCell(accountName),
+				accountStructure, currency, initialBalance, safeCSVCell(productName), productType, productInitialBalance, creditLimit, creditDebt,
+			}
 			_ = writer.Write(record)
 		}
 		writer.Flush()
