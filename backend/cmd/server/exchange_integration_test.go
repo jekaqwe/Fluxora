@@ -929,14 +929,15 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	var editable transactionResponse
 	if err := json.Unmarshal(createdTransfer.Body.Bytes(), &editable); err != nil { t.Fatal(err) }
 
-	var replacementSavingsAccountID int64
-	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'Replacement savings test','savings',0,'RUB','savings') RETURNING id", userID).Scan(&replacementSavingsAccountID); err != nil {
+	var replacementSavingsAccountID, replacementSavingsProductID int64
+	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'Replacement ordinary test','bank',0,'RUB','ordinary') RETURNING id", userID).Scan(&replacementSavingsAccountID); err != nil {
 		t.Fatal(err)
 	}
+	if err := database.QueryRow(context.Background(), "INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Replacement debit','debit_card',0) RETURNING id", userID, replacementSavingsAccountID).Scan(&replacementSavingsProductID); err != nil { t.Fatal(err) }
 	replacementTransfer := transactionPayload{
 		Title: "Replacement transfer", Type: "transfer", Amount: "100", BankFee: "0",
 		Category: "Transfer", Date: operationDate, AccountID: rubAccountID,
-		TransferAccountID: replacementSavingsAccountID, ProductID: rubProductID,
+		TransferAccountID: replacementSavingsAccountID, ProductID: rubProductID, TransferProductID: replacementSavingsProductID,
 		IdempotencyKey: "replacement-transfer-" + suffix,
 	}
 	replacementTransferResponse := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &replacementTransfer)
@@ -949,7 +950,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 	replacementExpense := transactionPayload{
 		Title: "Spend transferred funds", Type: "expense", Amount: "100",
-		Category: "Shopping", Date: operationDate, AccountID: replacementSavingsAccountID,
+		Category: "Shopping", Date: operationDate, AccountID: replacementSavingsAccountID, ProductID: replacementSavingsProductID,
 		IdempotencyKey: "replacement-expense-" + suffix,
 	}
 	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &replacementExpense); response.Code != http.StatusCreated {
@@ -966,11 +967,12 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 
 	// Deleting an incoming operation must not leave later spending uncovered.
-	var deletionSavingsID int64
-	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'Deletion balance test','savings',0,'RUB','savings') RETURNING id", userID).Scan(&deletionSavingsID); err != nil { t.Fatal(err) }
+	var deletionSavingsID, deletionSavingsProductID int64
+	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'Deletion balance test','bank',0,'RUB','ordinary') RETURNING id", userID).Scan(&deletionSavingsID); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Deletion debit','debit_card',0) RETURNING id", userID, deletionSavingsID).Scan(&deletionSavingsProductID); err != nil { t.Fatal(err) }
 	seedIncome := transactionPayload{
 		Title: "Income funding later expense", Type: "income", Amount: "1000",
-		Category: "Salary", Date: operationDate, AccountID: deletionSavingsID,
+		Category: "Salary", Date: operationDate, AccountID: deletionSavingsID, ProductID: deletionSavingsProductID,
 		IdempotencyKey: "delete-seed-income-" + suffix,
 	}
 	incomeResponse := exchangeIntegrationRequest(t,database,token,http.MethodPost,"/api/transactions",&seedIncome)
@@ -979,7 +981,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if err := json.Unmarshal(incomeResponse.Body.Bytes(),&seed); err != nil { t.Fatal(err) }
 	laterExpense := transactionPayload{
 		Title: "Expense funded by income", Type: "expense", Amount: "1000",
-		Category: "Shopping", Date: operationDate, AccountID: deletionSavingsID,
+		Category: "Shopping", Date: operationDate, AccountID: deletionSavingsID, ProductID: deletionSavingsProductID,
 		IdempotencyKey: "delete-later-expense-" + suffix,
 	}
 	if response := exchangeIntegrationRequest(t,database,token,http.MethodPost,"/api/transactions",&laterExpense); response.Code != http.StatusCreated {
