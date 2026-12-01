@@ -444,11 +444,24 @@
   overflow: hidden;
 }
 .goal-art {
+  position: relative;
+  width: 100%;
   height: 150px;
+  min-height: 150px;
+  overflow: hidden;
   display: grid;
   place-items: center;
   color: #3478f6;
   background: linear-gradient(135deg, #e3efff, #f2f7ff);
+}
+.goal-art img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
 .goal-art svg {
   width: 44px;
