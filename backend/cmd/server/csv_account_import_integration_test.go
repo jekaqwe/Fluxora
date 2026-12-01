@@ -711,4 +711,38 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT title,amount::text FROM transactions WHERE user_id=$1 AND title='After manual edit'", userID).Scan(&editedTitle, &editedAmount); err != nil { t.Fatalf("manual CSV edit was not imported: %v", err) }
 	if editedTitle != "After manual edit" { t.Fatalf("imported title = %q", editedTitle) }
 	assertExchangeDecimal(t, editedAmount, "25")
+
+	var standardCSVUserID, premiumCSVUserID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO users(first_name,last_name,username,email,password_hash)
+		VALUES('CSV','Standard tier',$1,$2,'unused') RETURNING id
+	`, "csvstandard"+suffix, "csvstandard"+suffix+"@example.test").Scan(&standardCSVUserID); err != nil { t.Fatal(err) }
+	defer func() { _, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", standardCSVUserID) }()
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO users(first_name,last_name,username,email,password_hash,subscription_tier)
+		VALUES('CSV','Premium tier',$1,$2,'unused','premium') RETURNING id
+	`, "csvpremium"+suffix, "csvpremium"+suffix+"@example.test").Scan(&premiumCSVUserID); err != nil { t.Fatal(err) }
+	defer func() { _, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", premiumCSVUserID) }()
+
+	for _, currency := range []string{"USD", "EUR"} {
+		row := importCSVRow{AccountName: "Standard " + currency, AccountStructure: "foreign", Currency: currency, InitialBalance: "0"}
+		if err := resolveCSVAccountAndProduct(context.Background(), database, standardCSVUserID, &row, true); err != nil {
+			t.Fatalf("Standard CSV import rejected %s account: %v", currency, err)
+		}
+	}
+	thirdStandardForeign := importCSVRow{AccountName: "Standard JPY", AccountStructure: "foreign", Currency: "JPY", InitialBalance: "0"}
+	if err := resolveCSVAccountAndProduct(context.Background(), database, standardCSVUserID, &thirdStandardForeign, true); err == nil {
+		t.Fatal("Standard CSV import accepted a third foreign account")
+	}
+	for _, currency := range []string{"USD", "EUR", "JPY", "CNY"} {
+		row := importCSVRow{AccountName: "Premium " + currency, AccountStructure: "foreign", Currency: currency, InitialBalance: "0"}
+		if err := resolveCSVAccountAndProduct(context.Background(), database, premiumCSVUserID, &row, true); err != nil {
+			t.Fatalf("Premium CSV import rejected %s account: %v", currency, err)
+		}
+	}
+	var premiumCSVAccounts, premiumCSVForeign int
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*),COUNT(*) FILTER (WHERE structure_type='foreign') FROM accounts WHERE user_id=$1 AND status='active'", premiumCSVUserID).Scan(&premiumCSVAccounts, &premiumCSVForeign); err != nil { t.Fatal(err) }
+	if premiumCSVAccounts != 4 || premiumCSVForeign != 4 {
+		t.Fatalf("Premium CSV account import created total=%d foreign=%d, want four each", premiumCSVAccounts, premiumCSVForeign)
+	}
 }
