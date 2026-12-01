@@ -108,6 +108,14 @@ export default function CSVTools({
   const [accountId, setAccountId] = useState("");
   const [category, setCategory] = useState("");
   const [previewed, setPreviewed] = useState(false);
+  const [page, setPage] = useState(0);
+
+  const updatePreviewRow = (index: number, key: keyof PreviewRow, value: string) => {
+    setRows((old) => old.map((row, rowIndex) => rowIndex === index
+      ? { ...row, [key]: value, ...(key === "amount" && row.type === "exchange" ? { sourceAmount: value } : {}) }
+      : row));
+    setPreviewed(false);
+  };
 
   const chooseFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0] || null;
@@ -116,6 +124,7 @@ export default function CSVTools({
     setFile(selected);
     setError("");
     setRows([]);
+    setPage(0);
     setPreviewed(false);
     setBusy(true);
     try {
@@ -151,6 +160,7 @@ export default function CSVTools({
       const form = new FormData();
       form.append("file", file);
       form.append("mapping", JSON.stringify(mapping));
+      if (rows.length > 0) form.append("rows", JSON.stringify(rows));
       const response = await fetch("/api/import/preview", {
         method: "POST",
         body: form,
@@ -159,6 +169,7 @@ export default function CSVTools({
       if (!response.ok)
         throw new Error(data.error || "Не удалось проверить CSV");
       setRows(data.rows || []);
+      setPage(0);
       setValid(data.valid || 0);
       setInvalid(data.invalid || 0);
       setSkipped(data.skipped || 0);
@@ -179,6 +190,7 @@ export default function CSVTools({
       const form = new FormData();
       form.append("file", file);
       form.append("mapping", JSON.stringify(mapping));
+      if (rows.length > 0) form.append("rows", JSON.stringify(rows));
       const response = await fetch("/api/import/confirm", {
         method: "POST",
         body: form,
@@ -189,6 +201,7 @@ export default function CSVTools({
       setHeaders([]);
       setMapping({});
       setRows([]);
+      setPage(0);
       setPreviewed(false);
       onImported();
     } catch (e) {
@@ -326,6 +339,8 @@ export default function CSVTools({
                       ...old,
                       [field.key]: event.target.value,
                     }));
+                    setRows([]);
+                    setPage(0);
                     setPreviewed(false);
                   }}
                 >
@@ -379,7 +394,7 @@ export default function CSVTools({
             style={{ marginTop: 12 }}
             onClick={() => void preview()}
           >
-            {busy ? "Проверка…" : "Проверить файл"}
+            {busy ? "Проверка…" : rows.length > 0 ? "Сохранить правки и перепроверить" : "Проверить файл"}
           </button>
         </div>
       )}
@@ -412,46 +427,65 @@ export default function CSVTools({
       )}
       {previewed && rows.length > 0 && (
         <div className="transaction-list" style={{ marginTop: 14 }}>
-          {rows.slice(0, 12).map((row, index) => (
-            <div className="transaction-row" key={index}>
-              <span
-                className={`transaction-icon ${row.errors.length ? "" : "mint"}`}
-              >
-                {row.errors.length ? (
-                  <AlertTriangle size={15} />
-                ) : (
-                  <Check size={15} />
-                )}
-              </span>
-              <span className="transaction-copy">
-                <strong>
-                  {row.title || "Без названия"} · {row.type === "exchange"
-                    ? row.sourceAmount + " " + row.sourceCurrency + " → " + row.destinationAmount + " " + row.destinationCurrency
-                    : row.amount + " " + (row.currency || "RUB")}
-                </strong>
-                <small>
-                  {row.date} · {row.type} · {row.accountName || (row.accountId ? "Счёт #" + row.accountId : "Новый счёт")}
-                  {row.productName ? " · " + row.productName : ""}
-                  {(row.type === "transfer" || row.type === "debt_payment" || row.type === "exchange") && row.transferAccountName
-                    ? " → " + row.transferAccountName + (row.transferProductName ? " · " + row.transferProductName : "")
-                    : ""}
-                  {row.bankFee && Number(row.bankFee) > 0 ? " · комиссия " + row.bankFee + " RUB" : ""}
-                  {row.type === "exchange" ? " · курс " + row.exchangeRate + " от " + row.exchangeRateDate : ""}
-                </small>
-                {row.errors.length > 0 && (
-                  <small style={{ color: "#f87171" }}>
-                    {row.errors.join("; ")}
+          {rows.slice(page * 12, page * 12 + 12).map((row, pageIndex) => {
+            const index = page * 12 + pageIndex;
+            return (
+              <div className="transaction-row" key={index}>
+                <span className={`transaction-icon ${row.errors.length ? "" : "mint"}`}>
+                  {row.errors.length ? <AlertTriangle size={15} /> : <Check size={15} />}
+                </span>
+                <span className="transaction-copy">
+                  <small className="muted">{row.type} · {row.accountName || (row.accountId ? "Счёт #" + row.accountId : "Новый счёт")}</small>
+                  <div className="pure-grid two" style={{ gap: 8, marginTop: 8 }}>
+                    <label className="form-label">
+                      Дата
+                      <input className="pure-input" value={row.date} onChange={(event) => updatePreviewRow(index, "date", event.target.value)} />
+                    </label>
+                    <label className="form-label">
+                      Название
+                      <input className="pure-input" value={row.title} onChange={(event) => updatePreviewRow(index, "title", event.target.value)} />
+                    </label>
+                    <label className="form-label">
+                      Сумма
+                      <input className="pure-input" inputMode="decimal" value={row.amount} onChange={(event) => updatePreviewRow(index, "amount", event.target.value)} />
+                    </label>
+                    <label className="form-label">
+                      Категория
+                      <input className="pure-input" value={row.category} onChange={(event) => updatePreviewRow(index, "category", event.target.value)} />
+                    </label>
+                    <label className="form-label">
+                      Комиссия, RUB
+                      <input className="pure-input" inputMode="decimal" value={row.bankFee || ""} onChange={(event) => updatePreviewRow(index, "bankFee", event.target.value)} />
+                    </label>
+                    <label className="form-label">
+                      Комментарий
+                      <input className="pure-input" value={row.comment || ""} onChange={(event) => updatePreviewRow(index, "comment", event.target.value)} />
+                    </label>
+                  </div>
+                  <small>
+                    {row.type === "exchange"
+                      ? row.sourceAmount + " " + row.sourceCurrency + " → " + row.destinationAmount + " " + row.destinationCurrency + " · курс " + row.exchangeRate + " от " + row.exchangeRateDate
+                      : row.currency || "RUB"}
+                    {row.productName ? " · " + row.productName : ""}
+                    {(row.type === "transfer" || row.type === "debt_payment" || row.type === "exchange") && row.transferAccountName
+                      ? " → " + row.transferAccountName + (row.transferProductName ? " · " + row.transferProductName : "")
+                      : ""}
                   </small>
-                )}
-              </span>
-            </div>
-          ))}
+                  {row.errors.length > 0 && (
+                    <small style={{ color: "#f87171" }}>{row.errors.join("; ")}</small>
+                  )}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
       {rows.length > 12 && (
-        <p className="muted" style={{ fontSize: 11 }}>
-          Показаны первые 12 строк предварительного просмотра.
-        </p>
+        <div className="form-row" style={{ marginTop: 10, justifyContent: "space-between" }}>
+          <button className="pure-button secondary" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>Назад</button>
+          <small className="muted">Страница {page + 1} из {Math.ceil(rows.length / 12)}</small>
+          <button className="pure-button secondary" disabled={page >= Math.ceil(rows.length / 12) - 1} onClick={() => setPage((value) => Math.min(Math.ceil(rows.length / 12) - 1, value + 1))}>Далее</button>
+        </div>
       )}
       {error && (
         <p role="alert" style={{ color: "#f87171", fontSize: 12 }}>
