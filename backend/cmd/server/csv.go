@@ -273,6 +273,23 @@ func parseImportCSVWithMapping(data []byte, mapping map[string]string) ([]import
 	return rows, err
 }
 
+func applyCSVRowEdits(items []importCSVRow, raw string) ([]importCSVRow, error) {
+	if strings.TrimSpace(raw) == "" {
+		return items, nil
+	}
+	var editedRows []importCSVRow
+	if err := json.Unmarshal([]byte(raw), &editedRows); err != nil {
+		return nil, fmt.Errorf("Некорректный список изменённых строк CSV")
+	}
+	if len(editedRows) != len(items) {
+		return nil, fmt.Errorf("Количество изменённых строк не совпадает с исходным файлом")
+	}
+	for i := range editedRows {
+		editedRows[i].Errors = nil
+	}
+	return editedRows, nil
+}
+
 func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]importCSVRow, int, error) {
 	headers, err := parseCSVHeaders(data)
 	if err != nil {
@@ -1163,20 +1180,15 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Ошибка CSV: " + err.Error()})
 			return
 		}
-		if rawEditedRows := strings.TrimSpace(r.FormValue("rows")); rawEditedRows != "" {
-			if len(rawEditedRows) > 5<<20 {
-				http.Error(w, `{"error":"Изменённые строки CSV слишком велики"}`, http.StatusRequestEntityTooLarge)
-				return
-			}
-			var editedRows []importCSVRow
-			if err := json.Unmarshal([]byte(rawEditedRows), &editedRows); err != nil || len(editedRows) != len(items) {
-				http.Error(w, `{"error":"Некорректный список изменённых строк CSV"}`, http.StatusBadRequest)
-				return
-			}
-			for i := range editedRows {
-				editedRows[i].Errors = nil
-			}
-			items = editedRows
+		rawEditedRows := r.FormValue("rows")
+		if len(rawEditedRows) > 5<<20 {
+			http.Error(w, `{"error":"Изменённые строки CSV слишком велики"}`, http.StatusRequestEntityTooLarge)
+			return
+		}
+		items, err = applyCSVRowEdits(items, rawEditedRows)
+		if err != nil {
+			http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
+			return
 		}
 		// Create metadata first, then replay financial operations chronologically.
 		// This keeps cash and bank balances consistent when both kinds of movement
