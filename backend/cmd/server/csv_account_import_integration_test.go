@@ -38,6 +38,24 @@ func csvImportEndpointRequest(t *testing.T, database *pgxpool.Pool, token, csvTe
 	return response
 }
 
+
+func csvImportEditedRowsEndpointRequest(t *testing.T, database *pgxpool.Pool, token, csvText, endpoint, editedRows string) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	file, err := writer.CreateFormFile("file", "statement.csv")
+	if err != nil { t.Fatal(err) }
+	if _, err := file.Write([]byte(csvText)); err != nil { t.Fatal(err) }
+	if err := writer.WriteField("rows", editedRows); err != nil { t.Fatal(err) }
+	if err := writer.Close(); err != nil { t.Fatal(err) }
+	request := httptest.NewRequest(http.MethodPost, endpoint, &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	csvHandler(response, request, database)
+	return response
+}
+
 func csvImportIntegrationRequest(t *testing.T, database *pgxpool.Pool, token, csvText string) *httptest.ResponseRecorder {
 	return csvImportEndpointRequest(t, database, token, csvText, "/api/import/confirm")
 }
@@ -665,4 +683,23 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if concurrentAccounts != 1 || concurrentProducts != 1 {
 		t.Fatalf("concurrent CSV imports created accounts=%d products=%d, want one each", concurrentAccounts, concurrentProducts)
 	}
+
+	// Preview edits must be revalidated and then used by the confirm endpoint.
+	editedCSV := fmt.Sprintf("date,title,type,amount,category,accountId,productId\\n2026-11-29,Before edit,expense,10,Shopping,%d,%d\\n", importedAccountID, importedProductID)
+	editedPreview := csvImportEndpointRequest(t, database, token, editedCSV, "/api/import/preview")
+	if editedPreview.Code != http.StatusOK { t.Fatalf("edited CSV preview: status %d, body %s", editedPreview.Code, editedPreview.Body.String()) }
+	var editedPreviewData struct { Rows []importCSVRow `json:"rows"` }
+	if err := json.Unmarshal(editedPreview.Body.Bytes(), &editedPreviewData); err != nil { t.Fatal(err) }
+	if len(editedPreviewData.Rows) != 1 || len(editedPreviewData.Rows[0].Errors) != 0 { t.Fatalf("unexpected edited CSV preview: %#v", editedPreviewData.Rows) }
+	editedPreviewData.Rows[0].Title = "After manual edit"
+	editedPreviewData.Rows[0].Amount = "25.00"
+	editedJSON, err := json.Marshal(editedPreviewData.Rows)
+	if err != nil { t.Fatal(err) }
+	editedImport := csvImportEditedRowsEndpointRequest(t, database, token, editedCSV, "/api/import/confirm", string(editedJSON))
+	if editedImport.Code != http.StatusOK { t.Fatalf("confirm edited CSV rows: status %d, body %s", editedImport.Code, editedImport.Body.String()) }
+	var editedTitle string
+	var editedAmount string
+	if err := database.QueryRow(context.Background(), "SELECT title,amount::text FROM transactions WHERE user_id=$1 AND title='After manual edit'", userID).Scan(&editedTitle, &editedAmount); err != nil { t.Fatalf("manual CSV edit was not imported: %v", err) }
+	if editedTitle != "After manual edit" { t.Fatalf("imported title = %q", editedTitle) }
+	assertExchangeDecimal(t, editedAmount, "25")
 }
