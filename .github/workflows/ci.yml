@@ -36,14 +36,6 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - run: go mod tidy
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: backend-go-module-files
-          path: |
-            backend/go.mod
-            backend/go.sum
       - run: go test ./...
       - run: go vet ./...
       - run: go build -o /tmp/fluxora-server ./cmd/server
