@@ -14,6 +14,21 @@ import (
 
 var accountAmountPattern = regexp.MustCompile(`^-?(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,2})?$`)
 
+type accountLimits struct {
+	Total    int
+	Ordinary int
+	Savings  int
+	Foreign  int
+}
+
+func accountLimitsForTier(tier string) accountLimits {
+	if tier == "premium" {
+		return accountLimits{Total: 7, Ordinary: 2, Savings: 1, Foreign: 4}
+	}
+	return accountLimits{Total: 5, Ordinary: 2, Savings: 1, Foreign: 2}
+}
+
+
 type accountPayload struct {
 	Name           string `json:"name"`
 	BankName       string `json:"bankName"`
@@ -165,15 +180,26 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		defer tx.Rollback(r.Context())
 		var lockedUserID int64
-		if err := tx.QueryRow(r.Context(), "SELECT id FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&lockedUserID); err != nil {
+		var subscriptionTier string
+		if err := tx.QueryRow(r.Context(), "SELECT id, subscription_tier FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&lockedUserID, &subscriptionTier); err != nil {
 			http.Error(w, `{"error":"Пользователь не найден"}`, http.StatusUnauthorized)
 			return
 		}
+		limits := accountLimitsForTier(subscriptionTier)
 		var totalCount, ordinaryCount, savingsCount, foreignCount int
 		err = tx.QueryRow(r.Context(), "SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'), COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign') FROM accounts WHERE user_id=$1 AND status='active'", userID).Scan(&totalCount,&ordinaryCount,&savingsCount,&foreignCount)
 		if err != nil { http.Error(w, `{"error":"Не удалось проверить лимиты счетов"}`, http.StatusInternalServerError); return }
-		if totalCount >= 5 || (input.StructureType == "ordinary" && ordinaryCount >= 2) || (input.StructureType == "savings" && savingsCount >= 1) || (input.StructureType == "foreign" && foreignCount >= 2) {
+		if totalCount >= limits.Total || (input.StructureType == "ordinary" && ordinaryCount >= limits.Ordinary) || (input.StructureType == "savings" && savingsCount >= limits.Savings) || (input.StructureType == "foreign" && foreignCount >= limits.Foreign) {
 			http.Error(w, `{"error":"Достигнут лимит счетов этого типа"}`, http.StatusConflict); return
+		}
+		if input.StructureType == "foreign" {
+			var currencyExists bool
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND structure_type='foreign' AND currency=$2 AND status='active')", userID, input.Currency).Scan(&currencyExists); err != nil {
+				http.Error(w, `{"error":"Не удалось проверить валюту счёта"}`, http.StatusInternalServerError); return
+			}
+			if currencyExists {
+				http.Error(w, `{"error":"Иностранный счёт в этой валюте уже существует"}`, http.StatusConflict); return
+			}
 		}
 		var item accountResponse
 		err = tx.QueryRow(r.Context(), `
