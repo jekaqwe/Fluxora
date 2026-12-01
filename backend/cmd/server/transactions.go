@@ -153,7 +153,7 @@ func savingsAccountOperationError(sourceStructure, destinationStructure, operati
 	return ""
 }
 
-func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, sourceAmount, bankFee string) {
+func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, sourceAmount, bankFee string) string {
 	// Lock both endpoints in ID order so opposite-direction transfers cannot
 	// deadlock while acquiring their account rows.
 	lockAccount := func(accountID int64) (string, string, error) {
