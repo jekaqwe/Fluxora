@@ -92,6 +92,22 @@ func TestCSVRowFingerprintIncludesFinancialAndEndpointMetadata(t *testing.T) {
 	}
 }
 
+
+func TestCSVRowFingerprintNormalizesDatesAndDecimals(t *testing.T) {
+	base := importCSVRow{
+		Date: "2026-11-24", Title: "Transfer", Type: "transfer", Amount: "100",
+		BankFee: "5", Category: "Transfer", AccountID: 10, TransferAccountID: 11,
+		ProductID: 20, Comment: "same operation",
+	}
+	variant := base
+	variant.Date = "24.11.2026 18:30:00"
+	variant.Amount = "100.00"
+	variant.BankFee = "5.000"
+	if csvRowFingerprint(variant) != csvRowFingerprint(base) {
+		t.Fatal("equivalent date and decimal representations must have the same CSV fingerprint")
+	}
+}
+
 func TestSafeCSVCell(t *testing.T) {
 	cases := map[string]string{
 		"=1+1":          "'=1+1",
