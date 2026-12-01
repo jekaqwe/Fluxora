@@ -223,7 +223,7 @@ function Home() {
                 <span style={{ color: "#08a47f" }}>
                   Доходы: {moneyByCurrency(dashboard.monthIncomeByCurrency)}
                 </span>
-                <span style={{ color: "#a17bdc" }}>
+                <span style={{ color: "#f87171" }}>
                   Расходы: {moneyByCurrency(dashboard.monthExpenseByCurrency)}
                 </span>
               </div>
