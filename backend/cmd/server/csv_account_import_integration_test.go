@@ -132,18 +132,26 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("repeat CSV import created duplicates: transactions=%d accounts=%d products=%d", importedRows, accountsAfterRepeat, productsAfterRepeat)
 	}
 
-	var savingsAccountID, usdAccountID int64
+	var savingsAccountID, usdAccountID, exchangeSourceAccountID, exchangeSourceProductID int64
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
 		VALUES($1,'CSV savings','savings',100000,'RUB','savings') RETURNING id
 	`, userID).Scan(&savingsAccountID); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'CSV exchange source','bank',0,'RUB','ordinary') RETURNING id
+	`, userID).Scan(&exchangeSourceAccountID); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance)
+		VALUES($1,$2,'CSV exchange debit','debit_card',100000) RETURNING id
+	`, userID, exchangeSourceAccountID).Scan(&exchangeSourceProductID); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
 		VALUES($1,'CSV USD','bank',0,'USD','foreign') RETURNING id
 	`, userID).Scan(&usdAccountID); err != nil { t.Fatal(err) }
 
 	exchangeCSV := "date,title,type,amount,bankFee,category,accountId,transferAccountId,productId,transferProductId,sourceAmount,destinationAmount,exchangeRate,sourceCurrency,destinationCurrency,exchangeRateDate\n" +
-		fmt.Sprintf("2026-11-24,CSV exchange,exchange,100000,500,Exchange,%d,%d,0,0,100000,1243.75,80.0000000000,RUB,USD,2026-11-23\n", savingsAccountID, usdAccountID)
+		fmt.Sprintf("2026-11-24,CSV exchange,exchange,100000,500,Exchange,%d,%d,%d,0,100000,1243.75,80.0000000000,RUB,USD,2026-11-23\n", exchangeSourceAccountID, usdAccountID, exchangeSourceProductID)
 	exchangePreview := csvImportEndpointRequest(t, database, token, exchangeCSV, "/api/import/preview")
 	if exchangePreview.Code != http.StatusOK {
 		t.Fatalf("CSV exchange preview: status %d, body %s", exchangePreview.Code, exchangePreview.Body.String())
@@ -157,19 +165,19 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if exchangeImport.Code != http.StatusOK {
 		t.Fatalf("CSV exchange import: status %d, body %s", exchangeImport.Code, exchangeImport.Body.String())
 	}
-	var savingsBalance, usdBalance string
+	var exchangeSourceBalance, usdBalance string
 	if err := database.QueryRow(context.Background(), `
-		SELECT (a.initial_balance + COALESCE(SUM(CASE
-			WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
-			WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount
-			WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount
-			WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
-			WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee
-			WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount
+		SELECT (p.initial_balance + COALESCE(SUM(CASE
+			WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
+			WHEN t.operation_type='expense' AND t.product_id=p.id THEN -t.amount
+			WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount
+			WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount
+			WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount-t.bank_fee
+			WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
 			ELSE 0 END),0))::text
-		FROM accounts a LEFT JOIN transactions t ON t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)
-		WHERE a.id=$1 GROUP BY a.id
-	`, savingsAccountID).Scan(&savingsBalance); err != nil { t.Fatal(err) }
+		FROM account_products p LEFT JOIN transactions t ON t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)
+		WHERE p.id=$1 GROUP BY p.id
+	`, exchangeSourceProductID).Scan(&exchangeSourceBalance); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), `
 		SELECT (a.initial_balance + COALESCE(SUM(CASE
 			WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount
@@ -178,10 +186,10 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		FROM accounts a LEFT JOIN transactions t ON t.user_id=a.user_id AND t.transfer_account_id=a.id
 		WHERE a.id=$1 GROUP BY a.id
 	`, usdAccountID).Scan(&usdBalance); err != nil { t.Fatal(err) }
-	assertExchangeDecimal(t, savingsBalance, "0")
+	assertExchangeDecimal(t, exchangeSourceBalance, "0")
 	assertExchangeDecimal(t, usdBalance, "1243.75")
 	if _, err := database.Exec(context.Background(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,500)", userID); err != nil { t.Fatal(err) }
-	if _, err := database.Exec(context.Background(), `INSERT INTO cash_wallet_movements(user_id,account_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,'deposit',50,'2026-11-25','CSV cash deposit','cash-csv-test')`, userID, savingsAccountID); err != nil { t.Fatal(err) }
+	if _, err := database.Exec(context.Background(), `INSERT INTO cash_wallet_movements(user_id,account_id,product_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,$3,'deposit',50,'2026-11-25','CSV cash deposit','cash-csv-test')`, userID, exchangeSourceAccountID, exchangeSourceProductID); err != nil { t.Fatal(err) }
 	var travelProductID int64
 	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Travel card','debit_card',1200) RETURNING id`,userID,importedAccountID).Scan(&travelProductID); err != nil { t.Fatal(err) }
 	var standaloneAccountID, standaloneProductID int64
@@ -206,13 +214,13 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("CSV export: status %d, body %s", exportResponse.Code, exportResponse.Body.String())
 	}
 	exportedRows, _, err := parseImportCSVWithMappingStats(exportResponse.Body.Bytes(), nil)
-	if err != nil || len(exportedRows) != 14 {
+	if err != nil || len(exportedRows) != 15 {
 		t.Fatalf("exported CSV could not be parsed back: rows=%d err=%v", len(exportedRows), err)
 	}
 	var exportedTinkoff, exportedExchange, exportedCashSnapshot, exportedCashMovement, exportedCashWithdrawal, exportedCreditPurchase, exportedTransfer, exportedDebtPayment bool
 	for _, exported := range exportedRows {
 		if exported.Type == "cash_snapshot" { exportedCashSnapshot = exported.CashInitialBalance == "500.00" }
-		if exported.Type == "cash_deposit" { exportedCashMovement = exported.Amount == "50.00" && exported.AccountName == "CSV savings" && exported.AccountStructure == "savings" }
+		if exported.Type == "cash_deposit" { exportedCashMovement = exported.Amount == "50.00" && exported.AccountName == "CSV exchange source" && exported.AccountStructure == "ordinary" && exported.ProductName == "CSV exchange debit" }
 		if exported.Type == "cash_withdrawal" { exportedCashWithdrawal = exported.Amount == "100.00" && exported.AccountName == "Main account" && exported.ProductName == "Основная карта" }
 		if exported.Title == "Тестовая покупка" {
 			exportedTinkoff = exported.BankName == "Т-Банк" && exported.ExternalAccountKey == "Black|RUB" &&
@@ -226,7 +234,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 			exportedExchange = exported.BankFee == "500.00" && exported.SourceAmount == "100000.00" &&
 				exported.DestinationAmount == "1243.75" && exported.ExchangeRate == "80.0000000000" &&
 				exported.SourceCurrency == "RUB" && exported.DestinationCurrency == "USD" &&
-				exported.ExchangeRateDate == "2026-11-23" && exported.AccountStructure == "savings"
+				exported.ExchangeRateDate == "2026-11-23" && exported.AccountStructure == "ordinary"
 		}
 	}
 	if !exportedTinkoff || !exportedExchange || !exportedCashSnapshot || !exportedCashMovement || !exportedCashWithdrawal || !exportedCreditPurchase || !exportedTransfer || !exportedDebtPayment {
@@ -337,7 +345,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 			+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0))::text
 		FROM accounts a WHERE a.user_id=$1 AND a.name='CSV savings'
 	`,portableUserID).Scan(&portableSavingsBalance); err != nil { t.Fatal(err) }
-	assertExchangeDecimal(t,portableSavingsBalance,"1050")
+	assertExchangeDecimal(t,portableSavingsBalance,"1000")
 	if err := database.QueryRow(context.Background(), `
 		SELECT (p.initial_balance + COALESCE((SELECT SUM(CASE
 			WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
@@ -540,8 +548,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("CSV cash movement rejected a RUB debit card: %v", err)
 	}
 	savingsCashRow := importCSVRow{AccountID: savingsAccountID, AccountStructure: "savings", Currency: "RUB"}
-	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &savingsCashRow); err != nil {
-		t.Fatalf("CSV cash movement rejected a RUB savings account: %v", err)
+	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &savingsCashRow); err == nil {
+		t.Fatal("CSV cash movement accepted a savings account")
 	}
 	newAccountCashRow := importCSVRow{AccountName: "New RUB account", AccountStructure: "ordinary", Currency: "RUB", ProductName: "New debit", ProductType: "debit_card"}
 	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &newAccountCashRow); err != nil {
