@@ -394,7 +394,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), `SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Black' AND p.name='Travel card'`,portableUserID).Scan(&dormantBalance); err != nil { t.Fatalf("standalone product snapshot was not imported: %v",err) }
 	assertExchangeDecimal(t,dormantBalance,"1200")
 	var standaloneBalance string
-	if err := database.QueryRow(context.Background(), `SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Main account' AND p.name='Основная карта'`,portableUserID).Scan(&standaloneBalance); err != nil { t.Fatalf("standalone account snapshot was not imported: %v",err) }
+	if err := database.QueryRow(context.Background(), `SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='CSV exchange source' AND p.name='Основная карта'`,portableUserID).Scan(&standaloneBalance); err != nil { t.Fatalf("standalone account snapshot was not imported: %v",err) }
 	assertExchangeDecimal(t,standaloneBalance,"10000")
 
 	// Metadata-only re-import must not overwrite opening balances that already
@@ -435,7 +435,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	var preservedCashOpening, preservedTravelOpening, preservedMainOpening string
 	if err := database.QueryRow(context.Background(), "SELECT initial_balance::text FROM cash_wallets WHERE user_id=$1", portableUserID).Scan(&preservedCashOpening); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Black' AND p.name='Travel card'", portableUserID).Scan(&preservedTravelOpening); err != nil { t.Fatal(err) }
-	if err := database.QueryRow(context.Background(), "SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Main account' AND p.name='Основная карта'", portableUserID).Scan(&preservedMainOpening); err != nil { t.Fatal(err) }
+	if err := database.QueryRow(context.Background(), "SELECT p.initial_balance::text FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='CSV exchange source' AND p.name='Основная карта'", portableUserID).Scan(&preservedMainOpening); err != nil { t.Fatal(err) }
 	assertExchangeDecimal(t,preservedCashOpening,"500")
 	assertExchangeDecimal(t,preservedTravelOpening,"1200")
 	assertExchangeDecimal(t,preservedMainOpening,"10000")
