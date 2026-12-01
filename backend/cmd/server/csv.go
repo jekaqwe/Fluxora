@@ -873,9 +873,7 @@ func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, u
 			return fmt.Errorf("Для движения наличных выберите дебетовую карту")
 		}
 	case "savings":
-		if row.ProductID != 0 || strings.TrimSpace(row.ProductName) != "" {
-			return fmt.Errorf("У накопительного счёта не должно быть банковского продукта")
-		}
+		return fmt.Errorf("Накопительный счёт можно пополнять и снимать только переводами между собственными счетами")
 	default:
 		return fmt.Errorf("Для движения наличных выберите рублёвый счёт или дебетовую карту")
 	}
@@ -1119,6 +1117,10 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 					row.Errors = append(row.Errors, err.Error())
 				}
 			}
+			if len(row.Errors) == 0 && row.AccountStructure == "savings" &&
+				row.Type != "transfer" && row.Type != "account_snapshot" {
+				row.Errors = append(row.Errors, "Накопительный счёт поддерживает только переводы между собственными счетами")
+			}
 			if len(row.Errors) == 0 && (row.Type == "transfer" || row.Type == "debt_payment" || row.Type == "exchange") {
 				if err := resolveCSVTransferEndpoint(r.Context(), database, userID, row, false); err != nil {
 					row.Errors = append(row.Errors, err.Error())
@@ -1128,6 +1130,9 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				if destinationAccountID > 0 {
 					err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency)
 					if err != nil { row.Errors = append(row.Errors, "Счёт получения не найден") }
+				}
+				if len(row.Errors) == 0 && destinationStructure == "savings" && row.Type != "transfer" {
+					row.Errors = append(row.Errors, "Накопительный счёт поддерживает только переводы между собственными счетами")
 				}
 				if len(row.Errors) == 0 {
 					if row.Type == "exchange" {
