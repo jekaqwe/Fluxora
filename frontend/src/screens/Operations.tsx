@@ -45,7 +45,7 @@ const getSourceAccounts = (accounts: Account[], kind: OperationType) =>
       return account.structureType !== "savings" &&
         ["RUB", "USD", "EUR", "JPY", "CNY"].includes(account.currency) && hasDebitProduct(account);
     }
-    if (kind === "transfer") return hasDebitProduct(account);
+    if (kind === "transfer") return account.structureType !== "ordinary" || hasDebitProduct(account);
     return account.structureType !== "savings" && hasDebitProduct(account);
   });
 
@@ -58,7 +58,8 @@ const getDestinationAccounts = (accounts: Account[], kind: OperationType, source
         account.products.some((product) => product.type === "credit_card");
     }
     if (kind === "transfer") {
-      return !!source && account.id !== source.id && account.currency === source.currency && hasDebitProduct(account);
+      return !!source && account.id !== source.id && account.currency === source.currency &&
+        (account.structureType !== "ordinary" || hasDebitProduct(account));
     }
     return false;
   });
