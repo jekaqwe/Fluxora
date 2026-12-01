@@ -84,22 +84,32 @@ type importCSVRow struct {
 
 func csvRowFingerprint(row importCSVRow) string {
 	row.Errors = nil
-	row.Title = strings.ToLower(row.Title)
-	row.Category = strings.ToLower(row.Category)
-	row.BankName = strings.ToLower(row.BankName)
-	row.AccountName = strings.ToLower(row.AccountName)
-	row.AccountStructure = strings.ToLower(row.AccountStructure)
-	row.ProductName = strings.ToLower(row.ProductName)
-	row.ProductType = strings.ToLower(row.ProductType)
-	row.TransferBankName = strings.ToLower(row.TransferBankName)
-	row.TransferAccountName = strings.ToLower(row.TransferAccountName)
-	row.TransferAccountStructure = strings.ToLower(row.TransferAccountStructure)
-	row.TransferProductName = strings.ToLower(row.TransferProductName)
-	row.TransferProductType = strings.ToLower(row.TransferProductType)
-	row.Currency = strings.ToUpper(row.Currency)
-	row.TransferCurrency = strings.ToUpper(row.TransferCurrency)
-	row.SourceCurrency = strings.ToUpper(row.SourceCurrency)
-	row.DestinationCurrency = strings.ToUpper(row.DestinationCurrency)
+	for _, field := range []*string{
+		&row.Title, &row.Category, &row.BankName, &row.AccountName, &row.AccountStructure,
+		&row.ProductName, &row.ProductType, &row.TransferBankName, &row.TransferAccountName,
+		&row.TransferAccountStructure, &row.TransferProductName, &row.TransferProductType,
+		&row.Comment,
+	} {
+		*field = strings.ToLower(strings.TrimSpace(*field))
+	}
+	for _, field := range []*string{
+		&row.Amount, &row.BankFee, &row.SourceAmount, &row.DestinationAmount, &row.ExchangeRate,
+		&row.ExchangeSourceRateRUB, &row.ExchangeDestinationRateRUB, &row.InitialBalance,
+		&row.ProductInitialBalance, &row.CreditLimit, &row.CreditDebt, &row.CashInitialBalance,
+		&row.TransferInitialBalance, &row.TransferProductInitialBalance, &row.TransferCreditLimit,
+		&row.TransferCreditDebt,
+	} {
+		if *field != "" {
+			*field = normalizeCSVAmount(*field)
+		}
+	}
+	if parsed, err := parseImportDate(row.Date); err == nil {
+		row.Date = parsed.Format("2006-01-02")
+	}
+	row.Currency = strings.ToUpper(strings.TrimSpace(row.Currency))
+	row.TransferCurrency = strings.ToUpper(strings.TrimSpace(row.TransferCurrency))
+	row.SourceCurrency = strings.ToUpper(strings.TrimSpace(row.SourceCurrency))
+	row.DestinationCurrency = strings.ToUpper(strings.TrimSpace(row.DestinationCurrency))
 	encoded, _ := json.Marshal(row)
 	return string(encoded)
 }
