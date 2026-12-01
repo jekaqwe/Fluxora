@@ -29,6 +29,8 @@ type PreviewRow = {
   sourceAmount: string;
   destinationAmount: string;
   exchangeRate: string;
+  exchangeSourceRateRUB: string;
+  exchangeDestinationRateRUB: string;
   sourceCurrency: string;
   destinationCurrency: string;
   exchangeRateDate: string;
@@ -62,11 +64,17 @@ const fields = [
   { key: "productInitialBalance", label: "Начальный баланс продукта", required: false },
   { key: "creditLimit", label: "Кредитный лимит", required: false },
   { key: "creditDebt", label: "Кредитная задолженность", required: false },
+  { key: "transferInitialBalance", label: "Начальный баланс счёта получения", required: false },
+  { key: "transferProductInitialBalance", label: "Начальный баланс продукта получения", required: false },
+  { key: "transferCreditLimit", label: "Кредитный лимит продукта получения", required: false },
+  { key: "transferCreditDebt", label: "Задолженность продукта получения", required: false },
   { key: "cashInitialBalance", label: "Начальный остаток наличных", required: false },
   { key: "bankFee", label: "Комиссия банка (RUB)", required: false },
   { key: "sourceAmount", label: "Исходная сумма обмена", required: false },
   { key: "destinationAmount", label: "Сумма зачисления", required: false },
-  { key: "exchangeRate", label: "Курс обмена", required: false },
+  { key: "exchangeRate", label: "Эффективный курс обмена", required: false },
+  { key: "exchangeSourceRateRUB", label: "Курс исходной валюты к RUB", required: false },
+  { key: "exchangeDestinationRateRUB", label: "Курс валюты зачисления к RUB", required: false },
   { key: "sourceCurrency", label: "Исходная валюта", required: false },
   { key: "destinationCurrency", label: "Валюта зачисления", required: false },
   { key: "exchangeRateDate", label: "Дата курса", required: false },
@@ -303,7 +311,8 @@ export default function CSVTools({
             style={{ fontSize: 11, marginTop: 8 }}
           >
             До 5 МБ. Поддерживается автоматическое распознавание CSV Tinkoff и
-            ручное сопоставление остальных файлов.
+            ручное сопоставление остальных файлов. После проверки можно исправить
+            данные строк и перепроверить их перед импортом.
           </p>
         </div>
       </div>
