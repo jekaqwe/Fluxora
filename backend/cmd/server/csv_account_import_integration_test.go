@@ -137,6 +137,18 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
 		VALUES($1,'CSV savings','savings',100000,'RUB','savings') RETURNING id
 	`, userID).Scan(&savingsAccountID); err != nil { t.Fatal(err) }
+
+	savingsExpenseCSV := "date,title,type,amount,category,accountId\\n" +
+		fmt.Sprintf("2026-11-24,Savings expense,expense,10,Shopping,%d\\n", savingsAccountID)
+	savingsExpensePreview := csvImportEndpointRequest(t, database, token, savingsExpenseCSV, "/api/import/preview")
+	if savingsExpensePreview.Code != http.StatusOK {
+		t.Fatalf("savings expense CSV preview: status %d, body %s", savingsExpensePreview.Code, savingsExpensePreview.Body.String())
+	}
+	var savingsExpensePreviewData struct { Rows []importCSVRow `json:"rows"` }
+	if err := json.Unmarshal(savingsExpensePreview.Body.Bytes(), &savingsExpensePreviewData); err != nil { t.Fatal(err) }
+	if len(savingsExpensePreviewData.Rows) != 1 || len(savingsExpensePreviewData.Rows[0].Errors) == 0 {
+		t.Fatalf("CSV preview accepted an expense on a savings account: %#v", savingsExpensePreviewData.Rows)
+	}
 	if err := database.QueryRow(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
 		VALUES($1,'CSV exchange source','bank',0,'RUB','ordinary') RETURNING id
