@@ -887,6 +887,16 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	`, userID, rubAccountID, savingsAccountID, rubProductID, "analytics-fee-"+suffix); err != nil {
 		t.Fatal(err)
 	}
+
+	savingsTransferOut := transactionPayload{
+		Title: "Transfer out of savings", Type: "transfer", Amount: "100", BankFee: "0",
+		Category: "Transfer", Date: operationDate, AccountID: savingsAccountID,
+		TransferAccountID: rubAccountID, TransferProductID: rubProductID,
+		IdempotencyKey: "savings-transfer-out-" + suffix,
+	}
+	if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &savingsTransferOut); response.Code != http.StatusCreated {
+		t.Fatalf("savings account rejected transfer to own ordinary account: status %d, body %s", response.Code, response.Body.String())
+	}
 	feeAnalyticsRequest := httptest.NewRequest(http.MethodGet, "/api/analytics?period=custom&from=2001-01-01&to=2001-01-01&currency=RUB", nil)
 	feeAnalyticsRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
 	feeAnalyticsRecorder := httptest.NewRecorder()
