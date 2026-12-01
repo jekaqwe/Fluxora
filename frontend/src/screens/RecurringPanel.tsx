@@ -97,7 +97,7 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
     (account) =>
       account.status === "active" &&
       account.currency === "RUB" &&
-      (account.structureType === "ordinary" || account.structureType === "savings"),
+      account.structureType === "ordinary",
   );
   useEffect(() => {
     if (!eligibleAccounts.some((account) => String(account.id) === accountId)) {
@@ -326,9 +326,9 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
       >
         {show ? (
           <div className="recurring-form-scroll">
-            {accounts.length === 0 ? (
+            {eligibleAccounts.length === 0 ? (
               <div className="empty-note">
-                Сначала создайте хотя бы один счёт в разделе «Счета».
+                Для регулярных доходов и расходов нужен обычный рублёвый счёт с дебетовой картой.
               </div>
             ) : (
               <>
