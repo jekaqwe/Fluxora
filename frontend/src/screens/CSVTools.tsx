@@ -457,6 +457,12 @@ export default function CSVTools({
                       Комиссия, RUB
                       <input className="pure-input" inputMode="decimal" value={row.bankFee || ""} onChange={(event) => updatePreviewRow(index, "bankFee", event.target.value)} />
                     </label>
+                    {row.type === "exchange" && (
+                      <label className="form-label">
+                        Сумма зачисления
+                        <input className="pure-input" inputMode="decimal" value={row.destinationAmount || ""} onChange={(event) => updatePreviewRow(index, "destinationAmount", event.target.value)} />
+                      </label>
+                    )}
                     <label className="form-label">
                       Комментарий
                       <input className="pure-input" value={row.comment || ""} onChange={(event) => updatePreviewRow(index, "comment", event.target.value)} />
