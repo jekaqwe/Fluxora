@@ -170,6 +170,11 @@ function Home() {
       month: "2-digit",
     }),
   );
+  const foreignBalances = Object.fromEntries(
+    Object.entries(dashboard?.currencyBalances || {}).filter(
+      ([currency]) => currency !== "RUB",
+    ),
+  );
   return (
     <div className="pure-page" style={{ padding: 16 }}>
       <PageHeading
@@ -200,13 +205,11 @@ function Home() {
             />
             <Stat
               label="Иностранные счета"
-              value={moneyByCurrency(
-                Object.fromEntries(
-                  Object.entries(dashboard.currencyBalances).filter(
-                    ([currency]) => currency !== "RUB",
-                  ),
-                ),
-              )}
+              value={
+                Object.keys(foreignBalances).length
+                  ? moneyByCurrency(foreignBalances)
+                  : "Нет счетов"
+              }
               tone="violet"
               icon={<ArrowLeftRight size={17} />}
             />
