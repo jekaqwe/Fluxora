@@ -791,7 +791,7 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			}
 			if totalCount >= limits.Total || (structure == "ordinary" && ordinaryCount >= limits.Ordinary) ||
 				(structure == "savings" && savingsCount >= limits.Savings) || (structure == "foreign" && foreignCount >= limits.Foreign) {
-				return fmt.Errorf("Достигнут лимит счетов Fluxora для тарифа %s", subscriptionTier)
+				return fmt.Errorf("Достигнут лимит счетов Fluxora для тарифа %s: нельзя создать счёт %q (%d из %d всего)", subscriptionTier, row.AccountName, totalCount, limits.Total)
 			}
 			if structure == "foreign" {
 				var currencyExists bool
