@@ -816,13 +816,13 @@ function Settings() {
                 </span>
               </div>
               <div className="filter-pills" style={{ marginTop: 16 }}>
-                {["light", "dark"].map((t) => (
+                {["light", "dark", "auto"].map((t) => (
                   <button
                     key={t}
                     className={`filter-pill ${theme === t ? "active" : ""}`}
                     onClick={() => void saveTheme(t)}
                   >
-                    {t === "light" ? "Светлая" : "Тёмная"}
+                    {t === "light" ? "Светлая" : t === "dark" ? "Тёмная" : "Системная"}
                   </button>
                 ))}
               </div>
