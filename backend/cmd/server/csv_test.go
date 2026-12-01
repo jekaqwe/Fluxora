@@ -108,6 +108,28 @@ func TestCSVRowFingerprintNormalizesDatesAndDecimals(t *testing.T) {
 	}
 }
 
+
+func TestApplyCSVRowEditsValidatesPayloadAndClearsPreviewErrors(t *testing.T) {
+	original := []importCSVRow{{Title: "Original", Amount: "10", Errors: []string{"old preview error"}}}
+	edited, err := applyCSVRowEdits(original, `[{"title":"Corrected","amount":"12.50","errors":["untrusted client error"]}]`)
+	if err != nil {
+		t.Fatalf("applyCSVRowEdits returned error: %v", err)
+	}
+	if len(edited) != 1 || edited[0].Title != "Corrected" || edited[0].Amount != "12.50" || len(edited[0].Errors) != 0 {
+		t.Fatalf("unexpected edited rows: %#v", edited)
+	}
+	if _, err := applyCSVRowEdits(original, `[{"title":"one"},{"title":"two"}]`); err == nil {
+		t.Fatal("expected row-count mismatch to be rejected")
+	}
+	if _, err := applyCSVRowEdits(original, `not-json`); err == nil {
+		t.Fatal("expected malformed JSON to be rejected")
+	}
+	unchanged, err := applyCSVRowEdits(original, " ")
+	if err != nil || len(unchanged) != 1 || unchanged[0].Title != "Original" {
+		t.Fatalf("empty edits should preserve parsed rows: %#v, %v", unchanged, err)
+	}
+}
+
 func TestSafeCSVCell(t *testing.T) {
 	cases := map[string]string{
 		"=1+1":          "'=1+1",
