@@ -21,3 +21,34 @@ func TestAccountBalanceNonNegative(t *testing.T) {
 		})
 	}
 }
+
+func TestAccountLimitsForTier(t *testing.T) {
+	tests := []struct {
+		name string
+		tier string
+		want accountLimits
+	}{
+		{
+			name: "standard",
+			tier: "standard",
+			want: accountLimits{Total: 5, Ordinary: 2, Savings: 1, Foreign: 2},
+		},
+		{
+			name: "premium",
+			tier: "premium",
+			want: accountLimits{Total: 7, Ordinary: 2, Savings: 1, Foreign: 4},
+		},
+		{
+			name: "unknown tier safely falls back to standard",
+			tier: "unexpected",
+			want: accountLimits{Total: 5, Ordinary: 2, Savings: 1, Foreign: 2},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := accountLimitsForTier(test.tier); got != test.want {
+				t.Fatalf("accountLimitsForTier(%q) = %+v, want %+v", test.tier, got, test.want)
+			}
+		})
+	}
+}
