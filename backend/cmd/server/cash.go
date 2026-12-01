@@ -101,6 +101,7 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 	}
 	if currency!="RUB" { http.Error(w,`{"error":"Кошелёк наличных работает только с рублёвыми счетами"}`,http.StatusBadRequest); return }
 	if structure=="foreign" { http.Error(w,`{"error":"Нельзя перемещать валюту иностранного счёта в рублёвый кошелёк наличных без конвертации"}`,http.StatusBadRequest); return }
+	if structure=="savings" { http.Error(w,`{"error":"Накопительный счёт можно пополнять и снимать только переводами между собственными счетами"}`,http.StatusBadRequest); return }
 	if structure=="ordinary" {
 		if input.ProductID<=0 { http.Error(w,`{"error":"Выберите дебетовую карту"}`,http.StatusBadRequest); return }
 		var lockedProductID int64
