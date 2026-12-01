@@ -27,8 +27,8 @@ type Account = {
 };
 const isSupportedExchangePair = (source: Account, destination: Account) =>
   source.currency !== destination.currency &&
-  ((source.currency === "RUB" && ["USD", "EUR", "JPY", "CNY"].includes(destination.currency)) ||
-    (destination.currency === "RUB" && ["USD", "EUR", "JPY", "CNY"].includes(source.currency)));
+  ["RUB", "USD", "EUR", "JPY", "CNY"].includes(source.currency) &&
+  ["RUB", "USD", "EUR", "JPY", "CNY"].includes(destination.currency);
 
 const hasDebitProduct = (account: Account) =>
   account.structureType !== "ordinary" || account.products.some((product) => product.type === "debit_card");
@@ -89,6 +89,8 @@ type Tx = {
   sourceAmount?: string;
   destinationAmount?: string;
   exchangeRate?: string;
+  exchangeSourceRateRUB?: string;
+  exchangeDestinationRateRUB?: string;
   sourceCurrency?: string;
   destinationCurrency?: string;
   exchangeRateDate?: string;
@@ -144,7 +146,10 @@ function Operations() {
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [bankFee, setBankFee] = useState("0");
-  const [exchangeRateInfo, setExchangeRateInfo] = useState<{currency:string;rate:string;rateDate:string}|null>(null);
+  const [exchangeRateInfo, setExchangeRateInfo] = useState<{
+    rate: string; rateDate: string; sourceCurrency: string; destinationCurrency: string;
+    sourceRateRUB: string; destinationRateRUB: string;
+  } | null>(null);
   const [category, setCategory] = useState("Покупки");
   const [date, setDate] = useState(localDate());
   const [accountId, setAccountId] = useState("");
@@ -201,16 +206,22 @@ function Operations() {
     const source = accounts.find((a) => String(a.id) === accountId);
     const destination = accounts.find((a) => String(a.id) === transferAccountId);
     if (!source || !destination || source.currency === destination.currency) { setExchangeRateInfo(null); return; }
-    const currency = source.currency === "RUB" ? destination.currency : source.currency;
     const editedItem = editingId === null ? undefined : items.find((item) => item.id === editingId);
     if (editedItem?.type === "exchange" && editedItem.exchangeRate &&
+        editedItem.exchangeSourceRateRUB && editedItem.exchangeDestinationRateRUB &&
         editedItem.sourceCurrency === source.currency && editedItem.destinationCurrency === destination.currency) {
-      setExchangeRateInfo({ currency, rate: editedItem.exchangeRate, rateDate: editedItem.exchangeRateDate || "" });
+      setExchangeRateInfo({
+        rate: editedItem.exchangeRate, rateDate: editedItem.exchangeRateDate || "",
+        sourceCurrency: source.currency, destinationCurrency: destination.currency,
+        sourceRateRUB: editedItem.exchangeSourceRateRUB,
+        destinationRateRUB: editedItem.exchangeDestinationRateRUB,
+      });
       return;
     }
     setExchangeRateInfo(null);
     let cancelled = false;
-    fetch(`/api/exchange-rate?currency=${encodeURIComponent(currency)}`)
+    const params = new URLSearchParams({ sourceCurrency: source.currency, destinationCurrency: destination.currency });
+    fetch(`/api/exchange-rate?${params.toString()}`)
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Не удалось получить курс");
@@ -277,22 +288,18 @@ function Operations() {
     if (kind !== "exchange" || !source || !destination || !exchangeRateInfo || !isPositiveAmount(amount)) return null;
     if (source.currency === "JPY" && hasNonZeroFraction(amount)) return null;
     if (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(bankFee)) return null;
-    const rateParts = exchangeRateInfo.rate.split(".");
-    const rateScaled = BigInt(rateParts[0]) * 10000000000n + BigInt((rateParts[1] || "").padEnd(10, "0").slice(0, 10));
-    const amountMinor = cents(amount);
-    const feeMinor = cents(bankFee || "0");
-    if (rateScaled <= 0n) return null;
-    if (source.currency === "RUB") {
-      const netRUB = amountMinor - feeMinor;
-      if (netRUB <= 0n) return null;
-      const precision = destination.currency === "JPY" ? 0 : 2;
-      const targetMinor = roundDivide(netRUB * (10n ** BigInt(8 + precision)), rateScaled);
-      return { amount: formatMinorUnits(targetMinor, precision), currency: destination.currency };
-    }
-    const grossRUBMinor = roundDivide(amountMinor * rateScaled, 10000000000n);
-    const netRUBMinor = grossRUBMinor - feeMinor;
+    const sourceRateParts = exchangeRateInfo.sourceRateRUB.split(".");
+    const destinationRateParts = exchangeRateInfo.destinationRateRUB.split(".");
+    const sourceRateScaled = BigInt(sourceRateParts[0]) * 10000000000n + BigInt((sourceRateParts[1] || "").padEnd(10, "0").slice(0, 10));
+    const destinationRateScaled = BigInt(destinationRateParts[0]) * 10000000000n + BigInt((destinationRateParts[1] || "").padEnd(10, "0").slice(0, 10));
+    if (sourceRateScaled <= 0n || destinationRateScaled <= 0n) return null;
+    const grossRUBMinor = roundDivide(cents(amount) * sourceRateScaled, 10000000000n);
+    const netRUBMinor = grossRUBMinor - cents(bankFee || "0");
     if (netRUBMinor <= 0n) return null;
-    return { amount: formatMinorUnits(netRUBMinor, 2), currency: "RUB" };
+    const precision = destination.currency === "JPY" ? 0 : 2;
+    const destinationScale = precision === 0 ? 100n : 1n;
+    const targetMinor = roundDivide(netRUBMinor * 10000000000n, destinationRateScaled * destinationScale);
+    return { amount: formatMinorUnits(targetMinor, precision), currency: destination.currency };
   }, [kind, accounts, accountId, transferAccountId, exchangeRateInfo, amount, bankFee]);
 
   const add = async () => {
@@ -500,7 +507,7 @@ function Operations() {
                   {kind === "exchange" && (
                     <div className="empty-note" style={{ gridColumn: "1 / -1" }}>
                       {exchangeRateInfo
-                        ? `Курс ЦБ: 1 ${exchangeRateInfo.currency} = ${exchangeRateInfo.rate} ₽ · дата курса ${exchangeRateInfo.rateDate}. Комиссия учитывается в рублях.`
+                        ? `Курс ЦБ: 1 ${exchangeRateInfo.sourceCurrency} = ${exchangeRateInfo.rate} ${exchangeRateInfo.destinationCurrency} · дата курса ${exchangeRateInfo.rateDate}. Комиссия учитывается в рублях.`
                         : "Загружаем официальный курс Банка России…"}
                       {exchangePreview && <strong style={{ display: "block", marginTop: 6 }}>Ожидаемое зачисление: {exchangePreview.amount} {exchangePreview.currency}</strong>}
                     </div>
@@ -703,7 +710,7 @@ function Operations() {
                 <span className="transaction-copy">
                   <strong>{item.title}</strong>
                   <small>
-                    {item.date} · {item.category} · {typeLabels[item.type]}{item.bankFee && Number(item.bankFee) > 0 ? ` · Комиссия ${item.bankFee} ₽` : ""}{item.type === "exchange" && item.exchangeRate ? ` · Курс: 1 ${item.sourceCurrency === "RUB" ? item.destinationCurrency : item.sourceCurrency} = ${item.exchangeRate} ₽ · ${item.exchangeRateDate}` : ""} ·{" "}
+                    {item.date} · {item.category} · {typeLabels[item.type]}{item.bankFee && Number(item.bankFee) > 0 ? ` · Комиссия ${item.bankFee} ₽` : ""}{item.type === "exchange" && item.exchangeRate ? ` · Курс: 1 ${item.sourceCurrency} = ${item.exchangeRate} ${item.destinationCurrency} · ${item.exchangeRateDate}` : ""} ·{" "}
                     {isTransfer
                       ? sourceLabel + " → " + destinationLabel
                       : sourceLabel}

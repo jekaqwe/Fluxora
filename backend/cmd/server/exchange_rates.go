@@ -8,9 +8,9 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"time"
 )
 
 var cbrDailyRatesURL = "https://www.cbr.ru/scripts/XML_daily.asp"
@@ -28,10 +28,14 @@ type cbrDailyRate struct {
 }
 
 type exchangeRateResponse struct {
-	Currency string `json:"currency"`
-	Rate     string `json:"rate"`
-	RateDate string `json:"rateDate"`
-	Source   string `json:"source"`
+	Currency              string `json:"currency,omitempty"`
+	Rate                  string `json:"rate"`
+	RateDate              string `json:"rateDate"`
+	Source                string `json:"source"`
+	SourceCurrency        string `json:"sourceCurrency,omitempty"`
+	DestinationCurrency   string `json:"destinationCurrency,omitempty"`
+	SourceRateRUB         string `json:"sourceRateRUB"`
+	DestinationRateRUB    string `json:"destinationRateRUB"`
 }
 
 func normalizeDecimal(value string) string {
@@ -47,57 +51,125 @@ func supportedExchangeCurrency(currency string) bool {
 	}
 }
 
-func getCBRExchangeRate(ctx context.Context, currency string) (exchangeRateResponse, error) {
-	currency = strings.ToUpper(strings.TrimSpace(currency))
-	if !supportedExchangeCurrency(currency) {
-		return exchangeRateResponse{}, fmt.Errorf("неподдерживаемая валюта")
-	}
+func supportedExchangeUnit(currency string) bool {
+	return currency == "RUB" || supportedExchangeCurrency(currency)
+}
 
+func getCBRExchangeRates(ctx context.Context, currencies ...string) (map[string]string, string, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, cbrDailyRatesURL, nil)
 	if err != nil {
-		return exchangeRateResponse{}, err
+		return nil, "", err
 	}
 	request.Header.Set("Accept", "application/xml, text/xml")
 	client := &http.Client{Timeout: 8 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
-		return exchangeRateResponse{}, fmt.Errorf("не удалось получить курс Банка России: %w", err)
+		return nil, "", fmt.Errorf("не удалось получить курс Банка России: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return exchangeRateResponse{}, fmt.Errorf("Банк России вернул HTTP %d", response.StatusCode)
+		return nil, "", fmt.Errorf("Банк России вернул HTTP %d", response.StatusCode)
 	}
 
 	var document cbrDailyRates
 	if err := xml.NewDecoder(response.Body).Decode(&document); err != nil {
-		return exchangeRateResponse{}, fmt.Errorf("не удалось прочитать курс Банка России: %w", err)
+		return nil, "", fmt.Errorf("не удалось прочитать курс Банка России: %w", err)
 	}
 	rateDate, err := time.Parse("02.01.2006", document.Date)
 	if err != nil {
-		return exchangeRateResponse{}, fmt.Errorf("Банк России вернул некорректную дату курса")
+		return nil, "", fmt.Errorf("Банк России вернул некорректную дату курса")
 	}
 
+	wanted := make(map[string]bool, len(currencies))
+	for _, currency := range currencies {
+		currency = strings.ToUpper(strings.TrimSpace(currency))
+		if !supportedExchangeCurrency(currency) {
+			return nil, "", fmt.Errorf("неподдерживаемая валюта %s", currency)
+		}
+		wanted[currency] = true
+	}
+	rates := make(map[string]string, len(wanted))
 	for _, item := range document.Valutes {
-		if item.CharCode != currency {
+		if !wanted[item.CharCode] {
 			continue
 		}
 		value, ok := new(big.Rat).SetString(normalizeDecimal(item.Value))
 		if !ok {
-			return exchangeRateResponse{}, fmt.Errorf("некорректное значение курса")
+			return nil, "", fmt.Errorf("некорректное значение курса %s", item.CharCode)
 		}
 		nominal, ok := new(big.Rat).SetString(normalizeDecimal(item.Nominal))
 		if !ok || nominal.Sign() <= 0 {
-			return exchangeRateResponse{}, fmt.Errorf("некорректный номинал валюты")
+			return nil, "", fmt.Errorf("некорректный номинал валюты %s", item.CharCode)
 		}
 		value.Quo(value, nominal)
-		return exchangeRateResponse{
-			Currency: currency,
-			Rate:     value.FloatString(10),
-			RateDate: rateDate.Format("2006-01-02"),
-			Source:   "Банк России",
-		}, nil
+		rates[item.CharCode] = value.FloatString(10)
 	}
-	return exchangeRateResponse{}, fmt.Errorf("курс %s отсутствует в публикации Банка России", currency)
+	for currency := range wanted {
+		if _, ok := rates[currency]; !ok {
+			return nil, "", fmt.Errorf("курс %s отсутствует в публикации Банка России", currency)
+		}
+	}
+	return rates, rateDate.Format("2006-01-02"), nil
+}
+
+func getCBRExchangeRate(ctx context.Context, currency string) (exchangeRateResponse, error) {
+	currency = strings.ToUpper(strings.TrimSpace(currency))
+	if !supportedExchangeCurrency(currency) {
+		return exchangeRateResponse{}, fmt.Errorf("неподдерживаемая валюта")
+	}
+	rates, rateDate, err := getCBRExchangeRates(ctx, currency)
+	if err != nil {
+		return exchangeRateResponse{}, err
+	}
+	return exchangeRateResponse{
+		Currency: currency, Rate: rates[currency], RateDate: rateDate, Source: "Банк России",
+		SourceCurrency: currency, DestinationCurrency: "RUB",
+		SourceRateRUB: rates[currency], DestinationRateRUB: "1.0000000000",
+	}, nil
+}
+
+func getCBRExchangeSnapshot(ctx context.Context, sourceCurrency, destinationCurrency string) (exchangeRateResponse, error) {
+	sourceCurrency = strings.ToUpper(strings.TrimSpace(sourceCurrency))
+	destinationCurrency = strings.ToUpper(strings.TrimSpace(destinationCurrency))
+	if !supportedExchangeUnit(sourceCurrency) || !supportedExchangeUnit(destinationCurrency) || sourceCurrency == destinationCurrency {
+		return exchangeRateResponse{}, fmt.Errorf("неподдерживаемая пара валют")
+	}
+
+	requested := make([]string, 0, 2)
+	if sourceCurrency != "RUB" {
+		requested = append(requested, sourceCurrency)
+	}
+	if destinationCurrency != "RUB" {
+		requested = append(requested, destinationCurrency)
+	}
+	rates := map[string]string{"RUB": "1.0000000000"}
+	rateDate := time.Now().Format("2006-01-02")
+	if len(requested) > 0 {
+		fetched, fetchedDate, err := getCBRExchangeRates(ctx, requested...)
+		if err != nil {
+			return exchangeRateResponse{}, err
+		}
+		for currency, rate := range fetched {
+			rates[currency] = rate
+		}
+		rateDate = fetchedDate
+	}
+	sourceRate := rates[sourceCurrency]
+	destinationRate := rates[destinationCurrency]
+	sourceRateRat, ok := new(big.Rat).SetString(sourceRate)
+	if !ok || sourceRateRat.Sign() <= 0 {
+		return exchangeRateResponse{}, fmt.Errorf("некорректный курс исходной валюты")
+	}
+	destinationRateRat, ok := new(big.Rat).SetString(destinationRate)
+	if !ok || destinationRateRat.Sign() <= 0 {
+		return exchangeRateResponse{}, fmt.Errorf("некорректный курс валюты получения")
+	}
+	crossRate := new(big.Rat).Quo(sourceRateRat, destinationRateRat)
+	return exchangeRateResponse{
+		Rate: crossRate.FloatString(10), RateDate: rateDate, Source: "Банк России",
+		SourceCurrency: sourceCurrency, DestinationCurrency: destinationCurrency,
+		SourceRateRUB: sourceRate, DestinationRateRUB: destinationRate,
+	}, nil
 }
 
 func roundRatToDecimal(value *big.Rat, places int) string {
@@ -128,7 +200,7 @@ func roundRatToDecimal(value *big.Rat, places int) string {
 	return digits
 }
 
-func calculateExchangeDestination(sourceAmount, bankFee, rate, sourceCurrency, destinationCurrency string) (string, error) {
+func calculateExchangeDestinationWithRates(sourceAmount, bankFee, sourceRateRUB, destinationRateRUB, sourceCurrency, destinationCurrency string) (string, error) {
 	amount, ok := new(big.Rat).SetString(normalizeDecimal(sourceAmount))
 	if !ok || amount.Sign() <= 0 {
 		return "", fmt.Errorf("некорректная сумма обмена")
@@ -137,28 +209,38 @@ func calculateExchangeDestination(sourceAmount, bankFee, rate, sourceCurrency, d
 	if !ok || fee.Sign() < 0 {
 		return "", fmt.Errorf("некорректная комиссия")
 	}
-	exchangeRate, ok := new(big.Rat).SetString(normalizeDecimal(rate))
-	if !ok || exchangeRate.Sign() <= 0 {
-		return "", fmt.Errorf("некорректный курс")
+	sourceRate, ok := new(big.Rat).SetString(normalizeDecimal(sourceRateRUB))
+	if !ok || sourceRate.Sign() <= 0 {
+		return "", fmt.Errorf("некорректный курс исходной валюты")
 	}
-
-	var destination *big.Rat
+	destinationRate, ok := new(big.Rat).SetString(normalizeDecimal(destinationRateRUB))
+	if !ok || destinationRate.Sign() <= 0 {
+		return "", fmt.Errorf("некорректный курс валюты получения")
+	}
+	grossRUB := new(big.Rat).Mul(amount, sourceRate)
+	netRUB := new(big.Rat).Sub(grossRUB, fee)
+	if netRUB.Sign() <= 0 {
+		return "", fmt.Errorf("после вычета комиссии сумма обмена должна быть положительной")
+	}
+	destination := new(big.Rat).Quo(netRUB, destinationRate)
 	places := 2
-	if destinationCurrency == "JPY" { places = 0 }
-	if sourceCurrency == "RUB" {
-		netRUB := new(big.Rat).Sub(amount, fee)
-		if netRUB.Sign() <= 0 {
-			return "", fmt.Errorf("комиссия должна быть меньше суммы обмена")
-		}
-		destination = new(big.Rat).Quo(netRUB, exchangeRate)
-	} else {
-		grossRUB := new(big.Rat).Mul(amount, exchangeRate)
-		destination = new(big.Rat).Sub(grossRUB, fee)
-		if destination.Sign() <= 0 {
-			return "", fmt.Errorf("после вычета комиссии сумма зачисления должна быть положительной")
-		}
+	if destinationCurrency == "JPY" {
+		places = 0
 	}
 	return roundRatToDecimal(destination, places), nil
+}
+
+func calculateExchangeDestination(sourceAmount, bankFee, rate, sourceCurrency, destinationCurrency string) (string, error) {
+	sourceRateRUB, destinationRateRUB := "1", "1"
+	switch {
+	case sourceCurrency == "RUB":
+		destinationRateRUB = rate
+	case destinationCurrency == "RUB":
+		sourceRateRUB = rate
+	default:
+		return "", fmt.Errorf("для обмена двух иностранных валют нужны оба курса Банка России")
+	}
+	return calculateExchangeDestinationWithRates(sourceAmount, bankFee, sourceRateRUB, destinationRateRUB, sourceCurrency, destinationCurrency)
 }
 
 func exchangeRateHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
@@ -171,6 +253,17 @@ func exchangeRateHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	}
 	if _, err := authenticatedUserID(r, database); err != nil {
 		http.Error(w, `{"error":"Пользователь не авторизован"}`, http.StatusUnauthorized)
+		return
+	}
+	sourceCurrency := r.URL.Query().Get("sourceCurrency")
+	destinationCurrency := r.URL.Query().Get("destinationCurrency")
+	if sourceCurrency != "" || destinationCurrency != "" {
+		rate, err := getCBRExchangeSnapshot(r.Context(), sourceCurrency, destinationCurrency)
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось получить актуальный курс валютной пары"}`, http.StatusBadGateway)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(rate)
 		return
 	}
 	currency := r.URL.Query().Get("currency")

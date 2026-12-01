@@ -200,7 +200,12 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	rateValue := "80,00"
 	cbrServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/xml")
-		fmt.Fprintf(w, `<ValCurs Date="%s"><Valute><CharCode>USD</CharCode><Nominal>1</Nominal><Value>%s</Value></Valute></ValCurs>`, time.Now().Format("02.01.2006"), rateValue)
+		fmt.Fprintf(w, `<ValCurs Date="%s">
+			<Valute><CharCode>USD</CharCode><Nominal>1</Nominal><Value>%s</Value></Valute>
+			<Valute><CharCode>EUR</CharCode><Nominal>1</Nominal><Value>100,00</Value></Valute>
+			<Valute><CharCode>JPY</CharCode><Nominal>100</Nominal><Value>50,00</Value></Valute>
+			<Valute><CharCode>CNY</CharCode><Nominal>1</Nominal><Value>11,00</Value></Valute>
+		</ValCurs>`, time.Now().Format("02.01.2006"), rateValue)
 	}))
 	defer cbrServer.Close()
 	previousCBRURL := cbrDailyRatesURL
@@ -689,7 +694,9 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 	assertExchangeDecimal(t, first.SourceAmount, "100000")
 	assertExchangeDecimal(t, first.DestinationAmount, "1243.75")
-	assertExchangeDecimal(t, first.ExchangeRate, "80")
+	assertExchangeDecimal(t, first.ExchangeRate, "0.0125")
+	assertExchangeDecimal(t, first.ExchangeSourceRateRUB, "1")
+	assertExchangeDecimal(t, first.ExchangeDestinationRateRUB, "80")
 	if first.ExchangeRateDate == "" {
 		t.Fatal("exchange rate date was not saved")
 	}
@@ -723,7 +730,9 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if err := json.Unmarshal(updated.Body.Bytes(), &edited); err != nil {
 		t.Fatal(err)
 	}
-	assertExchangeDecimal(t, edited.ExchangeRate, "80")
+	assertExchangeDecimal(t, edited.ExchangeRate, "0.0125")
+	assertExchangeDecimal(t, edited.ExchangeSourceRateRUB, "1")
+	assertExchangeDecimal(t, edited.ExchangeDestinationRateRUB, "80")
 	assertExchangeDecimal(t, edited.DestinationAmount, "618.75")
 	if edited.ExchangeRateDate != first.ExchangeRateDate {
 		t.Fatalf("same-pair PATCH changed rate date: %s -> %s", first.ExchangeRateDate, edited.ExchangeRateDate)
@@ -801,6 +810,58 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	_, rubProductBalance, usdBalance = exchangeIntegrationBalances(t, database, token, rubAccountID, rubProductID, usdAccountID)
 	assertExchangeDecimal(t, rubProductBalance, "100000")
 	assertExchangeDecimal(t, usdBalance, "2000")
+
+	// Foreign-to-foreign exchange uses both CBR rates from one daily snapshot.
+	usdToJPY := transactionPayload{
+		Title: "USD to JPY", Type: "exchange", Amount: "100", BankFee: "80",
+		Category: "Exchange", Date: operationDate, AccountID: usdAccountID,
+		TransferAccountID: jpyAccountID, IdempotencyKey: "usd-jpy-" + suffix,
+	}
+	crossCreated := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &usdToJPY)
+	if crossCreated.Code != http.StatusCreated {
+		t.Fatalf("USD to JPY exchange: status %d, body %s", crossCreated.Code, crossCreated.Body.String())
+	}
+	var crossItem transactionResponse
+	if err := json.Unmarshal(crossCreated.Body.Bytes(), &crossItem); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, crossItem.DestinationAmount, "17840")
+	assertExchangeDecimal(t, crossItem.ExchangeRate, "180")
+	assertExchangeDecimal(t, crossItem.ExchangeSourceRateRUB, "90")
+	assertExchangeDecimal(t, crossItem.ExchangeDestinationRateRUB, "0.5")
+	if crossItem.SourceCurrency != "USD" || crossItem.DestinationCurrency != "JPY" || crossItem.ExchangeRateDate == "" {
+		t.Fatalf("incomplete foreign exchange snapshot: %#v", crossItem)
+	}
+	var storedSourceRate, storedDestinationRate, storedCrossRate string
+	if err := database.QueryRow(context.Background(), `
+		SELECT exchange_source_rate_rub::text, exchange_destination_rate_rub::text, exchange_rate::text
+		FROM transactions WHERE id=$1
+	`, crossItem.ID).Scan(&storedSourceRate, &storedDestinationRate, &storedCrossRate); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, storedSourceRate, "90")
+	assertExchangeDecimal(t, storedDestinationRate, "0.5")
+	assertExchangeDecimal(t, storedCrossRate, "180")
+
+	// Editing the amount on the same pair must retain the original rate snapshot.
+	rateValue = "100,00"
+	usdToJPY.Amount = "50"
+	usdToJPY.IdempotencyKey = ""
+	crossUpdated := exchangeIntegrationRequest(t, database, token, http.MethodPatch, fmt.Sprintf("/api/transactions/%d", crossItem.ID), &usdToJPY)
+	if crossUpdated.Code != http.StatusOK {
+		t.Fatalf("same-pair foreign exchange PATCH: status %d, body %s", crossUpdated.Code, crossUpdated.Body.String())
+	}
+	var crossEdited transactionResponse
+	if err := json.Unmarshal(crossUpdated.Body.Bytes(), &crossEdited); err != nil {
+		t.Fatal(err)
+	}
+	assertExchangeDecimal(t, crossEdited.DestinationAmount, "8840")
+	assertExchangeDecimal(t, crossEdited.ExchangeRate, "180")
+	assertExchangeDecimal(t, crossEdited.ExchangeSourceRateRUB, "90")
+	assertExchangeDecimal(t, crossEdited.ExchangeDestinationRateRUB, "0.5")
+	if crossEdited.ExchangeRateDate != crossItem.ExchangeRateDate {
+		t.Fatalf("same-pair foreign PATCH changed rate date: %s -> %s", crossItem.ExchangeRateDate, crossEdited.ExchangeRateDate)
+	}
 
 	fractionalJPY := transactionPayload{
 		Title: "Invalid JPY amount", Type: "exchange", Amount: "10.5", BankFee: "0",

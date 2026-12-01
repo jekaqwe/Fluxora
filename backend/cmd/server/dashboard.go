@@ -179,7 +179,7 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		SELECT t.id, t.title, t.operation_type, t.amount::text, t.bank_fee::text, t.category, t.operation_date,
 		       t.account_id, t.transfer_account_id, t.product_id, t.transfer_product_id, t.comment, t.created_at,
 		       COALESCE(t.source_amount::text,''), COALESCE(t.destination_amount::text,''),
-		       COALESCE(t.exchange_rate::text,''), COALESCE(t.source_currency,''),
+		       COALESCE(t.exchange_rate::text,''), COALESCE(t.exchange_source_rate_rub::text,''), COALESCE(t.exchange_destination_rate_rub::text,''), COALESCE(t.source_currency,''),
 		       COALESCE(t.destination_currency,''), COALESCE(t.exchange_rate_date::text,''), a.currency
 		FROM transactions t
 		JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
@@ -199,7 +199,7 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		var currency string
 		err := rows.Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.BankFee, &item.Category, &date,
 			&item.AccountID, &transferID, &productID, &transferProductID, &item.Comment, &item.CreatedAt,
-			&item.SourceAmount, &item.DestinationAmount, &item.ExchangeRate, &item.SourceCurrency,
+			&item.SourceAmount, &item.DestinationAmount, &item.ExchangeRate, &item.ExchangeSourceRateRUB, &item.ExchangeDestinationRateRUB, &item.SourceCurrency,
 			&item.DestinationCurrency, &item.ExchangeRateDate, &currency)
 		if err != nil {
 			http.Error(w, `{"error":"Ошибка чтения последних операций"}`, http.StatusInternalServerError)
