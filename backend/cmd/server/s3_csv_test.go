@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEscapeS3KeyPreservesObjectPathSegments(t *testing.T) {
@@ -128,7 +129,7 @@ func TestS3PutReaderUsesSDKSignatureAndPathStyle(t *testing.T) {
 	}
 }
 
-func TestS3MultipartUploadUsesSDKAndCompletes(t *testing.T) {
+type s3MultipartPart struct {\n\tPartNumber int `xml:"PartNumber"`\n\tETag string `xml:"ETag"`\n}\n\ntype s3MultipartCompletion struct {\n\tXMLName xml.Name `xml:"CompleteMultipartUpload"`\n\tParts []s3MultipartPart `xml:"Part"`\n}\n\nfunc TestS3MultipartUploadUsesSDKAndCompletes(t *testing.T) {
 	const partSize = int64(5 * 1024 * 1024)
 	payload := strings.Repeat("a", int(partSize)) + strings.Repeat("b", int(partSize)) + "final-part"
 	uploaded := make(map[int]string)
@@ -230,7 +231,7 @@ func TestS3ListGetDeleteAndPresignUseSDK(t *testing.T) {
 		t.Fatalf("delete() error = %v", err)
 	}
 
-	signedURL, err := store.presignGet("backups/one.dump", 15*60*1e9)
+	signedURL, err := store.presignGet("backups/one.dump", 15*time.Minute)
 	if err != nil {
 		t.Fatalf("presignGet() error = %v", err)
 	}
