@@ -1116,8 +1116,8 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			http.Error(w, `{"error":"Метод не поддерживается"}`, 405)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
-		if err := r.ParseMultipartForm(6 << 20); err != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 12<<20)
+		if err := r.ParseMultipartForm(12 << 20); err != nil {
 			http.Error(w, `{"error":"Файл слишком большой или некорректный"}`, 400)
 			return
 		}
@@ -1162,6 +1162,21 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Ошибка CSV: " + err.Error()})
 			return
+		}
+		if rawEditedRows := strings.TrimSpace(r.FormValue("rows")); rawEditedRows != "" {
+			if len(rawEditedRows) > 5<<20 {
+				http.Error(w, `{"error":"Изменённые строки CSV слишком велики"}`, http.StatusRequestEntityTooLarge)
+				return
+			}
+			var editedRows []importCSVRow
+			if err := json.Unmarshal([]byte(rawEditedRows), &editedRows); err != nil || len(editedRows) != len(items) {
+				http.Error(w, `{"error":"Некорректный список изменённых строк CSV"}`, http.StatusBadRequest)
+				return
+			}
+			for i := range editedRows {
+				editedRows[i].Errors = nil
+			}
+			items = editedRows
 		}
 		// Create metadata first, then replay financial operations chronologically.
 		// This keeps cash and bank balances consistent when both kinds of movement
