@@ -138,8 +138,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		VALUES($1,'CSV savings','savings',100000,'RUB','savings') RETURNING id
 	`, userID).Scan(&savingsAccountID); err != nil { t.Fatal(err) }
 
-	savingsExpenseCSV := "date,title,type,amount,category,accountId\\n" +
-		fmt.Sprintf("2026-11-24,Savings expense,expense,10,Shopping,%d\\n", savingsAccountID)
+	savingsExpenseCSV := "date,title,type,amount,category,accountId\n" +
+		fmt.Sprintf("2026-11-24,Savings expense,expense,10,Shopping,%d\n", savingsAccountID)
 	savingsExpensePreview := csvImportEndpointRequest(t, database, token, savingsExpenseCSV, "/api/import/preview")
 	if savingsExpensePreview.Code != http.StatusOK {
 		t.Fatalf("savings expense CSV preview: status %d, body %s", savingsExpensePreview.Code, savingsExpensePreview.Body.String())
