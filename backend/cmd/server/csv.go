@@ -1070,10 +1070,19 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			_ = writer.Write(record)
 		}
 		// Cash wallet opening balance and movements are exported separately from transactions.
+		fullExport := fromValue == nil && toValue == nil && accountFilter == 0 && r.URL.Query().Get("category") == ""
 		var cashInitialBalance string
-		err = database.QueryRow(r.Context(), "SELECT initial_balance::text FROM cash_wallets WHERE user_id=$1", userID).Scan(&cashInitialBalance)
-		if err == nil && fromValue == nil && toValue == nil && accountFilter == 0 && r.URL.Query().Get("category") == "" {
+		cashBalanceErr := database.QueryRow(r.Context(), "SELECT initial_balance::text FROM cash_wallets WHERE user_id=$1", userID).Scan(&cashInitialBalance)
+		if cashBalanceErr == nil && fullExport {
 			_ = writer.Write([]string{"1970-01-01", "Cash wallet opening balance", "cash_snapshot", "0", "0", "Cash", "", "", "", "", "", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", cashInitialBalance,"",""})
+		}
+		categoryFilter := r.URL.Query().Get("category")
+		if categoryFilter == "" || strings.EqualFold(categoryFilter, "Cash") {
+			if !fullExport {
+				// A filtered export is a report, not a full wallet backup. Start its
+				// cash movement subset from zero rather than carrying a stale opening balance.
+				cashInitialBalance = "0"
+			}
 			cashRows, cashErr := database.Query(r.Context(), `
 				SELECT m.operation_date::text,m.title,m.movement_type,m.amount::text,m.account_id,
 					COALESCE(m.product_id,0),COALESCE(a.bank_name,''),COALESCE(a.external_account_key,''),a.name,
@@ -1082,8 +1091,12 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				FROM cash_wallet_movements m
 				JOIN accounts a ON a.id=m.account_id AND a.user_id=m.user_id
 				LEFT JOIN account_products p ON p.id=m.product_id AND p.user_id=m.user_id
-				WHERE m.user_id=$1 ORDER BY m.operation_date,m.id
-			`, userID)
+				WHERE m.user_id=$1
+				  AND ($2::date IS NULL OR m.operation_date >= $2::date)
+				  AND ($3::date IS NULL OR m.operation_date <= $3::date)
+				  AND ($4::bigint=0 OR m.account_id=$4)
+				ORDER BY m.operation_date,m.id
+			`, userID, fromValue, toValue, accountFilter)
 			if cashErr == nil {
 				for cashRows.Next() {
 					var date,title,kind,amount,bankName,externalKey,accountName,structure,currency,initialBalance,productName,productType,productInitial,creditLimit,creditDebt string
