@@ -685,7 +685,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 
 	// Preview edits must be revalidated and then used by the confirm endpoint.
-	editedCSV := fmt.Sprintf("date,title,type,amount,category,accountId,productId\\n2026-11-29,Before edit,expense,10,Shopping,%d,%d\\n", importedAccountID, importedProductID)
+	editedCSV := fmt.Sprintf("date,title,type,amount,category,accountId,productId\n2026-11-29,Before edit,expense,10,Shopping,%d,%d\n", importedAccountID, importedProductID)
 	editedPreview := csvImportEndpointRequest(t, database, token, editedCSV, "/api/import/preview")
 	if editedPreview.Code != http.StatusOK { t.Fatalf("edited CSV preview: status %d, body %s", editedPreview.Code, editedPreview.Body.String()) }
 	var editedPreviewData struct { Rows []importCSVRow `json:"rows"` }
