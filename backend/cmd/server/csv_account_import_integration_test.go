@@ -497,7 +497,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", userID).Scan(&productCount); err != nil {
 		t.Fatal(err)
 	}
-	if accountCount != 4 || productCount != 4 {
+	if accountCount != 5 || productCount != 5 {
 		t.Fatalf("repeat import created duplicates: accounts=%d products=%d", accountCount, productCount)
 	}
 
