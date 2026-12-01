@@ -203,6 +203,7 @@ func (s *s3Store) putReaderMultipartWithPartSize(ctx context.Context, key, conte
 	uploader := manager.NewUploader(client, func(options *manager.Uploader) {
 		options.PartSize = partSize
 		options.Concurrency = 1
+		options.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 	})
 	input := &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
