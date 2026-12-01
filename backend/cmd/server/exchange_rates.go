@@ -200,6 +200,18 @@ func roundRatToDecimal(value *big.Rat, places int) string {
 	return digits
 }
 
+func calculateEffectiveExchangeRate(sourceRateRUB, destinationRateRUB string) (string, error) {
+	sourceRate, ok := new(big.Rat).SetString(normalizeDecimal(sourceRateRUB))
+	if !ok || sourceRate.Sign() <= 0 {
+		return "", fmt.Errorf("некорректный курс исходной валюты")
+	}
+	destinationRate, ok := new(big.Rat).SetString(normalizeDecimal(destinationRateRUB))
+	if !ok || destinationRate.Sign() <= 0 {
+		return "", fmt.Errorf("некорректный курс валюты получения")
+	}
+	return new(big.Rat).Quo(sourceRate, destinationRate).FloatString(10), nil
+}
+
 func calculateExchangeDestinationWithRates(sourceAmount, bankFee, sourceRateRUB, destinationRateRUB, sourceCurrency, destinationCurrency string) (string, error) {
 	amount, ok := new(big.Rat).SetString(normalizeDecimal(sourceAmount))
 	if !ok || amount.Sign() <= 0 {

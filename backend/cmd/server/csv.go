@@ -45,6 +45,8 @@ type importCSVRow struct {
 	SourceAmount string `json:"sourceAmount"`
 	DestinationAmount string `json:"destinationAmount"`
 	ExchangeRate string `json:"exchangeRate"`
+	ExchangeSourceRateRUB string `json:"exchangeSourceRateRUB"`
+	ExchangeDestinationRateRUB string `json:"exchangeDestinationRateRUB"`
 	SourceCurrency string `json:"sourceCurrency"`
 	DestinationCurrency string `json:"destinationCurrency"`
 	ExchangeRateDate string `json:"exchangeRateDate"`
@@ -187,6 +189,8 @@ func csvSuggestedMapping(headers []string) map[string]string {
 		"sourceAmount": {"sourceamount", "исходнаясумма", "суммаобмена"},
 		"destinationAmount": {"destinationamount", "creditedamount", "суммазачисления"},
 		"exchangeRate": {"exchangerate", "rate", "курс", "курсобмена"},
+		"exchangeSourceRateRUB": {"exchangesourceraterub", "исходныйкурсруб"},
+		"exchangeDestinationRateRUB": {"exchangedestinationraterub", "курсзачисленияруб"},
 		"sourceCurrency": {"sourcecurrency", "исходнаявалюта"},
 		"destinationCurrency": {"destinationcurrency", "валютазачисления"},
 		"exchangeRateDate": {"exchangeratedate", "датакурса"},
@@ -275,7 +279,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		indexes[header] = i
 	}
 
-	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt", "cashInitialBalance", "transferBankName", "transferExternalAccountKey", "transferAccountName", "transferAccountStructure", "transferCurrency", "transferInitialBalance", "transferProductName", "transferProductType", "transferProductInitialBalance", "transferCreditLimit", "transferCreditDebt", "bankFee", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate"}
+	fields := []string{"date", "title", "type", "amount", "category", "accountId", "productId", "transferAccountId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt", "cashInitialBalance", "transferBankName", "transferExternalAccountKey", "transferAccountName", "transferAccountStructure", "transferCurrency", "transferInitialBalance", "transferProductName", "transferProductType", "transferProductInitialBalance", "transferCreditLimit", "transferCreditDebt", "bankFee", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate", "exchangeSourceRateRUB", "exchangeDestinationRateRUB"}
 	required := map[string]bool{"date": true, "title": true, "type": true, "amount": true, "category": true}
 	resolved := make(map[string]int, len(fields))
 	special := make(map[string]string)
@@ -469,7 +473,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			Date: dateValue, Title: value("title"), Type: kind, Amount: amount,
 			Category: value("category"), AccountID: accountID, TransferAccountID: transferID,
 			ProductID: productID, TransferProductID: transferProductID, Comment: value("comment"),
-			BankFee: func() string { v := normalizeImportAmount(value("bankFee"), false); if v == "" { return "0" }; return v }(), SourceAmount: normalizeImportAmount(value("sourceAmount"), false), DestinationAmount: normalizeImportAmount(value("destinationAmount"), false), ExchangeRate: normalizeImportAmount(value("exchangeRate"), false), SourceCurrency: strings.ToUpper(value("sourceCurrency")), DestinationCurrency: strings.ToUpper(value("destinationCurrency")), ExchangeRateDate: value("exchangeRateDate"),
+			BankFee: func() string { v := normalizeImportAmount(value("bankFee"), false); if v == "" { return "0" }; return v }(), SourceAmount: normalizeImportAmount(value("sourceAmount"), false), DestinationAmount: normalizeImportAmount(value("destinationAmount"), false), ExchangeRate: normalizeImportAmount(value("exchangeRate"), false), ExchangeSourceRateRUB: normalizeImportAmount(value("exchangeSourceRateRUB"), false), ExchangeDestinationRateRUB: normalizeImportAmount(value("exchangeDestinationRateRUB"), false), SourceCurrency: strings.ToUpper(value("sourceCurrency")), DestinationCurrency: strings.ToUpper(value("destinationCurrency")), ExchangeRateDate: value("exchangeRateDate"),
 			BankName: bankName, ExternalAccountKey: externalAccountKey, AccountName: accountName,
 			AccountStructure: accountStructure, Currency: currency,
 			InitialBalance: normalizeImportAmount(value("initialBalance"), false),
@@ -653,15 +657,39 @@ func validateImportRow(row *importCSVRow) {
 			!csvExchangeRatePattern.MatchString(row.ExchangeRate) {
 			row.Errors = append(row.Errors, "Некорректные данные валютного обмена")
 		}
-		if row.SourceCurrency != "RUB" && !supportedExchangeCurrency(row.SourceCurrency) {
+		if !supportedExchangeUnit(row.SourceCurrency) {
 			row.Errors = append(row.Errors, "Неподдерживаемая исходная валюта обмена")
 		}
-		if row.DestinationCurrency != "RUB" && !supportedExchangeCurrency(row.DestinationCurrency) {
+		if !supportedExchangeUnit(row.DestinationCurrency) {
 			row.Errors = append(row.Errors, "Неподдерживаемая валюта зачисления")
 		}
-		if !((row.SourceCurrency == "RUB" && supportedExchangeCurrency(row.DestinationCurrency)) ||
-			(row.DestinationCurrency == "RUB" && supportedExchangeCurrency(row.SourceCurrency))) {
-			row.Errors = append(row.Errors, "Обмен поддерживается только между RUB и иностранной валютой")
+		if row.SourceCurrency == row.DestinationCurrency {
+			row.Errors = append(row.Errors, "Для обмена нужны две разные валюты")
+		}
+		legacyRate := row.ExchangeSourceRateRUB == "" && row.ExchangeDestinationRateRUB == ""
+		if legacyRate {
+			switch {
+			case row.SourceCurrency == "RUB" && supportedExchangeCurrency(row.DestinationCurrency):
+				row.ExchangeSourceRateRUB, row.ExchangeDestinationRateRUB = "1", row.ExchangeRate
+			case row.DestinationCurrency == "RUB" && supportedExchangeCurrency(row.SourceCurrency):
+				row.ExchangeSourceRateRUB, row.ExchangeDestinationRateRUB = row.ExchangeRate, "1"
+			default:
+				row.Errors = append(row.Errors, "Для обмена двух иностранных валют нужны оба курса ЦБ")
+			}
+		}
+		if !csvExchangeRatePattern.MatchString(row.ExchangeSourceRateRUB) ||
+			!csvExchangeRatePattern.MatchString(row.ExchangeDestinationRateRUB) {
+			row.Errors = append(row.Errors, "Некорректные курсы валют относительно рубля")
+		}
+		if len(row.Errors) == 0 {
+			effectiveRate, err := calculateEffectiveExchangeRate(row.ExchangeSourceRateRUB, row.ExchangeDestinationRateRUB)
+			if err != nil {
+				row.Errors = append(row.Errors, "Некорректные курсы валют")
+			} else if !legacyRate && normalizeCSVAmount(effectiveRate) != normalizeCSVAmount(row.ExchangeRate) {
+				row.Errors = append(row.Errors, "Эффективный курс не соответствует курсам ЦБ")
+			} else {
+				row.ExchangeRate = effectiveRate
+			}
 		}
 		if row.SourceAmount != "" && normalizeCSVAmount(row.SourceAmount) != normalizeCSVAmount(row.Amount) {
 			row.Errors = append(row.Errors, "Сумма операции не совпадает с исходной суммой обмена")
@@ -673,7 +701,7 @@ func validateImportRow(row *importCSVRow) {
 			row.Errors = append(row.Errors, "Некорректная дата курса")
 		}
 		if len(row.Errors) == 0 {
-			expected, err := calculateExchangeDestination(row.SourceAmount, row.BankFee, row.ExchangeRate, row.SourceCurrency, row.DestinationCurrency)
+			expected, err := calculateExchangeDestinationWithRates(row.SourceAmount, row.BankFee, row.ExchangeSourceRateRUB, row.ExchangeDestinationRateRUB, row.SourceCurrency, row.DestinationCurrency)
 			if err != nil || normalizeCSVAmount(expected) != normalizeCSVAmount(row.DestinationAmount) {
 				row.Errors = append(row.Errors, "Сумма зачисления не соответствует сохранённому курсу и комиссии")
 			}
@@ -938,6 +966,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			"SELECT t.operation_date::text,t.title,t.operation_type,t.amount::text,t.bank_fee::text,t.category,"+
 				"COALESCE(t.source_amount::text,''),COALESCE(t.destination_amount::text,''),COALESCE(t.exchange_rate::text,''),"+
 				"COALESCE(t.source_currency,''),COALESCE(t.destination_currency,''),COALESCE(t.exchange_rate_date::text,''),"+
+				"COALESCE(t.exchange_source_rate_rub::text,''),COALESCE(t.exchange_destination_rate_rub::text,''),"+
 				"t.account_id,COALESCE(t.transfer_account_id,0),COALESCE(t.product_id,0),COALESCE(t.transfer_product_id,0),t.comment,"+
 				"COALESCE(a.bank_name,''),COALESCE(a.external_account_key,''),a.name,a.structure_type,a.currency,a.initial_balance::text,"+
 				"COALESCE(p.name,''),COALESCE(p.product_type,''),COALESCE(p.initial_balance::text,'0'),"+
@@ -962,7 +991,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		w.Header().Set("Content-Disposition", `attachment; filename="fluxora-transactions.csv"`)
 		_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
 		writer := csv.NewWriter(w)
-		_ = writer.Write([]string{"date", "title", "type", "amount", "bankFee", "category", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate", "accountId", "transferAccountId", "productId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt", "transferBankName", "transferExternalAccountKey", "transferAccountName", "transferAccountStructure", "transferCurrency", "transferInitialBalance", "transferProductName", "transferProductType", "transferProductInitialBalance", "transferCreditLimit", "transferCreditDebt", "cashInitialBalance"})
+		_ = writer.Write([]string{"date", "title", "type", "amount", "bankFee", "category", "sourceAmount", "destinationAmount", "exchangeRate", "sourceCurrency", "destinationCurrency", "exchangeRateDate", "accountId", "transferAccountId", "productId", "transferProductId", "comment", "bankName", "externalAccountKey", "accountName", "accountStructure", "currency", "initialBalance", "productName", "productType", "productInitialBalance", "creditLimit", "creditDebt", "transferBankName", "transferExternalAccountKey", "transferAccountName", "transferAccountStructure", "transferCurrency", "transferInitialBalance", "transferProductName", "transferProductType", "transferProductInitialBalance", "transferCreditLimit", "transferCreditDebt", "cashInitialBalance", "exchangeSourceRateRUB", "exchangeDestinationRateRUB"})
 		if fromValue == nil && toValue == nil && accountFilter == 0 && r.URL.Query().Get("category") == "" {
 			accountRows, accountErr := database.Query(r.Context(), `
 				SELECT a.id,COALESCE(a.bank_name,''),COALESCE(a.external_account_key,''),a.name,a.structure_type,a.currency,a.initial_balance::text,
@@ -981,7 +1010,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 					productInitial=initialBalance
 					initialBalance="0"
 				}
-				_ = writer.Write([]string{"1970-01-01",safeCSVCell(accountName),"account_snapshot","0","0","Account metadata","","","","","","",strconv.FormatInt(accountID,10),"0",strconv.FormatInt(productID,10),"0","",safeCSVCell(bankName),safeCSVCell(externalKey),safeCSVCell(accountName),structure,currency,initialBalance,safeCSVCell(productName),productType,productInitial,creditLimit,creditDebt,"","","","","","","","","","","",""})
+				_ = writer.Write([]string{"1970-01-01",safeCSVCell(accountName),"account_snapshot","0","0","Account metadata","","","","","","",strconv.FormatInt(accountID,10),"0",strconv.FormatInt(productID,10),"0","",safeCSVCell(bankName),safeCSVCell(externalKey),safeCSVCell(accountName),structure,currency,initialBalance,safeCSVCell(productName),productType,productInitial,creditLimit,creditDebt,"","","","","","","","","","","","","",""})
 			}
 			if accountRows.Err()!=nil { accountRows.Close(); http.Error(w,"Ошибка экспорта банковских счетов",500); return }
 			accountRows.Close()
@@ -989,14 +1018,14 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		for rows.Next() {
 			var record []string
 			var date, title, kind, amount, bankFee, category string
-			var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate string
+			var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate, exchangeSourceRateRUB, exchangeDestinationRateRUB string
 			var comment, bankName, externalAccountKey, accountName, accountStructure, currency, initialBalance string
 			var productName, productType, productInitialBalance, creditLimit, creditDebt string
 			var transferBankName, transferExternalAccountKey, transferAccountName, transferAccountStructure, transferCurrency, transferInitialBalance string
 			var transferProductName, transferProductType, transferProductInitialBalance, transferCreditLimit, transferCreditDebt string
 			var account, transfer, product, transferProduct int64
 			if err := rows.Scan(&date, &title, &kind, &amount, &bankFee, &category,
-				&sourceAmount, &destinationAmount, &exchangeRate, &sourceCurrency, &destinationCurrency, &exchangeRateDate,
+				&sourceAmount, &destinationAmount, &exchangeRate, &sourceCurrency, &destinationCurrency, &exchangeRateDate, &exchangeSourceRateRUB, &exchangeDestinationRateRUB,
 				&account, &transfer, &product, &transferProduct, &comment,
 				&bankName, &externalAccountKey, &accountName, &accountStructure, &currency, &initialBalance,
 				&productName, &productType, &productInitialBalance, &creditLimit, &creditDebt,
@@ -1012,6 +1041,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				accountStructure, currency, initialBalance, safeCSVCell(productName), productType, productInitialBalance, creditLimit, creditDebt,
 				safeCSVCell(transferBankName), safeCSVCell(transferExternalAccountKey), safeCSVCell(transferAccountName), transferAccountStructure, transferCurrency, transferInitialBalance,
 				safeCSVCell(transferProductName), transferProductType, transferProductInitialBalance, transferCreditLimit, transferCreditDebt,
+				exchangeSourceRateRUB, exchangeDestinationRateRUB,
 			}
 			_ = writer.Write(record)
 		}
@@ -1019,7 +1049,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		var cashInitialBalance string
 		err = database.QueryRow(r.Context(), "SELECT initial_balance::text FROM cash_wallets WHERE user_id=$1", userID).Scan(&cashInitialBalance)
 		if err == nil && fromValue == nil && toValue == nil && accountFilter == 0 && r.URL.Query().Get("category") == "" {
-			_ = writer.Write([]string{"1970-01-01", "Cash wallet opening balance", "cash_snapshot", "0", "0", "Cash", "", "", "", "", "", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", cashInitialBalance})
+			_ = writer.Write([]string{"1970-01-01", "Cash wallet opening balance", "cash_snapshot", "0", "0", "Cash", "", "", "", "", "", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", cashInitialBalance,"",""})
 			cashRows, cashErr := database.Query(r.Context(), `
 				SELECT m.operation_date::text,m.title,m.movement_type,m.amount::text,m.account_id,
 					COALESCE(m.product_id,0),COALESCE(a.bank_name,''),COALESCE(a.external_account_key,''),a.name,
@@ -1037,7 +1067,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 					if scanErr:=cashRows.Scan(&date,&title,&kind,&amount,&accountID,&productID,&bankName,&externalKey,&accountName,&structure,&currency,&initialBalance,&productName,&productType,&productInitial,&creditLimit,&creditDebt); scanErr!=nil { cashRows.Close(); writer.Flush(); return }
 					csvType := "cash_withdrawal"
 					if kind == "deposit" { csvType = "cash_deposit" }
-					_ = writer.Write([]string{date,safeCSVCell(title),csvType,amount,"0","Cash","","","","","","",strconv.FormatInt(accountID,10),"0",strconv.FormatInt(productID,10),"0","",safeCSVCell(bankName),safeCSVCell(externalKey),safeCSVCell(accountName),structure,currency,initialBalance,safeCSVCell(productName),productType,productInitial,creditLimit,creditDebt,"","","","","","","","","","","",cashInitialBalance})
+					_ = writer.Write([]string{date,safeCSVCell(title),csvType,amount,"0","Cash","","","","","","",strconv.FormatInt(accountID,10),"0",strconv.FormatInt(productID,10),"0","",safeCSVCell(bankName),safeCSVCell(externalKey),safeCSVCell(accountName),structure,currency,initialBalance,safeCSVCell(productName),productType,productInitial,creditLimit,creditDebt,"","","","","","","","","","","",cashInitialBalance,"",""})
 				}
 				cashRows.Close()
 			}
@@ -1183,7 +1213,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			if len(row.Errors) == 0 && row.AccountID > 0 && row.Type != "cash_withdrawal" && row.Type != "cash_deposit" && row.Type != "cash_snapshot" && row.Type != "account_snapshot" {
 				date, _ := parseImportDate(row.Date)
 				var duplicate bool
-				err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND operation_date=$2 AND LOWER(title)=LOWER($3) AND operation_type=$4 AND amount=$5::numeric AND LOWER(category)=LOWER($6) AND account_id=$7 AND product_id IS NOT DISTINCT FROM NULLIF($8,0)::bigint AND COALESCE(transfer_account_id,0)=$9 AND transfer_product_id IS NOT DISTINCT FROM NULLIF($10,0)::bigint AND comment=$11 AND bank_fee=$12::numeric AND source_amount IS NOT DISTINCT FROM NULLIF($13,'')::numeric AND destination_amount IS NOT DISTINCT FROM NULLIF($14,'')::numeric AND exchange_rate IS NOT DISTINCT FROM NULLIF($15,'')::numeric AND source_currency IS NOT DISTINCT FROM NULLIF($16,'') AND destination_currency IS NOT DISTINCT FROM NULLIF($17,'') AND exchange_rate_date IS NOT DISTINCT FROM NULLIF($18,'')::date)`, userID, date, row.Title, row.Type, row.Amount, row.Category, row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment, row.BankFee, row.SourceAmount, row.DestinationAmount, row.ExchangeRate, row.SourceCurrency, row.DestinationCurrency, row.ExchangeRateDate).Scan(&duplicate)
+				err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND operation_date=$2 AND LOWER(title)=LOWER($3) AND operation_type=$4 AND amount=$5::numeric AND LOWER(category)=LOWER($6) AND account_id=$7 AND product_id IS NOT DISTINCT FROM NULLIF($8,0)::bigint AND COALESCE(transfer_account_id,0)=$9 AND transfer_product_id IS NOT DISTINCT FROM NULLIF($10,0)::bigint AND comment=$11 AND bank_fee=$12::numeric AND source_amount IS NOT DISTINCT FROM NULLIF($13,'')::numeric AND destination_amount IS NOT DISTINCT FROM NULLIF($14,'')::numeric AND exchange_rate IS NOT DISTINCT FROM NULLIF($15,'')::numeric AND source_currency IS NOT DISTINCT FROM NULLIF($16,'') AND destination_currency IS NOT DISTINCT FROM NULLIF($17,'') AND exchange_rate_date IS NOT DISTINCT FROM NULLIF($18,'')::date AND exchange_source_rate_rub IS NOT DISTINCT FROM NULLIF($19,'')::numeric AND exchange_destination_rate_rub IS NOT DISTINCT FROM NULLIF($20,'')::numeric)`, userID, date, row.Title, row.Type, row.Amount, row.Category, row.AccountID, row.ProductID, row.TransferAccountID, row.TransferProductID, row.Comment, row.BankFee, row.SourceAmount, row.DestinationAmount, row.ExchangeRate, row.SourceCurrency, row.DestinationCurrency, row.ExchangeRateDate, row.ExchangeSourceRateRUB, row.ExchangeDestinationRateRUB).Scan(&duplicate)
 				if err != nil {
 					row.Errors = append(row.Errors, "Не удалось проверить дубликаты")
 				} else if duplicate {
@@ -1302,16 +1332,16 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			tag, err := tx.Exec(r.Context(), `INSERT INTO transactions(
 				user_id,account_id,transfer_account_id,product_id,transfer_product_id,title,operation_type,amount,bank_fee,
 				source_amount,destination_amount,exchange_rate,source_currency,destination_currency,exchange_rate_date,
-				category,operation_date,comment,idempotency_key
+				exchange_source_rate_rub,exchange_destination_rate_rub,category,operation_date,comment,idempotency_key
 			) VALUES(
 				$1,$2,NULLIF($3,0),$4,$5,$6,$7,$8::numeric,$9::numeric,
 				NULLIF($10,'')::numeric,NULLIF($11,'')::numeric,NULLIF($12,'')::numeric,
 				NULLIF($13,''),NULLIF($14,''),NULLIF($15,'')::date,
-				$16,$17,$18,$19
+				NULLIF($16,'')::numeric,NULLIF($17,'')::numeric,$18,$19,$20,$21
 			) ON CONFLICT(user_id,idempotency_key) DO NOTHING`,
 				userID, item.AccountID, item.TransferAccountID, productID, transferProductID, item.Title, item.Type,
 				item.Amount, item.BankFee, item.SourceAmount, item.DestinationAmount, item.ExchangeRate,
-				item.SourceCurrency, item.DestinationCurrency, item.ExchangeRateDate, item.Category, date, item.Comment, key)
+				item.SourceCurrency, item.DestinationCurrency, item.ExchangeRateDate, item.ExchangeSourceRateRUB, item.ExchangeDestinationRateRUB, item.Category, date, item.Comment, key)
 			if err != nil {
 				http.Error(w, `{"error":"Не удалось импортировать строки"}`, 500)
 				return
