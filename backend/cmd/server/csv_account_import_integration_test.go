@@ -338,7 +338,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	assertExchangeDecimal(t, portableUSDBalance, "1243.75")
 	assertExchangeDecimal(t, portableExchangeFee, "500")
-	assertExchangeDecimal(t, portableExchangeRate, "80")
+	assertExchangeDecimal(t, portableExchangeRate, "0.0125")
 	if portableExchangeDate != "2026-11-23" {
 		t.Fatalf("portable exchange rate date = %q, want 2026-11-23", portableExchangeDate)
 	}
