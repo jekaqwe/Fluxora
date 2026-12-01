@@ -97,7 +97,8 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
     (account) =>
       account.status === "active" &&
       account.currency === "RUB" &&
-      account.structureType === "ordinary",
+      account.structureType === "ordinary" &&
+      account.products.some((product) => product.type === "debit_card"),
   );
   useEffect(() => {
     if (!eligibleAccounts.some((account) => String(account.id) === accountId)) {
