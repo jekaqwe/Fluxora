@@ -195,7 +195,7 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 
 	// CSV preview and confirmation must accept a valid transfer into savings.
 	csvTransfer := fmt.Sprintf(
-		"date,title,type,amount,bankFee,category,accountId,productId,transferAccountId,transferProductId\\n%s,CSV savings topup,transfer,50,0,Transfer,%d,%d,%d,0\\n",
+		"date,title,type,amount,bankFee,category,accountId,productId,transferAccountId,transferProductId\n%s,CSV savings topup,transfer,50,0,Transfer,%d,%d,%d,0\n",
 		operationDate, ordinaryAccountID, debitProductID, savingsAccountID,
 	)
 	csvPreview := csvImportEndpointRequest(t, database, token, csvTransfer, "/api/import/preview")
