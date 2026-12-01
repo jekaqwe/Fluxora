@@ -558,7 +558,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", metadataUserID).Scan(&productCount); err != nil {
 		t.Fatal(err)
 	}
-	if accountCount != 5 || productCount != 5 {
+	if accountCount != 1 || productCount != 1 {
 		t.Fatalf("repeat import created duplicates: accounts=%d products=%d", accountCount, productCount)
 	}
 
@@ -566,7 +566,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		AccountID: row.AccountID, ProductName: "Credit card", ProductType: "credit_card",
 		ProductInitialBalance: "0", CreditLimit: "100000", CreditDebt: "30000",
 	}
-	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &creditCard, true); err != nil {
+	if err := resolveCSVAccountAndProduct(context.Background(), database, metadataUserID, &creditCard, true); err != nil {
 		t.Fatalf("create credit card product from CSV metadata: %v", err)
 	}
 	var creditLimit, creditDebt string
@@ -575,7 +575,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	assertExchangeDecimal(t, creditLimit, "100000")
 	assertExchangeDecimal(t, creditDebt, "30000")
-	creditProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", userID, creditCard.ProductID))
+	creditProduct, err := scanProduct(database.QueryRow(context.Background(), productSelect+" WHERE p.user_id=$1 AND p.id=$2", metadataUserID, creditCard.ProductID))
 	if err != nil { t.Fatalf("read imported credit product: %v", err) }
 	assertExchangeDecimal(t, creditProduct.CreditDebt, "30000")
 	assertExchangeDecimal(t, creditProduct.AvailableCredit, "70000")
@@ -584,7 +584,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		BankName: "Т-Банк", ExternalAccountKey: "USD account|USD", AccountName: "USD account",
 		AccountStructure: "foreign", Currency: "USD", InitialBalance: "250.00",
 	}
-	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &foreign, true); err != nil {
+	if err := resolveCSVAccountAndProduct(context.Background(), database, metadataUserID, &foreign, true); err != nil {
 		t.Fatalf("create foreign account: %v", err)
 	}
 	var foreignOpening string
@@ -597,11 +597,11 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 
 	creditCashRow := importCSVRow{AccountID: importedAccountID, AccountStructure: "ordinary", Currency: "RUB", ProductID: creditProductID, ProductType: "credit_card"}
-	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &creditCashRow); err == nil {
+	if err := validateCSVCashMovementAccount(context.Background(), database, metadataUserID, &creditCashRow); err == nil {
 		t.Fatal("CSV cash movement accepted a credit card")
 	}
 	foreignCashRow := importCSVRow{AccountID: foreign.AccountID, AccountStructure: "foreign", Currency: "USD"}
-	if err := validateCSVCashMovementAccount(context.Background(), database, userID, &foreignCashRow); err == nil {
+	if err := validateCSVCashMovementAccount(context.Background(), database, metadataUserID, &foreignCashRow); err == nil {
 		t.Fatal("CSV cash movement accepted a foreign-currency account")
 	}
 	debitCashRow := importCSVRow{AccountID: standaloneAccountID, AccountStructure: "ordinary", Currency: "RUB", ProductID: standaloneProductID, ProductType: "debit_card"}
