@@ -1071,7 +1071,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		}
 		// Cash wallet opening balance and movements are exported separately from transactions.
 		fullExport := fromValue == nil && toValue == nil && accountFilter == 0 && r.URL.Query().Get("category") == ""
-		var cashInitialBalance string
+		cashInitialBalance := "0"
 		cashBalanceErr := database.QueryRow(r.Context(), "SELECT initial_balance::text FROM cash_wallets WHERE user_id=$1", userID).Scan(&cashInitialBalance)
 		if cashBalanceErr == nil && fullExport {
 			_ = writer.Write([]string{"1970-01-01", "Cash wallet opening balance", "cash_snapshot", "0", "0", "Cash", "", "", "", "", "", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", cashInitialBalance,"",""})
