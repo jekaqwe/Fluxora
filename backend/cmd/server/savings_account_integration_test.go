@@ -80,6 +80,13 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
+		VALUES($1,'Second USD','bank',0,'USD','foreign')
+	`, userID); err == nil {
+		t.Fatal("database accepted a second active foreign account in the same currency")
+	}
+
 	// The one-active-savings-account limit is enforced in PostgreSQL as well.
 	if _, err := database.Exec(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
