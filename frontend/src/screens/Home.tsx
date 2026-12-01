@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   Car,
   Wallet,
+  Banknote,
 } from "lucide-react";
 import { PageHeading, Panel, Stat, Donut, LineChart } from "./ui";
 import "./Pure.css";
@@ -30,6 +31,7 @@ type Tx = {
 type Dashboard = {
   totalBalance: string;
   currencyBalances: Record<string, string>;
+  cashBalance: string;
   monthIncome: string;
   monthExpense: string;
   monthNet: string;
@@ -101,22 +103,25 @@ function Home() {
       fetch("/api/dashboard"),
       fetch("/api/analytics?period=month&currency=RUB"),
       fetch("/api/goals"),
+      fetch("/api/cash-wallet"),
     ])
-      .then(async ([a, b, c]) => {
-        const [summary, stats, goals] = await Promise.all([
+      .then(async ([a, b, c, d]) => {
+        const [summary, stats, goals, cash] = await Promise.all([
           a.json(),
           b.json(),
           c.json(),
+          d.json(),
         ]);
-        if (!a.ok || !b.ok || !c.ok)
+        if (!a.ok || !b.ok || !c.ok || !d.ok)
           throw new Error(
             summary.error ||
               stats.error ||
               goals.error ||
+              cash.error ||
               "Не удалось загрузить главную страницу",
           );
         if (!cancelled) {
-          setDashboard(summary);
+          setDashboard({ ...summary, cashBalance: cash.balance || "0" });
           setAnalytics(stats);
           setActiveGoals(
             (goals as Goal[])
@@ -183,28 +188,43 @@ function Home() {
           <QuickEntry onSaved={() => setRefreshKey((value) => value + 1)} />
           <div className="pure-grid four" style={{ marginTop: 16 }}>
             <Stat
-              label="Общий баланс"
-              value={moneyByCurrency(dashboard.currencyBalances)}
+              label="Банковские счета"
+              value={moneyInCurrency(dashboard.currencyBalances.RUB || "0", "RUB")}
               icon={<Wallet size={17} />}
             />
             <Stat
-              label="Доходы за месяц"
-              value={moneyByCurrency(dashboard.monthIncomeByCurrency)}
+              label="Наличные"
+              value={money(dashboard.cashBalance || "0")}
               tone="mint"
-              icon={<ArrowDownLeft size={17} />}
+              icon={<Banknote size={17} />}
             />
             <Stat
-              label="Расходы за месяц"
-              value={moneyByCurrency(dashboard.monthExpenseByCurrency)}
+              label="Иностранные счета"
+              value={moneyByCurrency(
+                Object.fromEntries(
+                  Object.entries(dashboard.currencyBalances).filter(
+                    ([currency]) => currency !== "RUB",
+                  ),
+                ),
+              )}
               tone="violet"
-              icon={<ArrowUpRight size={17} />}
+              icon={<ArrowLeftRight size={17} />}
             />
-            <Stat
-              label="Разница за месяц"
-              value={moneyByCurrency(dashboard.monthNetByCurrency)}
-              tone="blue"
-              icon={<Wallet size={17} />}
-            />
+            <div className="stat-card" aria-label="Результат за месяц">
+              <div className="stat-top">
+                <span>Результат за месяц</span>
+                <span className="stat-icon tone-blue"><ArrowUpRight size={17} /></span>
+              </div>
+              <strong>{moneyByCurrency(dashboard.monthNetByCurrency)}</strong>
+              <div style={{ display: "grid", gap: 5, marginTop: 8, fontSize: 11 }}>
+                <span style={{ color: "#08a47f" }}>
+                  Доходы: {moneyByCurrency(dashboard.monthIncomeByCurrency)}
+                </span>
+                <span style={{ color: "#a17bdc" }}>
+                  Расходы: {moneyByCurrency(dashboard.monthExpenseByCurrency)}
+                </span>
+              </div>
+            </div>
           </div>
           {activeGoals.length > 0 && (
             <div style={{ marginTop: 16 }}>
