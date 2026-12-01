@@ -930,7 +930,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 				return
 			}
 		}
-		var sourceAmount, destinationAmount, exchangeRate, sourceCurrency, destinationCurrency, exchangeRateDate any
+		var sourceAmount, destinationAmount, exchangeRate, exchangeSourceRateRUB, exchangeDestinationRateRUB, sourceCurrency, destinationCurrency, exchangeRateDate any
 		if input.Type == "exchange" {
 			var srcCurrency, dstCurrency, rate, rateDate, dst string
 			var exchangeErr error
