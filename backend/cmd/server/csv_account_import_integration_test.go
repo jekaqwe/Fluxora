@@ -255,6 +255,25 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if !exportedTinkoff || !exportedExchange || !exportedCashSnapshot || !exportedCashMovement || !exportedCashWithdrawal || !exportedCreditPurchase || !exportedTransfer || !exportedDebtPayment {
 		t.Fatalf("CSV round-trip lost bank/product or exchange history: %#v", exportedRows)
 	}
+
+	// Filtered exports must include only cash movements matching the same
+	// date/account filters as bank transactions, without a full-wallet snapshot.
+	filteredCashRequest := httptest.NewRequest(http.MethodGet,
+		fmt.Sprintf("/api/export.csv?from=2026-11-28&to=2026-11-28&accountId=%d", standaloneAccountID), nil)
+	filteredCashRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	filteredCashResponse := httptest.NewRecorder()
+	csvHandler(filteredCashResponse, filteredCashRequest, database)
+	if filteredCashResponse.Code != http.StatusOK {
+		t.Fatalf("filtered cash CSV export: status %d, body %s", filteredCashResponse.Code, filteredCashResponse.Body.String())
+	}
+	filteredCashRows, _, err := parseImportCSVWithMappingStats(filteredCashResponse.Body.Bytes(), nil)
+	if err != nil {
+		t.Fatalf("parse filtered cash CSV export: %v", err)
+	}
+	if len(filteredCashRows) != 1 || filteredCashRows[0].Type != "cash_withdrawal" ||
+		filteredCashRows[0].Title != "CSV cash withdrawal" || filteredCashRows[0].CashInitialBalance != "0" {
+		t.Fatalf("filtered cash export returned unexpected rows: %#v", filteredCashRows)
+	}
 	for _, exported := range exportedRows {
 		if exported.Title == "CSV exchange" {
 			if exported.TransferAccountName != "CSV USD" || exported.TransferAccountStructure != "foreign" ||
