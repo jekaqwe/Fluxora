@@ -852,6 +852,26 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if recurringRejected.Code != http.StatusBadRequest {
 		t.Fatalf("savings account accepted recurring operation: status %d, body %s", recurringRejected.Code, recurringRejected.Body.String())
 	}
+
+	// PostgreSQL guards must also reject writes that bypass the HTTP handlers.
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO transactions(user_id,account_id,title,operation_type,amount,category,operation_date,idempotency_key)
+		VALUES($1,$2,'Direct savings income','income',10,'Income',$3,$4)
+	`, userID, savingsAccountID, operationDate, "savings-db-income-"+suffix); err == nil {
+		t.Fatal("database trigger accepted direct income on a savings account")
+	}
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO cash_wallet_movements(user_id,account_id,movement_type,amount,operation_date,title,idempotency_key)
+		VALUES($1,$2,'withdrawal',10,$3,'Direct savings cash','savings-db-cash-'+$4)
+	`, userID, savingsAccountID, operationDate, suffix); err == nil {
+		t.Fatal("database trigger accepted direct cash movement on a savings account")
+	}
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance)
+		VALUES($1,$2,'Forbidden savings product','debit_card',0)
+	`, userID, savingsAccountID); err == nil {
+		t.Fatal("database trigger accepted a product on a savings account")
+	}
 	feeTransfer := transactionPayload{
 		Title: "Transfer with fee", Type: "transfer", Amount: "10000", BankFee: "500",
 		Category: "Transfer", Date: operationDate, AccountID: rubAccountID,
