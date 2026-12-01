@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -309,13 +308,3 @@ func randomObjectID() (string, error) {
 	return hex.EncodeToString(value[:]), nil
 }
 
-// These response shapes are used by the local multipart protocol regression test.
-type s3MultipartPart struct {
-	PartNumber int    `xml:"PartNumber"`
-	ETag       string `xml:"ETag"`
-}
-
-type s3MultipartCompletion struct {
-	XMLName xml.Name          `xml:"CompleteMultipartUpload"`
-	Parts   []s3MultipartPart `xml:"Part"`
-}
