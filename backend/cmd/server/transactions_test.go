@@ -55,3 +55,30 @@ func TestValidateTransactionPayload(t *testing.T) {
 		})
 	}
 }
+
+func TestSavingsAccountOperationRules(t *testing.T) {
+	tests := []struct {
+		name, source, destination, operation string
+		wantError bool
+	}{
+		{"ordinary income", "ordinary", "", "income", false},
+		{"ordinary expense", "ordinary", "", "expense", false},
+		{"ordinary transfer to savings", "ordinary", "savings", "transfer", false},
+		{"savings transfer to ordinary", "savings", "ordinary", "transfer", false},
+		{"savings transfer to savings", "savings", "savings", "transfer", false},
+		{"savings income", "savings", "", "income", true},
+		{"savings expense", "savings", "", "expense", true},
+		{"savings exchange source", "savings", "foreign", "exchange", true},
+		{"savings exchange destination", "ordinary", "savings", "exchange", true},
+		{"savings debt repayment source", "savings", "ordinary", "debt_payment", true},
+		{"savings debt repayment destination", "ordinary", "savings", "debt_payment", true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := savingsAccountOperationError(test.source, test.destination, test.operation) != ""
+			if got != test.wantError {
+				t.Fatalf("savings rule error = %v, want %v", got, test.wantError)
+			}
+		})
+	}
+}
