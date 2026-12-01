@@ -171,6 +171,14 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 		}
 	}
 
+	// A cash movement cannot bypass the savings restriction by using another owner's user ID.
+	if _, err := database.Exec(context.Background(), `
+		INSERT INTO cash_wallet_movements(user_id,account_id,movement_type,amount,operation_date,title,idempotency_key)
+		VALUES($1,$2,'withdrawal',1,$3,'Cross-owner savings cash',$4)
+	`, otherUserID, savingsAccountID, operationDate, "savings-cross-user-cash-"+suffix); err == nil {
+		t.Fatal("database accepted a cash movement pointing to another user's savings account")
+	}
+
 	// An ordinary endpoint must use its own debit product, never a credit card or a product from another account.
 	if _, err := database.Exec(context.Background(), `
 		INSERT INTO transactions(user_id,account_id,transfer_account_id,product_id,title,operation_type,amount,category,operation_date,idempotency_key)
@@ -183,6 +191,20 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 		VALUES($1,$2,$3,'Missing destination product','transfer',1,'Transfer',$4,$5)
 	`, userID, savingsAccountID, ordinaryAccountID, operationDate, "savings-missing-product-"+suffix); err == nil {
 		t.Fatal("database accepted a savings transfer to an ordinary account without a debit product")
+	}
+
+	// CSV preview and confirmation must accept a valid transfer into savings.
+	csvTransfer := fmt.Sprintf(
+		"date,title,type,amount,bankFee,category,accountId,productId,transferAccountId,transferProductId\\n%s,CSV savings topup,transfer,50,0,Transfer,%d,%d,%d,0\\n",
+		operationDate, ordinaryAccountID, debitProductID, savingsAccountID,
+	)
+	csvPreview := csvImportEndpointRequest(t, database, token, csvTransfer, "/api/import/preview")
+	if csvPreview.Code != http.StatusOK {
+		t.Fatalf("CSV savings transfer preview failed: status %d, body %s", csvPreview.Code, csvPreview.Body.String())
+	}
+	csvImport := csvImportIntegrationRequest(t, database, token, csvTransfer)
+	if csvImport.Code != http.StatusOK {
+		t.Fatalf("CSV savings transfer import failed: status %d, body %s", csvImport.Code, csvImport.Body.String())
 	}
 
 	// Both directions through the public API remain available.
@@ -221,5 +243,5 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 	`, savingsAccountID).Scan(&savingsBalance); err != nil {
 		t.Fatal(err)
 	}
-	assertExchangeDecimal(t, savingsBalance, "1900")
+	assertExchangeDecimal(t, savingsBalance, "1950")
 }
