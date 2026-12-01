@@ -204,8 +204,10 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if _, err := database.Exec(context.Background(), `INSERT INTO cash_wallet_movements(user_id,account_id,product_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,$3,'deposit',50,'2026-11-25','CSV cash deposit','cash-csv-test')`, userID, exchangeSourceAccountID, exchangeSourceProductID); err != nil { t.Fatal(err) }
 	var travelProductID int64
 	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Travel card','debit_card',1200) RETURNING id`,userID,importedAccountID).Scan(&travelProductID); err != nil { t.Fatal(err) }
+	// Keep the fixture within the Standard plan's two ordinary-account limit:
+	// the cash-withdrawal card is a second product on the existing exchange source.
 	var standaloneAccountID, standaloneProductID int64
-	if err := database.QueryRow(context.Background(), `INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name,external_account_key) VALUES($1,'Main account','bank',0,'RUB','ordinary','Example Bank','Main|RUB') RETURNING id`,userID).Scan(&standaloneAccountID); err != nil { t.Fatal(err) }
+	standaloneAccountID = exchangeSourceAccountID
 	if err := database.QueryRow(context.Background(), `INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance) VALUES($1,$2,'Основная карта','debit_card',10000) RETURNING id`,userID,standaloneAccountID).Scan(&standaloneProductID); err != nil { t.Fatal(err) }
 	if _,err:=database.Exec(context.Background(), `INSERT INTO cash_wallet_movements(user_id,account_id,product_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,$3,'withdrawal',100,'2026-11-28','CSV cash withdrawal','cash-csv-withdrawal')`,userID,standaloneAccountID,standaloneProductID); err!=nil { t.Fatal(err) }
 	var creditProductID int64
@@ -233,7 +235,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	for _, exported := range exportedRows {
 		if exported.Type == "cash_snapshot" { exportedCashSnapshot = exported.CashInitialBalance == "500.00" }
 		if exported.Type == "cash_deposit" { exportedCashMovement = exported.Amount == "50.00" && exported.AccountName == "CSV exchange source" && exported.AccountStructure == "ordinary" && exported.ProductName == "CSV exchange debit" }
-		if exported.Type == "cash_withdrawal" { exportedCashWithdrawal = exported.Amount == "100.00" && exported.AccountName == "Main account" && exported.ProductName == "Основная карта" }
+		if exported.Type == "cash_withdrawal" { exportedCashWithdrawal = exported.Amount == "100.00" && exported.AccountName == "CSV exchange source" && exported.ProductName == "Основная карта" }
 		if exported.Title == "Тестовая покупка" {
 			exportedTinkoff = exported.BankName == "Т-Банк" && exported.ExternalAccountKey == "Black|RUB" &&
 				exported.AccountName == "Black" && exported.AccountStructure == "ordinary" &&
@@ -283,7 +285,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	var portableResult map[string]int
 	if err := json.Unmarshal(portableImport.Body.Bytes(), &portableResult); err != nil { t.Fatal(err) }
-	if portableResult["imported"] != 7 || portableResult["metadataImported"] != 7 {
+	if portableResult["imported"] != 7 || portableResult["metadataImported"] != 8 {
 		t.Fatalf("portable CSV import result = %#v, want seven financial rows and seven metadata records", portableResult)
 	}
 	var portableDestinationName, portableDestinationCurrency string
@@ -369,7 +371,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 			WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount
 			ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
 			+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))::text
-		FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='Main account' AND p.name='Основная карта'
+		FROM account_products p JOIN accounts a ON a.id=p.account_id WHERE p.user_id=$1 AND a.name='CSV exchange source' AND p.name='Основная карта'
 	`,portableUserID).Scan(&portableMainBalance); err != nil { t.Fatal(err) }
 	assertExchangeDecimal(t,portableMainBalance,"3900")
 	if err := database.QueryRow(context.Background(), `
@@ -385,7 +387,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM transactions WHERE user_id=$1", portableUserID).Scan(&portableTransactions); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", portableUserID).Scan(&portableAccounts); err != nil { t.Fatal(err) }
 	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", portableUserID).Scan(&portableProducts); err != nil { t.Fatal(err) }
-	if portableTransactions != 5 || portableAccounts != 4 || portableProducts != 4 {
+	if portableTransactions != 5 || portableAccounts != 4 || portableProducts != 5 {
 		t.Fatalf("repeat portable import created duplicates: transactions=%d accounts=%d products=%d", portableTransactions, portableAccounts, portableProducts)
 	}
 	var dormantBalance string
@@ -440,8 +442,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 
 	// Account structure and currency are immutable because changing either would reinterpret history.
 	var ordinaryAccountID int64
-	if err := database.QueryRow(context.Background(), "SELECT id FROM accounts WHERE user_id=$1 AND name='Main account' AND structure_type='ordinary'", portableUserID).Scan(&ordinaryAccountID); err != nil { t.Fatal(err) }
-	accountPatch := accountPayload{Name: "Main account", Type: "bank", InitialBalance: "0", StructureType: "foreign", Currency: "USD"}
+	if err := database.QueryRow(context.Background(), "SELECT id FROM accounts WHERE user_id=$1 AND name='CSV exchange source' AND structure_type='ordinary'", portableUserID).Scan(&ordinaryAccountID); err != nil { t.Fatal(err) }
+	accountPatch := accountPayload{Name: "CSV exchange source", Type: "bank", InitialBalance: "0", StructureType: "foreign", Currency: "USD"}
 	accountPatchBody, err := json.Marshal(accountPatch)
 	if err != nil { t.Fatal(err) }
 	accountPatchRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", ordinaryAccountID), bytes.NewReader(accountPatchBody))
