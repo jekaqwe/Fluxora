@@ -36,22 +36,23 @@ const hasDebitProduct = (account: Account) =>
 const getSourceAccounts = (accounts: Account[], kind: OperationType) =>
   accounts.filter((account) => {
     if (account.status !== "active") return false;
-    if (kind === "expense") return true;
+    if (kind === "expense") return account.structureType !== "savings";
     if (kind === "debt_payment") {
-      return account.currency === "RUB" &&
-        (account.structureType === "savings" ||
-          (account.structureType === "ordinary" && account.products.some((product) => product.type === "debit_card")));
+      return account.currency === "RUB" && account.structureType === "ordinary" &&
+        account.products.some((product) => product.type === "debit_card");
     }
     if (kind === "exchange") {
-      return ["RUB", "USD", "EUR", "JPY", "CNY"].includes(account.currency) && hasDebitProduct(account);
+      return account.structureType !== "savings" &&
+        ["RUB", "USD", "EUR", "JPY", "CNY"].includes(account.currency) && hasDebitProduct(account);
     }
-    return hasDebitProduct(account);
+    if (kind === "transfer") return hasDebitProduct(account);
+    return account.structureType !== "savings" && hasDebitProduct(account);
   });
 
 const getDestinationAccounts = (accounts: Account[], kind: OperationType, source?: Account) =>
   accounts.filter((account) => {
     if (account.status !== "active") return false;
-    if (kind === "exchange") return !!source && isSupportedExchangePair(source, account) && hasDebitProduct(account);
+    if (kind === "exchange") return account.structureType !== "savings" && !!source && isSupportedExchangePair(source, account) && hasDebitProduct(account);
     if (kind === "debt_payment") {
       return account.currency === "RUB" && account.structureType === "ordinary" &&
         account.products.some((product) => product.type === "credit_card");
