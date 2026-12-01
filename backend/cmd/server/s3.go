@@ -82,6 +82,10 @@ func (s *s3Store) newSDKClient() (*s3.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load AWS SDK configuration: %w", err)
 	}
+	// Older S3-compatible providers may not implement optional checksum
+	// extensions. Keep SDK checksums enabled only when the S3 API requires them.
+	cfg.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+	cfg.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 
 	// REG.RU uses a path-style S3 endpoint. Keep the configured signing region
 	// (ru-1) exactly as supplied instead of deriving it from the endpoint host.
