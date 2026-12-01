@@ -54,7 +54,7 @@ jobs:
           SERVER_PID=$!
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8080/api/health > /dev/null; then
-              FLUXORA_INTEGRATION_TESTS=1 go test ./cmd/server -run 'Test(ExchangeAPI|CSVAccountImport)Integration' -count=1
+              FLUXORA_INTEGRATION_TESTS=1 go test ./cmd/server -run 'Test(ExchangeAPI|CSVAccountImport|SavingsAccountRules)Integration' -count=1
               psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/tests/account_transaction_history.sql
               kill "$SERVER_PID"
               wait "$SERVER_PID" || true
