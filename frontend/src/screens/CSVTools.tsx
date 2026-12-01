@@ -464,6 +464,8 @@ export default function CSVTools({
                         <option value="exchange">Обмен валюты</option>
                         <option value="cash_withdrawal">Снятие наличных</option>
                         <option value="cash_deposit">Внесение наличных</option>
+                        <option value="account_snapshot">Снимок счёта</option>
+                        <option value="cash_snapshot">Снимок наличных</option>
                       </select>
                     </label>
                     <label className="form-label">
