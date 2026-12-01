@@ -455,6 +455,18 @@ export default function CSVTools({
                       <input className="pure-input" value={row.title} onChange={(event) => updatePreviewRow(index, "title", event.target.value)} />
                     </label>
                     <label className="form-label">
+                      Тип операции
+                      <select className="pure-select" value={row.type} onChange={(event) => updatePreviewRow(index, "type", event.target.value)}>
+                        <option value="income">Доход</option>
+                        <option value="expense">Расход</option>
+                        <option value="transfer">Перевод</option>
+                        <option value="debt_payment">Погашение долга</option>
+                        <option value="exchange">Обмен валюты</option>
+                        <option value="cash_withdrawal">Снятие наличных</option>
+                        <option value="cash_deposit">Внесение наличных</option>
+                      </select>
+                    </label>
+                    <label className="form-label">
                       Сумма
                       <input className="pure-input" inputMode="decimal" value={row.amount} onChange={(event) => updatePreviewRow(index, "amount", event.target.value)} />
                     </label>
