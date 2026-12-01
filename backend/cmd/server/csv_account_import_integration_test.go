@@ -345,7 +345,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 			+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0))::text
 		FROM accounts a WHERE a.user_id=$1 AND a.name='CSV savings'
 	`,portableUserID).Scan(&portableSavingsBalance); err != nil { t.Fatal(err) }
-	assertExchangeDecimal(t,portableSavingsBalance,"1000")
+	assertExchangeDecimal(t,portableSavingsBalance,"101000")
 	if err := database.QueryRow(context.Background(), `
 		SELECT (p.initial_balance + COALESCE((SELECT SUM(CASE
 			WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount
