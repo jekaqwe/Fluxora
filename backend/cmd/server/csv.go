@@ -776,6 +776,11 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		} else if lookupErr != pgx.ErrNoRows {
 			return fmt.Errorf("Не удалось найти банковский счёт")
 		} else if create {
+			var subscriptionTier string
+			if err := database.QueryRow(ctx, "SELECT subscription_tier FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&subscriptionTier); err != nil {
+				return fmt.Errorf("Не удалось определить тариф для импорта счетов")
+			}
+			limits := accountLimitsForTier(subscriptionTier)
 			var totalCount, ordinaryCount, savingsCount, foreignCount int
 			if err := database.QueryRow(ctx, `
 				SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'),
@@ -784,9 +789,18 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			`, userID).Scan(&totalCount, &ordinaryCount, &savingsCount, &foreignCount); err != nil {
 				return fmt.Errorf("Не удалось проверить лимиты банковских счетов")
 			}
-			if totalCount >= 5 || (structure == "ordinary" && ordinaryCount >= 2) ||
-				(structure == "savings" && savingsCount >= 1) || (structure == "foreign" && foreignCount >= 2) {
-				return fmt.Errorf("Достигнут лимит счетов Fluxora для автоматического импорта")
+			if totalCount >= limits.Total || (structure == "ordinary" && ordinaryCount >= limits.Ordinary) ||
+				(structure == "savings" && savingsCount >= limits.Savings) || (structure == "foreign" && foreignCount >= limits.Foreign) {
+				return fmt.Errorf("Достигнут лимит счетов Fluxora для тарифа %s", subscriptionTier)
+			}
+			if structure == "foreign" {
+				var currencyExists bool
+				if err := database.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND status='active' AND structure_type='foreign' AND currency=$2)", userID, currency).Scan(&currencyExists); err != nil {
+					return fmt.Errorf("Не удалось проверить валюту иностранного счёта")
+				}
+				if currencyExists {
+					return fmt.Errorf("Иностранный счёт в валюте %s уже существует", currency)
+				}
 			}
 			initialBalance := row.InitialBalance
 			if structure == "ordinary" {
