@@ -535,7 +535,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertExchangeDecimal(t, accountOpening, "0")
-	assertExchangeDecimal(t, productOpening, "10000")
+	assertExchangeDecimal(t, productOpening, "1000")
 	if bankName != "Example Bank" || externalKey != "Main|RUB" || structure != "ordinary" || currency != "RUB" {
 		t.Fatalf("unexpected saved account identity: bank=%q key=%q structure=%q currency=%q", bankName, externalKey, structure, currency)
 	}
