@@ -129,7 +129,17 @@ func TestS3PutReaderUsesSDKSignatureAndPathStyle(t *testing.T) {
 	}
 }
 
-type s3MultipartPart struct {\n\tPartNumber int `xml:"PartNumber"`\n\tETag string `xml:"ETag"`\n}\n\ntype s3MultipartCompletion struct {\n\tXMLName xml.Name `xml:"CompleteMultipartUpload"`\n\tParts []s3MultipartPart `xml:"Part"`\n}\n\nfunc TestS3MultipartUploadUsesSDKAndCompletes(t *testing.T) {
+type s3MultipartPart struct {
+	PartNumber int    `xml:"PartNumber"`
+	ETag       string `xml:"ETag"`
+}
+
+type s3MultipartCompletion struct {
+	XMLName xml.Name          `xml:"CompleteMultipartUpload"`
+	Parts   []s3MultipartPart `xml:"Part"`
+}
+
+func TestS3MultipartUploadUsesSDKAndCompletes(t *testing.T) {
 	const partSize = int64(5 * 1024 * 1024)
 	payload := strings.Repeat("a", int(partSize)) + strings.Repeat("b", int(partSize)) + "final-part"
 	uploaded := make(map[int]string)
