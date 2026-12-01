@@ -1,17 +1,34 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+
+func savingsAccountCreateRequest(t *testing.T, database *pgxpool.Pool, token string, input accountPayload) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/accounts", bytes.NewReader(encoded))
+	request.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
+	response := httptest.NewRecorder()
+	accountsHandler(response, request, database)
+	return response
+}
 
 func TestSavingsAccountRulesIntegration(t *testing.T) {
 	if os.Getenv("FLUXORA_INTEGRATION_TESTS") != "1" {
@@ -85,6 +102,24 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 		VALUES($1,'Second USD','bank',0,'USD','foreign')
 	`, userID); err == nil {
 		t.Fatal("database accepted a second active foreign account in the same currency")
+	}
+
+	if _, err := database.Exec(context.Background(), "UPDATE users SET subscription_tier='premium' WHERE id=$1", userID); err != nil {
+		t.Fatal(err)
+	}
+	for _, currency := range []string{"EUR", "JPY", "CNY"} {
+		response := savingsAccountCreateRequest(t, database, token, accountPayload{
+			Name: currency, Type: "bank", StructureType: "foreign", Currency: currency, InitialBalance: "0",
+		})
+		if response.Code != http.StatusCreated {
+			t.Fatalf("Premium user could not create %s account: status %d, body %s", currency, response.Code, response.Body.String())
+		}
+	}
+	premiumOrdinary := savingsAccountCreateRequest(t, database, token, accountPayload{
+		Name: "Second ordinary", Type: "bank", StructureType: "ordinary", Currency: "RUB", InitialBalance: "0",
+	})
+	if premiumOrdinary.Code != http.StatusCreated {
+		t.Fatalf("Premium user could not reach the 7-account combination: status %d, body %s", premiumOrdinary.Code, premiumOrdinary.Body.String())
 	}
 
 	// The one-active-savings-account limit is enforced in PostgreSQL as well.
