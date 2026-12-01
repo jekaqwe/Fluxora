@@ -823,6 +823,32 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	// views, including transfer fees and both sides of currency exchanges.
 	var savingsAccountID int64
 	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'RUB savings test','savings',0,'RUB','savings') RETURNING id", userID).Scan(&savingsAccountID); err != nil { t.Fatal(err) }
+
+	// Savings accounts are transfer-only: no direct income/expense, exchange,
+	// debt repayment, cash-wallet movement or recurring operation is allowed.
+	for _, forbidden := range []transactionPayload{
+		{Title: "Savings income", Type: "income", Amount: "10", Category: "Income", Date: operationDate, AccountID: savingsAccountID, IdempotencyKey: "savings-income-" + suffix},
+		{Title: "Savings expense", Type: "expense", Amount: "10", Category: "Expense", Date: operationDate, AccountID: savingsAccountID, IdempotencyKey: "savings-expense-" + suffix},
+		{Title: "Savings exchange", Type: "exchange", Amount: "10", Category: "Exchange", Date: operationDate, AccountID: savingsAccountID, TransferAccountID: usdAccountID, IdempotencyKey: "savings-exchange-" + suffix},
+	} {
+		if response := exchangeIntegrationRequest(t, database, token, http.MethodPost, "/api/transactions", &forbidden); response.Code != http.StatusBadRequest {
+			t.Fatalf("savings account accepted forbidden %s: status %d, body %s", forbidden.Type, response.Code, response.Body.String())
+		}
+	}
+	cashRejected := cashIntegrationRequest(t, database, token, cashMovementPayload{
+		Type: "withdrawal", AccountID: savingsAccountID, Amount: "10", Date: operationDate,
+		Title: "Savings cash withdrawal", IdempotencyKey: "savings-cash-" + suffix,
+	})
+	if cashRejected.Code != http.StatusBadRequest {
+		t.Fatalf("savings account accepted cash-wallet movement: status %d, body %s", cashRejected.Code, cashRejected.Body.String())
+	}
+	recurringRejected := recurringIntegrationRequest(t, database, token, recurringPayload{
+		Title: "Savings recurring expense", Type: "expense", Amount: "10", Category: "Bills",
+		AccountID: savingsAccountID, Frequency: "monthly", NextDate: operationDate,
+	})
+	if recurringRejected.Code != http.StatusBadRequest {
+		t.Fatalf("savings account accepted recurring operation: status %d, body %s", recurringRejected.Code, recurringRejected.Body.String())
+	}
 	feeTransfer := transactionPayload{
 		Title: "Transfer with fee", Type: "transfer", Amount: "10000", BankFee: "500",
 		Category: "Transfer", Date: operationDate, AccountID: rubAccountID,
