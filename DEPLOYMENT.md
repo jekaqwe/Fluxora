@@ -20,7 +20,7 @@ Create or select a **private** S3 bucket in REG.RU Cloud and configure:
 
 - `S3_ENDPOINT=https://s3.regru.cloud`
 - `S3_BUCKET`: the exact bucket name shown in the REG.RU control panel. The template uses `fluxora.su`; verify it exists.
-- `S3_REGION=us-east-1`: temporary signing-region value so implementation and configuration can proceed. It is **not confirmed** as REG.RU's actual signing region. Replace it with the exact value REG.RU support confirms before relying on S3 in production.
+- `S3_REGION=ru-1`: AWS Signature Version 4 signing region configured for the REG.RU S3 endpoint.
 - `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`: create/obtain these in the REG.RU control panel and store them only in the server-side `.env`.
 
 The backend uses path-style addressing and AWS Signature Version 4. It stores avatars, personal/family goal images, PostgreSQL archives and account-deletion ledger records in separate object-key prefixes.
@@ -53,7 +53,7 @@ The backend applies connection and delivery timeouts. Test a real email-change c
 - Archives are streamed from a temporary file. Uploads above 5 GB use S3 multipart upload.
 - Follow [backend/backup/RESTORE.md](backend/backup/RESTORE.md) for recovery and deletion-ledger replay.
 
-Run a full staging restore rehearsal against the real S3 bucket before production, after replacing the temporary signing region and configuring real credentials.
+Run a full staging restore rehearsal against the real S3 bucket before production, after configuring real credentials.
 
 ## 5. Start after configuration
 
