@@ -823,6 +823,9 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	// views, including transfer fees and both sides of currency exchanges.
 	var savingsAccountID int64
 	if err := database.QueryRow(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'RUB savings test','savings',0,'RUB','savings') RETURNING id", userID).Scan(&savingsAccountID); err != nil { t.Fatal(err) }
+	if _, err := database.Exec(context.Background(), "INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type) VALUES($1,'Second savings test','savings',0,'RUB','savings')", userID); err == nil {
+		t.Fatal("database accepted a second active savings account")
+	}
 
 	// Savings accounts are transfer-only: no direct income/expense, exchange,
 	// debt repayment, cash-wallet movement or recurring operation is allowed.
