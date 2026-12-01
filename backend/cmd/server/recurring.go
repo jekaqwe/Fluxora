@@ -96,6 +96,9 @@ func validateRecurringAccount(ctx context.Context, tx pgx.Tx, userID, accountID,
 		return nil, fmt.Errorf("регулярные операции доступны только для рублёвых счетов")
 	}
 	var selectedProduct *int64
+	if structure == "savings" {
+		return nil, fmt.Errorf("Накопительный счёт нельзя использовать для регулярных доходов и расходов")
+	}
 	if structure == "ordinary" {
 		if productID <= 0 {
 			return nil, fmt.Errorf("выберите дебетовую карту")
@@ -105,8 +108,8 @@ func validateRecurringAccount(ctx context.Context, tx pgx.Tx, userID, accountID,
 			return nil, fmt.Errorf("выберите дебетовый продукт выбранного счёта")
 		}
 		selectedProduct = &productID
-	} else if structure != "savings" || productID != 0 {
-		return nil, fmt.Errorf("для регулярной операции выберите накопительный счёт или дебетовую карту")
+	} else if structure != "ordinary" {
+		return nil, fmt.Errorf("для регулярной операции выберите обычный счёт и дебетовую карту")
 	}
 	if message := validateTransactionEndpoints(ctx, tx, userID, accountID, selectedProduct, nil, nil, kind, amount, "0"); message != "" {
 		return nil, fmt.Errorf("%s", message)
