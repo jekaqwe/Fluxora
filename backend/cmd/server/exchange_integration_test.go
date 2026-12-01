@@ -862,7 +862,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	}
 	if _, err := database.Exec(context.Background(), `
 		INSERT INTO cash_wallet_movements(user_id,account_id,movement_type,amount,operation_date,title,idempotency_key)
-		VALUES($1,$2,'withdrawal',10,$3,'Direct savings cash','savings-db-cash-'+$4)
+		VALUES($1,$2,'withdrawal',10,$3,'Direct savings cash','savings-db-cash-' || $4)
 	`, userID, savingsAccountID, operationDate, suffix); err == nil {
 		t.Fatal("database trigger accepted direct cash movement on a savings account")
 	}
