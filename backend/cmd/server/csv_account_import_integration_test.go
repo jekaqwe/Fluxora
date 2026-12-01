@@ -503,12 +503,21 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		t.Fatalf("bank name was not editable: %#v", editedAccount)
 	}
 
+	var metadataUserID int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO users(first_name,last_name,username,email,password_hash)
+		VALUES('CSV','Metadata',$1,$2,'unused') RETURNING id
+	`, "csvmetadata"+suffix, "csvmetadata"+suffix+"@example.test").Scan(&metadataUserID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = database.Exec(context.Background(), "DELETE FROM users WHERE id=$1", metadataUserID) }()
+
 	row := importCSVRow{
 		BankName: "Example Bank", ExternalAccountKey: "Main|RUB", AccountName: "Main account",
 		AccountStructure: "ordinary", Currency: "RUB", InitialBalance: "1000.00",
 		ProductName: "Основная карта", ProductType: "debit_card",
 	}
-	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &row, true); err != nil {
+	if err := resolveCSVAccountAndProduct(context.Background(), database, metadataUserID, &row, true); err != nil {
 		t.Fatalf("create ordinary account and debit product: %v", err)
 	}
 	firstAccountID, firstProductID := row.AccountID, row.ProductID
@@ -536,17 +545,17 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		AccountStructure: "ordinary", Currency: "RUB", InitialBalance: "1000.00",
 		ProductName: "Основная карта", ProductType: "debit_card",
 	}
-	if err := resolveCSVAccountAndProduct(context.Background(), database, userID, &repeated, true); err != nil {
+	if err := resolveCSVAccountAndProduct(context.Background(), database, metadataUserID, &repeated, true); err != nil {
 		t.Fatalf("repeat import should resolve existing account and product: %v", err)
 	}
 	if repeated.AccountID != firstAccountID || repeated.ProductID != firstProductID {
 		t.Fatalf("repeat import created duplicates: first=(%d,%d), repeated=(%d,%d)", firstAccountID, firstProductID, repeated.AccountID, repeated.ProductID)
 	}
 	var accountCount, productCount int
-	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", userID).Scan(&accountCount); err != nil {
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM accounts WHERE user_id=$1", metadataUserID).Scan(&accountCount); err != nil {
 		t.Fatal(err)
 	}
-	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", userID).Scan(&productCount); err != nil {
+	if err := database.QueryRow(context.Background(), "SELECT COUNT(*) FROM account_products WHERE user_id=$1", metadataUserID).Scan(&productCount); err != nil {
 		t.Fatal(err)
 	}
 	if accountCount != 5 || productCount != 5 {
