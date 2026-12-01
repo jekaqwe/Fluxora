@@ -1041,7 +1041,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				accountStructure, currency, initialBalance, safeCSVCell(productName), productType, productInitialBalance, creditLimit, creditDebt,
 				safeCSVCell(transferBankName), safeCSVCell(transferExternalAccountKey), safeCSVCell(transferAccountName), transferAccountStructure, transferCurrency, transferInitialBalance,
 				safeCSVCell(transferProductName), transferProductType, transferProductInitialBalance, transferCreditLimit, transferCreditDebt,
-				exchangeSourceRateRUB, exchangeDestinationRateRUB,
+				"", exchangeSourceRateRUB, exchangeDestinationRateRUB,
 			}
 			_ = writer.Write(record)
 		}

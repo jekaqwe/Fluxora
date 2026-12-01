@@ -244,7 +244,8 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 		if exported.Title == "CSV debt payment" { exportedDebtPayment = exported.Type=="debt_payment" && exported.Amount=="5000.00" && exported.TransferProductName=="Credit card" && exported.TransferProductType=="credit_card" }
 		if exported.Title == "CSV exchange" {
 			exportedExchange = exported.BankFee == "500.00" && exported.SourceAmount == "100000.00" &&
-				exported.DestinationAmount == "1243.75" && exported.ExchangeRate == "80.0000000000" &&
+				exported.DestinationAmount == "1243.75" && exported.ExchangeRate == "0.0125000000" &&
+				exported.ExchangeSourceRateRUB == "1.0000000000" && exported.ExchangeDestinationRateRUB == "80.0000000000" &&
 				exported.SourceCurrency == "RUB" && exported.DestinationCurrency == "USD" &&
 				exported.ExchangeRateDate == "2026-11-23" && exported.AccountStructure == "ordinary"
 		}
