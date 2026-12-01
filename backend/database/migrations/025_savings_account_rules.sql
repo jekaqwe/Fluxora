@@ -105,3 +105,31 @@ DROP TRIGGER IF EXISTS account_products_structure_rules ON account_products;
 CREATE TRIGGER account_products_structure_rules
 BEFORE INSERT OR UPDATE OF account_id
 ON account_products FOR EACH ROW EXECUTE FUNCTION fluxora_enforce_account_product_structure();
+
+
+-- Keep the one-active-savings-account limit safe even for concurrent or
+-- non-HTTP writers. Existing historical accounts are not modified.
+CREATE OR REPLACE FUNCTION fluxora_enforce_single_active_savings_account()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.structure_type = 'savings' AND NEW.status = 'active' THEN
+        PERFORM 1 FROM users WHERE id = NEW.user_id FOR UPDATE;
+        IF EXISTS (
+            SELECT 1 FROM accounts
+             WHERE user_id = NEW.user_id
+               AND structure_type = 'savings'
+               AND status = 'active'
+               AND id <> NEW.id
+        ) THEN
+            RAISE EXCEPTION 'A user can have only one active savings account'
+                USING ERRCODE = '23505';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS accounts_single_active_savings ON accounts;
+CREATE TRIGGER accounts_single_active_savings
+BEFORE INSERT OR UPDATE OF structure_type, status
+ON accounts FOR EACH ROW EXECUTE FUNCTION fluxora_enforce_single_active_savings_account();
