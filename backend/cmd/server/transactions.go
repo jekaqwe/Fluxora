@@ -146,7 +146,14 @@ func lockTransactionAccountsInOrder(ctx context.Context, tx pgx.Tx, userID int64
 	return nil
 }
 
-func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, sourceAmount, bankFee string) string {
+func savingsAccountOperationError(sourceStructure, destinationStructure, operationType string) string {
+	if operationType != "transfer" && (sourceStructure == "savings" || destinationStructure == "savings") {
+		return "Накопительный счёт поддерживает только переводы между собственными счетами"
+	}
+	return ""
+}
+
+func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, sourceAccountID int64, sourceProductID *int64, destinationAccountID *int64, destinationProductID *int64, operationType, sourceAmount, bankFee string) {
 	// Lock both endpoints in ID order so opposite-direction transfers cannot
 	// deadlock while acquiring their account rows.
 	lockAccount := func(accountID int64) (string, string, error) {
@@ -202,6 +209,9 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	}
 	if sourceStructure == "ordinary" && sourceProductID == nil { return "Для операции по обычному счёту выберите банковский продукт" }
 	if sourceStructure != "ordinary" && sourceProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
+	if message := savingsAccountOperationError(sourceStructure, destinationStructure, operationType); message != "" {
+		return message
+	}
 	if destinationAccountID == nil { return "" }
 	if operationType == "transfer" && sourceCurrency != "RUB" && strings.Trim(bankFee, "0.") != "" { return "Комиссия указывается в рублях. Для перевода из иностранной валюты используйте обмен валют." }
 	if operationType == "exchange" {
