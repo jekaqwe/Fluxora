@@ -58,8 +58,12 @@ const getDestinationAccounts = (accounts: Account[], kind: OperationType, source
         account.products.some((product) => product.type === "credit_card");
     }
     if (kind === "transfer") {
-      return !!source && account.id !== source.id && account.currency === source.currency &&
-        (account.structureType !== "ordinary" || hasDebitProduct(account));
+      if (!source || account.currency !== source.currency) return false;
+      if (account.id === source.id) {
+        return account.structureType === "ordinary" &&
+          account.products.filter((product) => product.type === "debit_card").length >= 2;
+      }
+      return account.structureType !== "ordinary" || hasDebitProduct(account);
     }
     return false;
   });
@@ -69,10 +73,21 @@ const getSourceProducts = (account: Account | undefined, kind: OperationType) =>
     ? account.products.filter((product) => kind === "expense" || product.type === "debit_card")
     : [];
 
-const getDestinationProducts = (account: Account | undefined, kind: OperationType) =>
-  account?.structureType === "ordinary"
-    ? account.products.filter((product) => kind === "debt_payment" ? product.type === "credit_card" : product.type === "debit_card")
-    : [];
+const getDestinationProducts = (
+  account: Account | undefined,
+  kind: OperationType,
+  sourceAccountId?: string,
+  sourceProductId?: string,
+) => {
+  if (account?.structureType !== "ordinary") return [];
+  const products = account.products.filter((product) =>
+    kind === "debt_payment" ? product.type === "credit_card" : product.type === "debit_card",
+  );
+  if (kind === "transfer" && String(account.id) === sourceAccountId && sourceProductId) {
+    return products.filter((product) => String(product.id) !== sourceProductId);
+  }
+  return products;
+};
 
 type Tx = {
   id: number;
@@ -458,11 +473,12 @@ function Operations() {
                         const eligibleSources = getSourceAccounts(accounts, nextKind);
                         const source = eligibleSources.find((account) => String(account.id) === accountId) || eligibleSources[0];
                         setAccountId(String(source?.id || ""));
-                        setProductId(String(getSourceProducts(source, nextKind)[0]?.id || ""));
+                        const sourceProduct = getSourceProducts(source, nextKind)[0];
+                        setProductId(String(sourceProduct?.id || ""));
                         const eligibleDestinations = getDestinationAccounts(accounts, nextKind, source);
                         const destination = eligibleDestinations.find((account) => String(account.id) === transferAccountId) || eligibleDestinations[0];
                         setTransferAccountId(String(destination?.id || ""));
-                        setTransferProductId(String(getDestinationProducts(destination, nextKind)[0]?.id || ""));
+                        setTransferProductId(String(getDestinationProducts(destination, nextKind, String(source?.id || ""), String(sourceProduct?.id || ""))[0]?.id || ""));
                         if (nextKind !== "exchange") setExchangeRateInfo(null);
                         if (nextKind === "transfer" && source?.currency !== "RUB") setBankFee("0");
                       }}
@@ -539,11 +555,12 @@ function Operations() {
                       onChange={(e) => {
                         setAccountId(e.target.value);
                         const next = accounts.find((a) => String(a.id) === e.target.value);
-                        setProductId(String(getSourceProducts(next, kind)[0]?.id || ""));
+                        const sourceProduct = getSourceProducts(next, kind)[0];
+                        setProductId(String(sourceProduct?.id || ""));
                         const destinations = getDestinationAccounts(accounts, kind, next);
                         const destination = destinations.find((a) => String(a.id) === transferAccountId) || destinations[0];
                         setTransferAccountId(String(destination?.id || ""));
-                        setTransferProductId(String(getDestinationProducts(destination, kind)[0]?.id || ""));
+                        setTransferProductId(String(getDestinationProducts(destination, kind, String(next?.id || ""), String(sourceProduct?.id || ""))[0]?.id || ""));
                         if (kind === "transfer" && next?.currency !== "RUB") setBankFee("0");
                       }}
                     >
@@ -557,7 +574,15 @@ function Operations() {
                   {accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && (
                     <label className="form-label">
                       Продукт
-                      <select className="pure-select" value={productId} onChange={(e) => setProductId(e.target.value)}>
+                      <select className="pure-select" value={productId} onChange={(e) => {
+                        const nextProductId = e.target.value;
+                        setProductId(nextProductId);
+                        const destination = accounts.find((a) => String(a.id) === transferAccountId);
+                        const options = getDestinationProducts(destination, kind, accountId, nextProductId);
+                        if (!options.some((product) => String(product.id) === transferProductId)) {
+                          setTransferProductId(String(options[0]?.id || ""));
+                        }
+                      }}>
                         <option value="">Выберите продукт</option>
                         {getSourceProducts(accounts.find((a) => String(a.id) === accountId), kind).map((p) => <option key={p.id} value={p.id}>{p.name}{p.type === "credit_card" ? " · кредитная" : ""}</option>)}
                       </select>
@@ -572,7 +597,7 @@ function Operations() {
                         onChange={(e) => {
                           setTransferAccountId(e.target.value);
                           const next = accounts.find((a) => String(a.id) === e.target.value);
-                          setTransferProductId(String(getDestinationProducts(next, kind)[0]?.id || ""));
+                          setTransferProductId(String(getDestinationProducts(next, kind, accountId, productId)[0]?.id || ""));
                         }}
                       >
                         {getDestinationAccounts(accounts, kind, accounts.find((a) => String(a.id) === accountId)).map((a) => (
@@ -588,7 +613,7 @@ function Operations() {
                       Продукт получения
                       <select className="pure-select" value={transferProductId} onChange={(e) => setTransferProductId(e.target.value)}>
                         <option value="">Выберите продукт</option>
-                        {getDestinationProducts(accounts.find((a) => String(a.id) === transferAccountId), kind).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        {getDestinationProducts(accounts.find((a) => String(a.id) === transferAccountId), kind, accountId, productId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
                     </label>
                   )}
@@ -612,7 +637,10 @@ function Operations() {
                       (accounts.find((a) => String(a.id) === accountId)?.currency === "JPY" && hasNonZeroFraction(amount)) ||
                       (accounts.find((a) => String(a.id) === accountId)?.structureType === "ordinary" && !productId) ||
                       ((kind === "transfer" || kind === "debt_payment" || kind === "exchange") &&
-                        (!transferAccountId || (kind !== "debt_payment" && transferAccountId === accountId) ||
+                        (!transferAccountId ||
+                         (kind === "exchange" && transferAccountId === accountId) ||
+                         (kind === "transfer" && transferAccountId === accountId &&
+                           (!productId || !transferProductId || productId === transferProductId)) ||
                          (accounts.find((a) => String(a.id) === transferAccountId)?.structureType === "ordinary" && !transferProductId)))
                     }
                     onClick={() => void add()}
