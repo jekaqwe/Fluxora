@@ -219,7 +219,7 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	if operationType == "exchange" {
 		if sourceCurrency == destinationCurrency { return "Для обмена выберите счета в разных валютах" }
 		if !supportedExchangeUnit(sourceCurrency) || !supportedExchangeUnit(destinationCurrency) {
-			return "Обмен поддерживается только между RUB, USD, EUR, JPY и CNY"
+			return "Обмен поддерживается только между RUB, USD, EUR и CNY"
 		}
 	} else if sourceCurrency != destinationCurrency {
 		return "Перевод между разными валютами требует операции обмена валют"
