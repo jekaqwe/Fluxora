@@ -46,7 +46,6 @@ const cashCurrencyOrder: Currency[] = ["RUB", "USD", "EUR", "CNY"];
 const russianBanks = ["Сбербанк", "ВТБ", "Т-Банк", "Альфа-Банк", "Газпромбанк", "Россельхозбанк", "Совкомбанк", "Почта Банк", "Московский кредитный банк", "Промсвязьбанк", "Банк Санкт-Петербург", "Райффайзенбанк", "ОТП Банк", "Уралсиб", "Ак Барс Банк", "Банк ДОМ.РФ", "Ренессанс Банк", "Яндекс Банк"];
 const normalizeBankName = (value: string) => value.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^a-zа-я0-9]/g, "");
 const isSupportedBank = (value: string) => [...russianBanks, "Сбербанк России", "ВТБ Банк", "Тинькофф", "Тинькофф Банк", "Альфа"].some((bank) => normalizeBankName(bank) === normalizeBankName(value));
-const hasNonZeroFraction = (value: string) => /[1-9]/.test(value.replace(",", ".").split(".")[1] || "");
 const isValidAmount = (value: string) => /^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(value);
 const parseCents = (value: string) => {
   const negative = value.startsWith("-");
@@ -382,7 +381,7 @@ function Accounts() {
         (creditExisting && !isValidAmount(creditInitialDebt)) || !isValidAmount(creditMonthlyPayment))) ||
     (structureType !== "credit" &&
       (!name.trim() || (structureType !== "ordinary" &&
-        (!isValidAmount(balance) || (currency === "JPY" && hasNonZeroFraction(balance))))));
+        !isValidAmount(balance))));
 
   return (
     <div className="pure-page" style={{ padding: 16 }}>
@@ -420,8 +419,7 @@ function Accounts() {
             <select className="pure-select" value={currency} disabled={!!editingAccount} onChange={(e) => setCurrency(e.target.value as Currency)}>{currencyOptions.filter((value) => value !== "RUB").map((value) => <option key={value} value={value}>{value}</option>)}</select>
           </label>}
           {structureType !== "ordinary" && structureType !== "credit" && <label className="form-label" style={{ marginTop: 12 }}>Начальный баланс, {currency}
-            <input className="pure-input" inputMode={currency === "JPY" ? "numeric" : "decimal"} value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0.00" />
-            {currency === "JPY" && hasNonZeroFraction(balance) && <small className="negative">Для JPY допускается только целый баланс.</small>}
+            <input className="pure-input" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0.00" />
           </label>}
           {structureType === "ordinary" && <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>После создания счёта вы сможете добавить до пяти дебетовых и кредитных продуктов.</p>}
           <div className="form-row" style={{ marginTop: 14 }}>
@@ -443,7 +441,7 @@ function Accounts() {
             {cashCurrency === "RUB" && <label className="form-label">Дебетовая карта<select className="pure-select" value={cashProductId} onChange={(e) => setCashProductId(e.target.value)}>{(products[Number(cashAccountId)] || []).filter((product) => product.type === "debit_card").map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
             <label className="form-label accounts-form-full">Название операции<input className="pure-input" value={cashTitle} onChange={(e) => setCashTitle(e.target.value)} placeholder={cashType === "withdrawal" ? "Снятие наличных" : "Внесение наличных"} /></label>
           </div>
-          <div className="debt-modal-actions"><button type="button" className="pure-button" disabled={saving || !cashAccountId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(cashAmount) || Number(cashAmount.replace(",", ".")) <= 0 || (cashCurrency === "RUB" && !cashProductId) || (cashCurrency === "JPY" && hasNonZeroFraction(cashAmount))} onClick={async () => { if (await moveCash()) setCashMenuOpen(false); }}>{saving ? "Сохранение…" : cashType === "withdrawal" ? "Снять наличные" : "Внести наличные"}</button><button type="button" className="pure-button ghost" onClick={() => setCashMenuOpen(false)}>Закрыть</button></div>
+          <div className="debt-modal-actions"><button type="button" className="pure-button" disabled={saving || !cashAccountId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(cashAmount) || Number(cashAmount.replace(",", ".")) <= 0 || (cashCurrency === "RUB" && !cashProductId)} onClick={async () => { if (await moveCash()) setCashMenuOpen(false); }}>{saving ? "Сохранение…" : cashType === "withdrawal" ? "Снять наличные" : "Внести наличные"}</button><button type="button" className="pure-button ghost" onClick={() => setCashMenuOpen(false)}>Закрыть</button></div>
         </div>
       </div>}
       {cashHistoryOpen && <div className="debt-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setCashHistoryOpen(false); }}>
