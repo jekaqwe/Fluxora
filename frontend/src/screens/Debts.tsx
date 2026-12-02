@@ -399,7 +399,7 @@ function Debts() {
                   disabled={
                     debt.status !== "open" ||
                     toCents(debt.remainingAmount) <= 0n ||
-                    accounts.length === 0
+                    accounts.length === 0 && !creditProducts.some((credit)=>credit.debtId===debt.id && credit.productType==="cash_loan")
                   }
                   onClick={() => {
                     setPaymentDebtId(debt.id);
@@ -453,6 +453,7 @@ function Debts() {
                       onChange={(e) => setPaymentAmount(e.target.value)}
                     />
                   </label>
+                  {paymentMethod !== "cash_atm" && <>
                   <label className="form-label" style={{ marginTop: 8 }}>
                     Счёт
                     <select
@@ -494,6 +495,7 @@ function Debts() {
                       </select>
                     </label>
                   )}
+                  </>}
                   <label className="form-label" style={{ marginTop: 8 }}>
                     Дата
                     <input
