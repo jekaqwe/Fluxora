@@ -178,10 +178,6 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			http.Error(w, `{"error":"Начальный баланс должен быть неотрицательным числом с точностью до двух знаков после запятой"}`, http.StatusBadRequest)
 			return
 		}
-		if input.Currency == "JPY" && hasNonZeroFraction(input.InitialBalance) {
-			http.Error(w, `{"error":"Для счёта в JPY начальный баланс должен быть целым числом"}`, http.StatusBadRequest)
-			return
-		}
 		tx, err := database.Begin(r.Context())
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось начать создание счёта"}`, http.StatusInternalServerError)
