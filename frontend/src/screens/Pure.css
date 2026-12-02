@@ -1542,3 +1542,16 @@
     min-height: 28px;
   }
 }
+
+
+.confirm-popover-warning {
+  margin: 10px 0 0 !important;
+  padding: 9px 11px;
+  border: 1px solid rgba(248, 113, 113, .24);
+  border-radius: 9px;
+  background: rgba(248, 113, 113, .09);
+  color: #ef4444 !important;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+}
