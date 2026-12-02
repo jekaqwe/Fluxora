@@ -282,7 +282,7 @@ function Debts() {
                   className="pure-input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Например, Кредит"
+                  placeholder="Например, долг Ване"
                 />
               </label>
               <label className="form-label">
@@ -368,7 +368,7 @@ function Debts() {
               key={debt.id}
               title={debt.name}
               subtitle={
-                debt.direction === "i_owe" ? "Моё обязательство" : "Мне должны"
+                debt.direction === "i_owe" ? "Я Должен" : "Мне должны"
               }
             >
               <div className="legend-row">
@@ -379,7 +379,7 @@ function Debts() {
                 <span>Изначальная сумма</span>
                 <strong>{money(debt.initialAmount)}</strong>
               </div>
-              {creditProducts.filter((credit)=>credit.debtId===debt.id).map((credit)=><div key={credit.id} className="credit-debt-details"><strong>{credit.bankName} · {({cash_loan:"Кредит наличными",credit_card:"Кредитная карта",refinancing:"Рефинансирование",mortgage:"Ипотека",auto_loan:"Автокредит",education_loan:"Образовательный кредит",pos_installment:"POS-кредит / рассрочка",secured_real_estate:"Кредит под залог недвижимости",overdraft:"Овердрафт",microloan:"Микрозайм"} as Record<string,string>)[credit.productType] || credit.productType}</strong><small>Ежемесячный платёж: {money(credit.monthlyPayment)}</small><small>Просрочки: {money(credit.overdueAmount)} · Неустойки: {money(credit.penaltyAmount)} · Проценты: {money(credit.interestAmount)}</small></div>)}
+              {creditProducts.filter((credit)=>credit.debtId===debt.id).map((credit)=><div key={credit.id} className="credit-debt-details"><strong>{credit.bankName} · {({cash_loan:"Кредит наличными",credit_card:"Кредитная карта",refinancing:"Рефинансирование",mortgage:"Ипотека",auto_loan:"Автокредит",education_loan:"Образовательный кредит",pos_installment:"POS-кредит / рассрочка",secured_real_estate:"Кредит под залог недвижимости",overdraft:"Овердрафт",microloan:"Микрозайм"} as Record<string,string>)[credit.productType] || credit.productType}</strong><small>Ежемесячный платёж: {money(credit.monthlyPayment)}</small></div>)}
               <div className="legend-row" style={{ marginTop: 8 }}>
                 <span>Срок</span>
                 <strong>{debt.dueDate || "Не задан"}</strong>
@@ -443,7 +443,7 @@ function Debts() {
                 </button>
               </div>
               {paymentDebtId === debt.id && (
-                <div style={{ marginTop: 12 }}>
+                <div className="debt-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setPaymentDebtId(null); }}><section className="debt-modal" role="dialog" aria-modal="true" aria-label="Платёж по долгу"><div className="debt-modal-heading"><div><strong>Платёж по долгу</strong><small>{debt.name} · Остаток {money(debt.remainingAmount)}</small></div><button type="button" className="pure-button ghost debt-modal-close" aria-label="Закрыть" onClick={() => setPaymentDebtId(null)}><X size={17}/></button></div><div style={{ marginTop: 12 }}>
                   {creditProducts.some((credit)=>credit.debtId===debt.id && credit.productType==="cash_loan") && <label className="form-label">Способ погашения<select className="pure-select" value={paymentMethod} onChange={(e)=>setPaymentMethod(e.target.value as "account"|"cash_atm")}><option value="account">С банковского счёта</option><option value="cash_atm">ATM · Пополнение наличными</option></select></label>}
                   <label className="form-label">
                     Сумма платежа
@@ -527,10 +527,10 @@ function Debts() {
                       Отмена
                     </button>
                   </div>
-                </div>
+                </div></section></div>
               )}
               {historyDebtId === debt.id && (
-                <div className="empty-note" style={{ marginTop: 12 }}>
+                <div className="debt-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setHistoryDebtId(null); }}><section className="debt-modal" role="dialog" aria-modal="true" aria-label="История платежей"><div className="debt-modal-heading"><div><strong>История платежей</strong><small>{debt.name}</small></div><button type="button" className="pure-button ghost debt-modal-close" aria-label="Закрыть" onClick={() => setHistoryDebtId(null)}><X size={17}/></button></div><div className="empty-note" style={{ marginTop: 12 }}>
                   {(history[debt.id] || []).length
                     ? (history[debt.id] || []).map((p) => (
                         <div className="legend-row" key={p.id}>
@@ -539,7 +539,7 @@ function Debts() {
                         </div>
                       ))
                     : "Платежей пока нет."}
-                </div>
+                </div></section></div>
               )}
             </Panel>
           ))}
