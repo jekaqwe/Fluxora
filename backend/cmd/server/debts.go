@@ -37,6 +37,8 @@ type debtPaymentPayload struct {
 	Date           string `json:"date"`
 	Comment        string `json:"comment"`
 	IdempotencyKey string `json:"idempotencyKey"`
+
+	PaymentMethod string `json:"paymentMethod"`
 }
 type debtPaymentResponse struct {
 	ID            int64     `json:"id"`
@@ -304,7 +306,7 @@ func debtPaymentsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	in.Comment = strings.TrimSpace(in.Comment)
 	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
 	date, err := time.Parse("2006-01-02", in.Date)
-	if !accountAmountPattern.MatchString(in.Amount) || strings.HasPrefix(in.Amount, "-") || strings.Trim(in.Amount, "0.") == "" || in.AccountID <= 0 || len([]rune(in.Comment)) > 500 || in.IdempotencyKey == "" || len(in.IdempotencyKey) > 60 || err != nil {
+	if !accountAmountPattern.MatchString(in.Amount) || strings.HasPrefix(in.Amount, "-") || strings.Trim(in.Amount, "0.") == "" || (in.PaymentMethod != "cash_atm" && in.AccountID <= 0) || (in.PaymentMethod != "" && in.PaymentMethod != "account" && in.PaymentMethod != "cash_atm") || len([]rune(in.Comment)) > 500 || in.IdempotencyKey == "" || len(in.IdempotencyKey) > 60 || err != nil {
 		http.Error(w, `{"error":"Проверьте сумму, счёт, дату и ключ платежа"}`, 400)
 		return
 	}
@@ -326,7 +328,7 @@ func debtPaymentsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	err = tx.QueryRow(r.Context(), `SELECT id,amount::text,account_id,transaction_id,payment_date::text,comment,created_at FROM debt_payments WHERE user_id=$1 AND idempotency_key=$2`, userID, in.IdempotencyKey).Scan(&existing.ID, &existing.Amount, &existingAccountID, &existingTxID, &existing.Date, &existing.Comment, &existing.CreatedAt)
 	if err == nil {
 		var samePayload bool
-		if e := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM debt_payments dp JOIN transactions t ON t.id=dp.transaction_id WHERE dp.id=$1 AND dp.debt_id=$2 AND dp.amount=$3::numeric AND dp.account_id=$4 AND dp.payment_date=$5::date AND dp.comment=$6 AND t.product_id IS NOT DISTINCT FROM $7::bigint)`, existing.ID, debtID, in.Amount, in.AccountID, date, in.Comment, nullableCashProduct(in.ProductID)).Scan(&samePayload); e != nil {
+		if e := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM debt_payments dp LEFT JOIN transactions t ON t.id=dp.transaction_id WHERE dp.id=$1 AND dp.debt_id=$2 AND dp.amount=$3::numeric AND dp.account_id IS NOT DISTINCT FROM $4::bigint AND dp.payment_date=$5::date AND dp.comment=$6 AND ((dp.transaction_id IS NULL AND $7::text='cash_atm') OR (dp.transaction_id IS NOT NULL AND $7::text<>'cash_atm' AND t.product_id IS NOT DISTINCT FROM $8::bigint)))`, existing.ID, debtID, in.Amount, nullableCashProduct(in.AccountID), date, in.Comment, in.PaymentMethod, nullableCashProduct(in.ProductID)).Scan(&samePayload); e != nil {
 			http.Error(w, `{"error":"Не удалось проверить повтор платежа"}`, 500)
 			return
 		}
@@ -356,6 +358,24 @@ func debtPaymentsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	if status != "open" {
 		http.Error(w, `{"error":"Долг уже закрыт"}`, 409)
 		return
+	}
+	if in.PaymentMethod == "cash_atm" {
+		var creditAccountID int64
+		var creditType string
+		if err := tx.QueryRow(r.Context(), `SELECT cp.account_id,cp.product_type FROM credit_products cp WHERE cp.debt_id=$1 AND cp.user_id=$2 FOR UPDATE`, debtID, userID).Scan(&creditAccountID,&creditType); err != nil || creditType != "cash_loan" { http.Error(w, `{"error":"Погашение через ATM доступно только для кредита наличными"}`, 400); return }
+		if _,err:=tx.Exec(r.Context(), `INSERT INTO cash_wallets(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`,userID);err!=nil { http.Error(w, `{"error":"Не удалось открыть кошелёк наличных"}`,500);return }
+		var walletBalance string
+		if err:=tx.QueryRow(r.Context(), `SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id WHERE w.user_id=$1 GROUP BY w.user_id,w.initial_balance FOR UPDATE OF w`,userID).Scan(&walletBalance);err!=nil { http.Error(w, `{"error":"Не удалось проверить баланс наличных"}`,500);return }
+		var enough bool
+		if err:=tx.QueryRow(r.Context(),"SELECT $1::numeric >= $2::numeric",walletBalance,in.Amount).Scan(&enough);err!=nil||!enough { http.Error(w, `{"error":"В кошельке недостаточно наличных для погашения"}`,409);return }
+		if _,err:=tx.Exec(r.Context(), `INSERT INTO cash_wallet_movements(user_id,account_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,'deposit',$3::numeric,$4,'Погашение задолженности ATM (Пополнение наличными)',$5)`,userID,creditAccountID,in.Amount,date,"credit-atm:"+strconv.FormatInt(userID,10)+":"+in.IdempotencyKey);err!=nil { http.Error(w, `{"error":"Не удалось записать пополнение кредита через ATM"}`,500);return }
+		var payment debtPaymentResponse
+		var nullAccount,nullTx pgtype.Int8
+		err=tx.QueryRow(r.Context(), `INSERT INTO debt_payments(debt_id,user_id,amount,account_id,transaction_id,payment_date,comment,idempotency_key) VALUES($1,$2,$3::numeric,NULL,NULL,$4,$5,$6) RETURNING id,amount::text,account_id,transaction_id,payment_date::text,comment,created_at`,debtID,userID,in.Amount,date,in.Comment,in.IdempotencyKey).Scan(&payment.ID,&payment.Amount,&nullAccount,&nullTx,&payment.Date,&payment.Comment,&payment.CreatedAt)
+		if err!=nil { http.Error(w, `{"error":"Не удалось сохранить историю погашения"}`,500);return }
+		_,_=tx.Exec(r.Context(), `UPDATE debts SET status=CASE WHEN initial_amount-COALESCE((SELECT SUM(amount) FROM debt_payments WHERE debt_id=$1),0)<=0 THEN 'closed' ELSE status END,updated_at=NOW() WHERE id=$1`,debtID)
+		if err:=tx.Commit(r.Context());err!=nil { http.Error(w, `{"error":"Не удалось завершить погашение"}`,500);return }
+		w.WriteHeader(201);_=json.NewEncoder(w).Encode(payment);return
 	}
 	var structure, currency string
 	if err := tx.QueryRow(r.Context(), `SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE`, in.AccountID, userID).Scan(&structure, &currency); err != nil {
