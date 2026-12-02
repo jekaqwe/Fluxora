@@ -116,10 +116,9 @@ function Auth({ onLogin }: { onLogin: () => void }) {
       setError("Не удалось подключиться к серверу");
     }
   };
-  return (
   useEffect(() => {
     if (verificationOpen) window.setTimeout(() => codeInputs.current[0]?.focus(), 50);
-  }, [verificationOpen];
+  }, [verificationOpen]);
 
   useEffect(() => {
     if (!verificationOpen || !/^\d{6}$/.test(verificationCode) || verificationRequestStarted.current) return;
@@ -173,6 +172,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
     codeInputs.current[Math.min(digits.length - 1, 5)]?.focus();
   };
 
+  return (
     <div className="flex min-h-screen items-center justify-center bg-[#100B1D]">
       {/* Карточка авторизации */}
       <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#1B1429] p-10">
