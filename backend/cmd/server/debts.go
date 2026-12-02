@@ -165,6 +165,9 @@ func debtItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			http.Error(w, `{"error":"Не удалось проверить долг"}`, 500)
 			return
 		}
+		var linkedCredit bool
+		if err:=tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM credit_products WHERE debt_id=$1 AND user_id=$2)`,id,userID).Scan(&linkedCredit);err!=nil { http.Error(w, `{"error":"Не удалось проверить связь с кредитным продуктом"}`,500);return }
+		if linkedCredit { http.Error(w, `{"error":"Кредит удаляется вместе со связанным кредитным счётом в разделе «Счета»"}`,http.StatusConflict);return }
 		var hasPayments bool
 		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM debt_payments WHERE debt_id=$1 AND user_id=$2)`, id, userID).Scan(&hasPayments); err != nil {
 			http.Error(w, `{"error":"Не удалось проверить историю платежей"}`, 500)
