@@ -154,6 +154,14 @@ function Accounts() {
     setStructureType("ordinary");
     setCurrency("RUB");
     setBalance("0");
+    setCreditExisting(false);
+    setCreditProductType("cash_loan");
+    setCreditPrincipal("0");
+    setCreditInitialDebt("0");
+    setCreditMonthlyPayment("0");
+    setCreditOverdue("0");
+    setCreditPenalty("0");
+    setCreditInterest("0");
   };
 
   const beginEditAccount = (account: Account) => {
