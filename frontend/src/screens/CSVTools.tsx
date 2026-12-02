@@ -151,7 +151,13 @@ export default function CSVTools({
       setHeaders(data.headers || []);
       setFormat(detectedFormat);
       setMapping(suggested);
-      setMappingOpen(true);
+      const requiredFieldsReady = fields.every((field) => !field.required || Boolean(suggested[field.key]));
+      if (requiredFieldsReady) {
+        setMappingOpen(false);
+        await preview(selected, suggested, false);
+      } else {
+        setMappingOpen(true);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка чтения файла");
       setFile(null);
@@ -161,16 +167,20 @@ export default function CSVTools({
     }
   };
 
-  const preview = async () => {
-    if (!file) return;
+  const preview = async (
+    sourceFile: File | null = file,
+    sourceMapping: Mapping = mapping,
+    preserveRows = true,
+  ) => {
+    if (!sourceFile) return;
     setBusy(true);
     setError("");
     setPreviewed(false);
     try {
       const form = new FormData();
-      form.append("file", file);
-      form.append("mapping", JSON.stringify(mapping));
-      if (rows.length > 0) form.append("rows", JSON.stringify(rows));
+      form.append("file", sourceFile);
+      form.append("mapping", JSON.stringify(sourceMapping));
+      if (preserveRows && rows.length > 0) form.append("rows", JSON.stringify(rows));
       const response = await fetch("/api/import/preview", {
         method: "POST",
         body: form,
@@ -314,9 +324,7 @@ export default function CSVTools({
             className="muted csv-import-help"
             style={{ fontSize: 11, marginTop: 8 }}
           >
-            До 5 МБ. Поддерживается автоматическое распознавание CSV Tinkoff и
-            ручное сопоставление остальных файлов. После проверки можно исправить
-            данные строк и перепроверить их перед импортом.
+            До 5 МБ. Fluxora автоматически распознаёт распространённые форматы банковских выписок и сопоставляет колонки. После проверки можно исправить данные строк перед импортом.
           </p>
         </div>
       </div>
