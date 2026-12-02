@@ -37,7 +37,7 @@ const hasDebitProduct = (account: Account) =>
 
 const getSourceAccounts = (accounts: Account[], kind: OperationType) =>
   accounts.filter((account) => {
-    if (account.status !== "active") return false;
+    if (account.status !== "active" || account.currency === "JPY") return false;
     if (kind === "expense") return account.structureType !== "savings";
     if (kind === "debt_payment") {
       return account.currency === "RUB" && account.structureType === "ordinary" &&
