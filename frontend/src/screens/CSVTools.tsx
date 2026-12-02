@@ -51,7 +51,7 @@ export default function CSVTools({ accounts, onImported }: { accounts: Account[]
         const account = accounts[0];
         mapping.accountId = String(account.id);
         if (account.structureType === "ordinary") {
-          if (!mapping.productId && account.products?.length === 1) mapping.productId = String(account.products[0].id);
+          if (!mapping.productId && account.products?.length) mapping.productId = String(account.products[0].id);
           if (!mapping.productId && !mapping.productName) {
             mapping.productName = DEFAULT_PRODUCT;
             mapping.productType = DEFAULT_DEBIT_TYPE;
