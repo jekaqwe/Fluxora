@@ -49,7 +49,7 @@ docker compose --env-file /opt/fluxora/.env -p fluxora -f docker-compose.prod.ym
 Create the sender account inside DMS. The password is entered without echo and is not stored in shell history. Put the same value into `SMTP_PASSWORD` in `/opt/fluxora/.env`:
 
 ```sh
-read -rsp "Mailbox password: " SMTP_PASSWORD; printf '\\n'
+read -rsp "Mailbox password: " SMTP_PASSWORD; printf '\n'
 docker compose --env-file /opt/fluxora/.env -p fluxora -f docker-compose.prod.yml exec -T mailserver setup email add noreply@fluxora.su "$SMTP_PASSWORD"
 unset SMTP_PASSWORD
 ```
