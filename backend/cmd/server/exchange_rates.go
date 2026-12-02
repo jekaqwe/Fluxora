@@ -267,11 +267,7 @@ func calculateExchangeDestinationWithRates(sourceAmount, bankFee, sourceRateRUB,
 		return "", fmt.Errorf("после вычета комиссии сумма обмена должна быть положительной")
 	}
 	destination := new(big.Rat).Quo(netRUB, destinationRate)
-	places := 2
-	if destinationCurrency == "JPY" {
-		places = 0
-	}
-	return roundRatToDecimal(destination, places), nil
+	return roundRatToDecimal(destination, 2), nil
 }
 
 func calculateExchangeDestination(sourceAmount, bankFee, rate, sourceCurrency, destinationCurrency string) (string, error) {
