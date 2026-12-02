@@ -283,13 +283,9 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
                         <div className="transaction-row" key={item.id}>
                           <span className="transaction-copy">
                             <strong>{item.title}</strong>
-                            <small>
-                              {frequencies[item.frequency]} · Архивировано
-                            </small>
+                            <small>{frequencies[item.frequency]} · Архивировано</small>
                           </span>
-                          <strong className="transaction-amount">
-                            {item.amount} ₽
-                          </strong>
+                          <strong className="transaction-amount">{item.amount} ₽</strong>
                           <button
                             type="button"
                             className="pure-button ghost"
@@ -311,12 +307,12 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
             <button
               className="pure-button compact-tool-button"
               onClick={() => {
-                if (show) {
-                  resetForm();
-                } else {
-                  setEditingId(null);
-                  setShow(true);
-                }
+                setEditingId(null);
+                setTitle("");
+                setAmount("");
+                setCategory("Регулярные платежи");
+                setEndDate("");
+                setShow(true);
               }}
             >
               <Plus size={13} />
@@ -325,47 +321,112 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
           </div>
         }
       >
-        <div className="pure-grid three" style={{ marginTop: 12 }}>
+        {activeItems.length === 0 ? (
+          <div className="empty-note recurring-empty">
+            Активных регулярных операций пока нет.
+          </div>
+        ) : (
+          <>
+            <div className="transaction-list recurring-list-scroll">
+              {pageItems.map((item) => (
+                <div className="transaction-row recurring-transaction-row" key={item.id}>
+                  <span className={`transaction-icon ${item.type === "income" ? "mint" : ""}`}>
+                    {item.type === "income" ? "+" : "↻"}
+                  </span>
+                  <span className="transaction-copy">
+                    <strong>{item.title}</strong>
+                    <small>
+                      {frequencies[item.frequency]} · Следующая дата: {item.nextDate} ·{" "}
+                      {item.status === "active" ? "Активна" : item.status === "paused" ? "Приостановлена" : "Завершена"}
+                    </small>
+                  </span>
+                  <strong className="transaction-amount">{item.amount} ₽</strong>
+                  {item.status === "paused" && !item.accountId && (
+                    <select
+                      className="pure-select recurring-account-select"
+                      aria-label="Выберите счёт для возобновления"
+                      value={accountSelections[item.id] || ""}
+                      onChange={(e) => setAccountSelections((old) => ({ ...old, [item.id]: e.target.value }))}
+                    >
+                      <option value="">Счёт для возобновления</option>
+                      {eligibleAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </select>
+                  )}
+                  {item.status !== "completed" && (
+                    <button
+                      className="pure-button ghost"
+                      aria-label={item.status === "active" ? "Приостановить" : "Возобновить"}
+                      disabled={item.status === "paused" && !item.accountId && !accountSelections[item.id] && !accountId}
+                      onClick={() => void update(item, item.status === "active" ? "paused" : "active")}
+                    >
+                      {item.status === "active" ? <Pause size={14} /> : <Play size={14} />}
+                    </button>
+                  )}
+                  <button className="pure-button ghost" aria-label="История расписания" onClick={() => void showHistory(item.id)}>
+                    <History size={14} />
+                  </button>
+                  {item.status !== "completed" && (
+                    <button className="pure-button ghost" aria-label="Изменить расписание" onClick={() => edit(item)}>
+                      <Pencil size={14} />
+                    </button>
+                  )}
+                  <button className="pure-button ghost" aria-label="Удалить расписание" onClick={() => setConfirmDeleteId(item.id)}>
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {activeItems.length > PAGE_SIZE && (
+              <div className="operations-pagination recurring-pagination">
+                <button type="button" className="pure-button ghost" disabled={currentPage === 1} onClick={() => setRecurringPage(currentPage - 1)}>Назад</button>
+                <span>Страница {currentPage} из {pageCount}</span>
+                <button type="button" className="pure-button ghost" disabled={currentPage === pageCount} onClick={() => setRecurringPage(currentPage + 1)}>Вперёд</button>
+              </div>
+            )}
+          </>
+        )}
+      </Panel>
+      {show && (
+        <div
+          className="recurring-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !saving) resetForm();
+          }}
+        >
+          <section className="recurring-modal" role="dialog" aria-modal="true" aria-labelledby="recurring-modal-title">
+            <header className="recurring-modal-header">
+              <div>
+                <h3 id="recurring-modal-title">{editingId === null ? "Новая регулярная операция" : "Изменить регулярную операцию"}</h3>
+                <p>Настройте сумму, счёт и расписание</p>
+              </div>
+              <button type="button" className="recurring-modal-close" aria-label="Закрыть" onClick={resetForm} disabled={saving}>
+                <X size={18} />
+              </button>
+            </header>
+            <div className="recurring-form-scroll">
+              {eligibleAccounts.length === 0 ? (
+                <div className="empty-note">Для регулярных доходов и расходов нужен обычный рублёвый счёт с дебетовой картой.</div>
+              ) : (
+                <div className="pure-grid three recurring-modal-grid">
                   <label className="form-label">
                     Название
-                    <input
-                      className="pure-input"
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      maxLength={160}
-                    />
+                    <input className="pure-input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} />
                   </label>
                   <label className="form-label">
                     Тип
-                    <select
-                      className="pure-select"
-                      value={type}
-                      onChange={(e) =>
-                        setType(e.target.value as "income" | "expense")
-                      }
-                    >
+                    <select className="pure-select" value={type} onChange={(e) => setType(e.target.value as "income" | "expense")}>
                       <option value="expense">Расход</option>
                       <option value="income">Доход</option>
                     </select>
                   </label>
                   <label className="form-label">
                     Сумма, ₽
-                    <input
-                      className="pure-input"
-                      inputMode="decimal"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      placeholder="0.00"
-                    />
+                    <input className="pure-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
                   </label>
                   <label className="form-label">
                     Категория
-                    <input
-                      className="pure-input"
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      maxLength={80}
-                    />
+                    <input className="pure-input" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={80} />
                   </label>
                   <label className="form-label">
                     Счёт
@@ -380,256 +441,53 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
                         setProductId(debit ? String(debit.id) : "");
                       }}
                     >
-                      {eligibleAccounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
+                      {eligibleAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                     </select>
                   </label>
                   {eligibleAccounts.find((account) => account.id === Number(accountId))?.structureType === "ordinary" && (
                     <label className="form-label">
                       Дебетовая карта
-                      <select
-                        className="pure-select"
-                        value={productId}
-                        onChange={(e) => setProductId(e.target.value)}
-                      >
-                        {eligibleAccounts.find((account) => account.id === Number(accountId))?.products
-                          .filter((product) => product.type === "debit_card")
-                          .map((product) => (
-                            <option key={product.id} value={product.id}>{product.name}</option>
-                          ))}
+                      <select className="pure-select" value={productId} onChange={(e) => setProductId(e.target.value)}>
+                        {eligibleAccounts.find((account) => account.id === Number(accountId))?.products.filter((product) => product.type === "debit_card").map((product) => (
+                          <option key={product.id} value={product.id}>{product.name}</option>
+                        ))}
                       </select>
                     </label>
                   )}
                   <label className="form-label">
                     Периодичность
-                    <select
-                      className="pure-select"
-                      value={frequency}
-                      onChange={(e) => setFrequency(e.target.value)}
-                    >
-                      {Object.entries(frequencies).map(([key, label]) => (
-                        <option key={key} value={key}>
-                          {label}
-                        </option>
-                      ))}
+                    <select className="pure-select" value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+                      {Object.entries(frequencies).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                     </select>
                   </label>
                   <label className="form-label">
                     Следующая дата
-                    <input
-                      className="pure-input"
-                      type="date"
-                      value={nextDate}
-                      onChange={(e) => setNextDate(e.target.value)}
-                    />
+                    <input className="pure-input" type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} />
                   </label>
                   <label className="form-label">
                     Последняя дата
-                    <input
-                      className="pure-input"
-                      type="date"
-                      value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                    />
+                    <input className="pure-input" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
                   </label>
-                  <div className="form-row recurring-form-actions">
-                    <button
-                      className="pure-button"
-                      disabled={
-                        saving ||
-                        !title.trim() ||
-                        !accountId ||
-                        (eligibleAccounts.find((account) => account.id === Number(accountId))?.structureType === "ordinary" && !productId) ||
-                        !Number.isFinite(Number(amount.replace(",", "."))) ||
-                        Number(amount.replace(",", ".")) <= 0
-                      }
-                      onClick={() => void create()}
-                    >
-                      {saving
-                        ? "Сохранение…"
-                        : editingId === null
-                          ? "Создать"
-                          : "Сохранить изменения"}
-                    </button>
-                    <button className="pure-button ghost" onClick={resetForm}>
-                      Отмена
-                    </button>
-                  </div>
                 </div>
-              </>
-            )}
-          </div>
-        ) : (
-          <>
-            {activeItems.length === 0 ? (
-              <div className="empty-note recurring-empty">
-                Активных регулярных операций пока нет.
-              </div>
-            ) : (
-              <>
-                <div className="transaction-list recurring-list-scroll">
-                  {pageItems.map((item) => (
-                    <div
-                      className="transaction-row recurring-transaction-row"
-                      key={item.id}
-                    >
-                      <span
-                        className={`transaction-icon ${item.type === "income" ? "mint" : ""}`}
-                      >
-                        {item.type === "income" ? "+" : "↻"}
-                      </span>
-                      <span className="transaction-copy">
-                        <strong>{item.title}</strong>
-                        <small>
-                          {frequencies[item.frequency]} · Следующая дата:{" "}
-                          {item.nextDate} ·{" "}
-                          {item.status === "active"
-                            ? "Активна"
-                            : item.status === "paused"
-                              ? "Приостановлена"
-                              : "Завершена"}
-                        </small>
-                      </span>
-                      <strong className="transaction-amount">
-                        {item.amount} ₽
-                      </strong>
-                      {item.status === "paused" && !item.accountId && (
-                        <select
-                          className="pure-select recurring-account-select"
-                          aria-label="Выберите счёт для возобновления"
-                          value={accountSelections[item.id] || ""}
-                          onChange={(e) =>
-                            setAccountSelections((old) => ({
-                              ...old,
-                              [item.id]: e.target.value,
-                            }))
-                          }
-                        >
-                          <option value="">Счёт для возобновления</option>
-                          {eligibleAccounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {item.status !== "completed" && (
-                        <button
-                          className="pure-button ghost"
-                          aria-label={
-                            item.status === "active"
-                              ? "Приостановить"
-                              : "Возобновить"
-                          }
-                          disabled={
-                            item.status === "paused" &&
-                            !item.accountId &&
-                            !accountSelections[item.id] &&
-                            !accountId
-                          }
-                          onClick={() =>
-                            void update(
-                              item,
-                              item.status === "active" ? "paused" : "active",
-                            )
-                          }
-                        >
-                          {item.status === "active" ? (
-                            <Pause size={14} />
-                          ) : (
-                            <Play size={14} />
-                          )}
-                        </button>
-                      )}
-                      <button
-                        className="pure-button ghost"
-                        aria-label="История расписания"
-                        onClick={() => void showHistory(item.id)}
-                      >
-                        <History size={14} />
-                      </button>
-                      {item.status !== "completed" && (
-                        <button
-                          className="pure-button ghost"
-                          aria-label="Изменить расписание"
-                          onClick={() => edit(item)}
-                        >
-                          <Pencil size={14} />
-                        </button>
-                      )}
-                      <button
-                        className="pure-button ghost"
-                        aria-label="Удалить расписание"
-                        onClick={() => setConfirmDeleteId(item.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                {activeItems.length > PAGE_SIZE && (
-                  <div className="operations-pagination recurring-pagination">
-                    <button
-                      type="button"
-                      className="pure-button ghost"
-                      disabled={currentPage === 1}
-                      onClick={() => setRecurringPage(currentPage - 1)}
-                    >
-                      Назад
-                    </button>
-                    <span>
-                      Страница {currentPage} из {pageCount}
-                    </span>
-                    <button
-                      type="button"
-                      className="pure-button ghost"
-                      disabled={currentPage === pageCount}
-                      onClick={() => setRecurringPage(currentPage + 1)}
-                    >
-                      Вперёд
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-      </Panel>
-      {show && (
-        <div
-          className="recurring-modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) resetForm();
-          }}
-        >
-          <section
-            className="recurring-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="recurring-modal-title"
-          >
-            <header className="recurring-modal-header">
-              <div>
-                <h3 id="recurring-modal-title">
-                  {editingId === null ? "Новая регулярная операция" : "Изменить регулярную операцию"}
-                </h3>
-                <p>Настройте сумму, счёт и расписание</p>
-              </div>
-              <button type="button" className="recurring-modal-close" aria-label="Закрыть" onClick={resetForm} disabled={saving}>
-                <X size={18} />
+              )}
+            </div>
+            <footer className="recurring-modal-footer">
+              <button
+                className="pure-button"
+                disabled={
+                  saving || eligibleAccounts.length === 0 || !title.trim() || !accountId ||
+                  (eligibleAccounts.find((account) => account.id === Number(accountId))?.structureType === "ordinary" && !productId) ||
+                  !Number.isFinite(Number(amount.replace(",", "."))) || Number(amount.replace(",", ".")) <= 0
+                }
+                onClick={() => void create()}
+              >
+                {saving ? "Сохранение…" : editingId === null ? "Создать" : "Сохранить изменения"}
               </button>
-            </header>
-            <div className="recurring-form-scroll">
-            {eligibleAccounts.length === 0 ? (
-              <div className="empty-note">
-                Для регулярных доходов и расходов нужен обычный рублёвый счёт с дебетовой картой.
-              </div>
+              <button className="pure-button ghost" onClick={resetForm} disabled={saving}>Отмена</button>
+            </footer>
           </section>
         </div>
       )}
-
       {historyOpenId !== null && (
         <Panel
           title="История регулярной операции"
