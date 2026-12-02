@@ -406,7 +406,7 @@ function Accounts() {
           </label>}
           {structureType === "ordinary" && <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>После создания счёта вы сможете добавить до пяти дебетовых и кредитных продуктов.</p>}
           <div className="form-row" style={{ marginTop: 14 }}>
-            <button type="button" className="pure-button" disabled={saving || !name.trim() || (structureType !== "ordinary" && (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance) || (currency === "JPY" && hasNonZeroFraction(balance))))} onClick={() => void saveAccount()}>{saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : "Создать счёт"}</button>
+            <button type="button" className="pure-button" disabled={saving || (structureType === "credit" ? (!bankName.trim() || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditPrincipal) || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditDebt) || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditMonthlyPayment)) : (!name.trim() || (structureType !== "ordinary" && (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance) || (currency === "JPY" && hasNonZeroFraction(balance))))))} onClick={() => void saveAccount()}>{saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : "Создать счёт"}</button>
             <button type="button" className="pure-button ghost" onClick={resetAccountForm}>Отмена</button>
           </div>
         </div>
@@ -448,6 +448,7 @@ function Accounts() {
                     <button type="button" className="pure-button ghost" aria-label="Изменить счёт" onClick={() => beginEditAccount(account)}><Pencil size={14} /></button>
                     <button type="button" className="pure-button ghost" aria-label="Удалить счёт вместе с продуктами" onClick={() => setConfirmDeleteAccountId(account.id)}><Trash2 size={14} /></button>
                   </div>
+                  {account.structureType === "credit" && <div className="credit-account-details" style={{margin:"8px 0 0 44px"}}>{(() => { const cp=creditProducts.find((item)=>item.accountId===account.id); const labels:Record<string,string>={cash_loan:"Кредит наличными",credit_card:"Кредитная карта",refinancing:"Рефинансирование",mortgage:"Ипотека",auto_loan:"Автокредит",education_loan:"Образовательный кредит",pos_installment:"POS-кредит / рассрочка",secured_real_estate:"Кредит под залог недвижимости",overdraft:"Овердрафт",microloan:"Микрозайм"}; return cp ? <><strong>{labels[cp.productType] || cp.productType}</strong><small>Ежемесячный платёж: {formatMoney(cp.monthlyPayment)} · Выплачено: {formatMoney(cp.paidAmount)}</small><small>Просрочки: {formatMoney(cp.overdueAmount)} · Неустойки: {formatMoney(cp.penaltyAmount)} · Проценты: {formatMoney(cp.interestAmount)}</small></> : null; })()}</div>}
                   {account.structureType === "ordinary" && <div style={{ margin: "8px 0 0 44px" }}>
                     {accountProducts.map((product) => <div key={product.id} className="transaction-row account-product-row" style={{ padding: "8px 0" }}>
                       <span className="transaction-icon"><CreditCard size={15} /></span>
