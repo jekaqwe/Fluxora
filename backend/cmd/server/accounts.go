@@ -163,6 +163,10 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			http.Error(w, `{"error":"Неизвестный тип структуры счёта"}`, http.StatusBadRequest); return
 		}
 		if input.StructureType == "foreign" {
+			if input.BankName == "" {
+				http.Error(w, `{"error":"Выберите российский банк для иностранного счёта"}`, http.StatusBadRequest)
+				return
+			}
 			switch input.Currency { case "USD", "EUR", "JPY", "CNY": default: http.Error(w, `{"error":"Неподдерживаемая валюта иностранного счёта"}`, http.StatusBadRequest); return }
 		} else if input.Currency != "RUB" {
 			http.Error(w, `{"error":"Обычные и накопительные счета должны быть в RUB"}`, http.StatusBadRequest); return
@@ -199,11 +203,11 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		if input.StructureType == "foreign" {
 			var currencyExists bool
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND structure_type='foreign' AND currency=$2 AND status='active' AND deleted_at IS NULL)", userID, input.Currency).Scan(&currencyExists); err != nil {
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND structure_type='foreign' AND currency=$2 AND bank_name=$3 AND status='active' AND deleted_at IS NULL)", userID, input.Currency, input.BankName).Scan(&currencyExists); err != nil {
 				http.Error(w, `{"error":"Не удалось проверить валюту счёта"}`, http.StatusInternalServerError); return
 			}
 			if currencyExists {
-				http.Error(w, `{"error":"Иностранный счёт в этой валюте уже существует"}`, http.StatusConflict); return
+				http.Error(w, `{"error":"Иностранный счёт в этой валюте в выбранном банке уже существует"}`, http.StatusConflict); return
 			}
 		}
 		var item accountResponse
@@ -298,6 +302,21 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		if err := tx.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE", accountID, userID).Scan(&existingStructure, &existingCurrency); err != nil {
 			http.Error(w, `{"error":"Счёт не найден"}`, http.StatusNotFound)
 			return
+		}
+		if existingStructure == "foreign" {
+			if input.BankName == "" {
+				http.Error(w, `{"error":"Выберите российский банк для иностранного счёта"}`, http.StatusBadRequest)
+				return
+			}
+			var duplicate bool
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND structure_type='foreign' AND currency=$2 AND bank_name=$3 AND status='active' AND deleted_at IS NULL AND id<>$4)", userID, existingCurrency, input.BankName, accountID).Scan(&duplicate); err != nil {
+				http.Error(w, `{"error":"Не удалось проверить валюту счёта"}`, http.StatusInternalServerError)
+				return
+			}
+			if duplicate {
+				http.Error(w, `{"error":"Иностранный счёт в этой валюте в выбранном банке уже существует"}`, http.StatusConflict)
+				return
+			}
 		}
 		if existingCurrency == "JPY" && hasNonZeroFraction(input.InitialBalance) {
 			http.Error(w, `{"error":"Для счёта в JPY начальный баланс должен быть целым числом"}`, http.StatusBadRequest)
