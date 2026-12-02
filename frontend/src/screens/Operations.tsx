@@ -392,7 +392,7 @@ function Operations() {
   const beginEdit = (item: Tx) => {
     setEditingId(item.id);
     setTitle(item.title);
-    setKind(item.type);
+    setKind(item.type === "atm" ? "expense" : item.type);
     setAmount(item.sourceAmount || item.amount);
     setBankFee(item.bankFee || "0");
     setCategory(item.category);
