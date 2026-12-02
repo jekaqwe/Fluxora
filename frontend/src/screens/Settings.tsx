@@ -438,8 +438,6 @@ function Settings() {
                     style={{
                       marginTop: 8,
                       alignSelf: "flex-start",
-                      position: "relative",
-                      top: 8,
                     }}
                     onClick={() => setShowEmailDevModal(true)}
                   >
