@@ -747,7 +747,7 @@ type csvImportDB interface {
 func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow, create bool) error {
 	var structure, currency string
 	if row.AccountID > 0 {
-		err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active'", row.AccountID, userID).Scan(&structure, &currency)
+		err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL", row.AccountID, userID).Scan(&structure, &currency)
 		if err != nil {
 			return fmt.Errorf("Счёт не найден")
 		}
@@ -769,12 +769,12 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			if row.BankName != "" && row.ExternalAccountKey != "" {
 				lookupErr = database.QueryRow(ctx, `
 					SELECT id FROM accounts
-					WHERE user_id=$1 AND status='active' AND lower(bank_name)=lower($2) AND external_account_key=$3
+					WHERE user_id=$1 AND status='active' AND deleted_at IS NULL AND lower(bank_name)=lower($2) AND external_account_key=$3
 				`, userID, row.BankName, row.ExternalAccountKey).Scan(&foundID)
 			} else {
 				lookupErr = database.QueryRow(ctx, `
 					SELECT id FROM accounts
-					WHERE user_id=$1 AND status='active' AND lower(name)=lower($2) AND currency=$3 AND structure_type=$4
+					WHERE user_id=$1 AND status='active' AND deleted_at IS NULL AND lower(name)=lower($2) AND currency=$3 AND structure_type=$4
 					  AND COALESCE(lower(bank_name),'')=lower($5)
 					ORDER BY id LIMIT 1
 				`, userID, row.AccountName, currency, structure, row.BankName).Scan(&foundID)
@@ -794,7 +794,7 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		}
 		if lookupErr == nil {
 			row.AccountID = foundID
-			if err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active'", foundID, userID).Scan(&structure, &currency); err != nil {
+			if err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL", foundID, userID).Scan(&structure, &currency); err != nil {
 				return fmt.Errorf("Не удалось прочитать найденный счёт")
 			}
 			if structure != row.AccountStructure || currency != row.Currency {
@@ -813,7 +813,7 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			if err := database.QueryRow(ctx, `
 				SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'),
 				       COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign')
-				FROM accounts WHERE user_id=$1 AND status='active'
+				FROM accounts WHERE user_id=$1 AND status='active' AND deleted_at IS NULL
 			`, userID).Scan(&totalCount, &ordinaryCount, &savingsCount, &foreignCount); err != nil {
 				return fmt.Errorf("Не удалось проверить лимиты банковских счетов")
 			}
@@ -823,7 +823,7 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			}
 			if structure == "foreign" {
 				var currencyExists bool
-				if err := database.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND status='active' AND structure_type='foreign' AND currency=$2)", userID, currency).Scan(&currencyExists); err != nil {
+				if err := database.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND status='active' AND deleted_at IS NULL AND structure_type='foreign' AND currency=$2)", userID, currency).Scan(&currencyExists); err != nil {
 					return fmt.Errorf("Не удалось проверить валюту иностранного счёта")
 				}
 				if currencyExists {
@@ -859,7 +859,7 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 	}
 	if create {
 		var lockedAccountID int64
-		if err := database.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", row.AccountID, userID).Scan(&lockedAccountID); err != nil {
+		if err := database.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL FOR UPDATE", row.AccountID, userID).Scan(&lockedAccountID); err != nil {
 			return fmt.Errorf("Не удалось заблокировать активный счёт для импорта")
 		}
 	}
@@ -920,7 +920,7 @@ func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, u
 	if row.AccountID > 0 {
 		if err := database.QueryRow(ctx, `
 			SELECT structure_type,currency FROM accounts
-			WHERE id=$1 AND user_id=$2 AND status='active'
+			WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL
 		`, row.AccountID, userID).Scan(&structure, &currency); err != nil {
 			return fmt.Errorf("Для движения наличных нужен активный счёт")
 		}
@@ -1039,7 +1039,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				SELECT a.id,COALESCE(a.bank_name,''),COALESCE(a.external_account_key,''),a.name,a.structure_type,a.currency,a.initial_balance::text,
 					COALESCE(p.id,0),COALESCE(p.name,''),COALESCE(p.product_type,''),COALESCE(p.initial_balance::text,'0'),COALESCE(p.credit_limit::text,'0'),COALESCE(p.credit_debt::text,'0')
 				FROM accounts a LEFT JOIN account_products p ON p.account_id=a.id AND p.user_id=a.user_id
-				WHERE a.user_id=$1 AND a.status='active' ORDER BY a.id,p.id
+				WHERE a.user_id=$1 AND a.status='active' AND deleted_at IS NULL ORDER BY a.id,p.id
 			`,userID)
 			if accountErr != nil { http.Error(w, "Не удалось экспортировать банковские счета", 500); return }
 			for accountRows.Next() {
