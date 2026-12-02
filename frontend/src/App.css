@@ -43,12 +43,12 @@ button {
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr);
   transition: grid-template-columns 0.22s ease;
-}
-.app-shell--sidebar-expanded {
-  grid-template-columns: 236px minmax(0, 1fr);
   background:
     radial-gradient(ellipse at 20% 5%, #e3eafe 0, transparent 42%),
     linear-gradient(135deg, #edf2fc, #e5ecf9 55%, #f3f6fc);
+}
+.app-shell--sidebar-expanded {
+  grid-template-columns: 236px minmax(0, 1fr);
 }
 .app-sidebar {
   position: sticky;
