@@ -29,8 +29,8 @@ type Account = {
 };
 const isSupportedExchangePair = (source: Account, destination: Account) =>
   source.currency !== destination.currency &&
-  ["RUB", "USD", "EUR", "JPY", "CNY"].includes(source.currency) &&
-  ["RUB", "USD", "EUR", "JPY", "CNY"].includes(destination.currency);
+  ["RUB", "USD", "EUR", "CNY"].includes(source.currency) &&
+  ["RUB", "USD", "EUR", "CNY"].includes(destination.currency);
 
 const hasDebitProduct = (account: Account) =>
   account.structureType !== "ordinary" || account.products.some((product) => product.type === "debit_card");
@@ -45,7 +45,7 @@ const getSourceAccounts = (accounts: Account[], kind: OperationType) =>
     }
     if (kind === "exchange") {
       return account.structureType !== "savings" &&
-        ["RUB", "USD", "EUR", "JPY", "CNY"].includes(account.currency) && hasDebitProduct(account);
+        ["RUB", "USD", "EUR", "CNY"].includes(account.currency) && hasDebitProduct(account);
     }
     if (kind === "transfer") return account.structureType !== "ordinary" || hasDebitProduct(account);
     return account.structureType !== "savings" && hasDebitProduct(account);
