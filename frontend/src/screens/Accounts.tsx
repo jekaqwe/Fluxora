@@ -53,14 +53,14 @@ const parseCents = (value: string) => {
   const amount = BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
   return negative ? -amount : amount;
 };
-const formatCents = (value: bigint, currency: Currency = "RUB") => {
+const formatCents = (value: bigint, currency: string = "RUB") => {
   const negative = value < 0n;
   const absolute = negative ? -value : value;
   const whole = currency === "JPY" ? absolute / 100n : absolute / 100n;
   const fraction = currency === "JPY" ? "" : "," + (absolute % 100n).toString().padStart(2, "0");
   return (negative ? "−" : "") + new Intl.NumberFormat("ru-RU").format(whole) + fraction + " " + currency;
 };
-const formatMoney = (value: string, currency: Currency = "RUB") => formatCents(parseCents(value), currency);
+const formatMoney = (value: string, currency: string = "RUB") => formatCents(parseCents(value), currency);
 
 function Accounts() {
   const [items, setItems] = useState<Account[]>([]);
