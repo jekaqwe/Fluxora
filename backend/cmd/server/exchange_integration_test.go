@@ -199,17 +199,17 @@ func TestExchangeAPIIntegration(t *testing.T) {
 
 	rateValue := "80,00"
 	cbrServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/xml")
-		fmt.Fprintf(w, `<ValCurs Date="%s">
-			<Valute><CharCode>USD</CharCode><Nominal>1</Nominal><Value>%s</Value></Valute>
-			<Valute><CharCode>EUR</CharCode><Nominal>1</Nominal><Value>100,00</Value></Valute>
-			<Valute><CharCode>CNY</CharCode><Nominal>1</Nominal><Value>11,00</Value></Valute>
-		</ValCurs>`, time.Now().Format("02.01.2006"), rateValue)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"Date":%q,"Valute":{"USD":{"Nominal":1,"Value":%s},"EUR":{"Nominal":1,"Value":100.00},"CNY":{"Nominal":1,"Value":11.00}}}`, time.Now().Format(time.RFC3339), normalizeDecimal(rateValue))
 	}))
 	defer cbrServer.Close()
 	previousCBRURL := cbrDailyRatesURL
+	cbrRatesCacheMu.Lock()
+	previousRatesCache := cbrRatesCache
+	cbrRatesCache = struct { url string; fetchedAt time.Time; rates map[string]string; date string }{}
+	cbrRatesCacheMu.Unlock()
 	cbrDailyRatesURL = cbrServer.URL
-	defer func() { cbrDailyRatesURL = previousCBRURL }()
+	defer func() { cbrDailyRatesURL = previousCBRURL; cbrRatesCacheMu.Lock(); cbrRatesCache = previousRatesCache; cbrRatesCacheMu.Unlock() }()
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 
