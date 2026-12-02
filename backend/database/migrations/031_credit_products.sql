@@ -1,5 +1,7 @@
 -- Dedicated credit accounts linked to the debt ledger.
 ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_structure_type_check;
+ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_account_type_check;
+ALTER TABLE accounts ADD CONSTRAINT accounts_account_type_check CHECK (account_type IN ('cash','bank','card','savings','other','credit'));
 ALTER TABLE accounts ADD CONSTRAINT accounts_structure_type_check CHECK (structure_type IN ('ordinary','savings','foreign','credit'));
 CREATE TABLE IF NOT EXISTS credit_products (
  id BIGSERIAL PRIMARY KEY,
