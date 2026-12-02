@@ -4,7 +4,7 @@ import { ConfirmPopover, PageHeading, Panel } from "./ui";
 import "./Pure.css";
 
 type StructureType = "ordinary" | "savings" | "foreign" | "credit";
-type Currency = "RUB" | "USD" | "EUR" | "JPY" | "CNY";
+type Currency = "RUB" | "USD" | "EUR" | "CNY";
 type Account = {
   id: number;
   name: string;
@@ -41,8 +41,8 @@ const structureLabels: Record<StructureType, string> = {
   foreign: "Иностранный счёт",
   credit: "Кредитный счёт",
 };
-const currencyOptions: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
-const cashCurrencyOrder: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
+const currencyOptions: Currency[] = ["RUB", "USD", "EUR", "CNY"];
+const cashCurrencyOrder: Currency[] = ["RUB", "USD", "EUR", "CNY"];
 const russianBanks = ["Сбербанк", "ВТБ", "Т-Банк", "Альфа-Банк", "Газпромбанк", "Россельхозбанк", "Совкомбанк", "Почта Банк", "Московский кредитный банк", "Промсвязьбанк", "Банк Санкт-Петербург", "Райффайзенбанк", "ОТП Банк", "Уралсиб", "Ак Барс Банк", "Банк ДОМ.РФ", "Ренессанс Банк", "Яндекс Банк"];
 const normalizeBankName = (value: string) => value.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^a-zа-я0-9]/g, "");
 const isSupportedBank = (value: string) => [...russianBanks, "Сбербанк России", "ВТБ Банк", "Тинькофф", "Тинькофф Банк", "Альфа"].some((bank) => normalizeBankName(bank) === normalizeBankName(value));
@@ -72,7 +72,7 @@ function Accounts() {
   const [creditPrincipal,setCreditPrincipal]=useState("0");
   const [creditInitialDebt,setCreditInitialDebt]=useState("0");
   const [creditMonthlyPayment,setCreditMonthlyPayment]=useState("0");
-  const [cashBalances,setCashBalances]=useState<Record<string,string>>({RUB:"0",USD:"0",EUR:"0",JPY:"0",CNY:"0"});
+  const [cashBalances,setCashBalances]=useState<Record<string,string>>({RUB:"0",USD:"0",EUR:"0",CNY:"0"});
   const [cashCurrency,setCashCurrency]=useState<Currency>("RUB");
   const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
   const [cashType, setCashType] = useState<"withdrawal" | "deposit">("withdrawal");
