@@ -137,6 +137,10 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		input.Name = strings.TrimSpace(input.Name)
 		input.BankName = strings.TrimSpace(input.BankName)
+		if input.BankName != "" && !isSupportedRussianBank(input.BankName) {
+			http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
+			return
+		}
 		input.Type = strings.TrimSpace(input.Type)
 		input.InitialBalance = strings.TrimSpace(input.InitialBalance)
 		if input.Name == "" || len([]rune(input.Name)) > 100 || len([]rune(input.BankName)) > 80 {
@@ -263,6 +267,10 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		}
 		input.Name = strings.TrimSpace(input.Name)
 		input.BankName = strings.TrimSpace(input.BankName)
+		if input.BankName != "" && !isSupportedRussianBank(input.BankName) {
+			http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
+			return
+		}
 		input.Type = strings.TrimSpace(input.Type)
 		input.InitialBalance = strings.TrimSpace(input.InitialBalance)
 		if input.Name == "" || len([]rune(input.Name)) > 100 || len([]rune(input.BankName)) > 80 || !accountAmountPattern.MatchString(input.InitialBalance) {
