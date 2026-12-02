@@ -548,6 +548,19 @@ function Family() {
       setError(e instanceof Error ? e.message : "Ошибка выхода");
     }
   };
+  const dissolveFamily = async () => {
+    try {
+      const r = await fetch("/api/family/dissolve", { method: "DELETE" });
+      const d = await r.json();
+      if (!r.ok)
+        throw new Error(d.error || "Не удалось распустить семейную группу");
+      setTransactions([]);
+      setFamilyGoals([]);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ошибка удаления семейной группы");
+    }
+  };
   const currentMonth = today().slice(0, 7);
   const familyCategoryOptions = [
     ["Дети", Baby],
@@ -825,7 +838,23 @@ function Family() {
                   Показаны первые 6 участников
                 </p>
               )}
-              {family.role !== "owner" && (
+              {family.role === "owner" ? (
+                <button
+                  className="pure-button danger"
+                  style={{ marginTop: 12 }}
+                  onClick={() =>
+                    askConfirmation(
+                      "Распустить семейную группу?",
+                      "Это действие необратимо. Семейная группа, все участники, операции, цели, накопления и вся история будут безвозвратно удалены.",
+                      dissolveFamily,
+                      "Распустить семью",
+                    )
+                  }
+                >
+                  <Trash2 size={14} />
+                  Распустить семью
+                </button>
+              ) : (
                 <button
                   className="pure-button ghost"
                   style={{ marginTop: 12 }}
