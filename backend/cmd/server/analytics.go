@@ -52,7 +52,7 @@ type analyticsResponse struct {
 
 func supportedAnalyticsCurrency(currency string) bool {
 	switch currency {
-	case "RUB", "USD", "EUR", "JPY", "CNY":
+	case "RUB", "USD", "EUR", "CNY":
 		return true
 	default:
 		return false
