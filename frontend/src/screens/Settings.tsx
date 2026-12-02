@@ -63,7 +63,7 @@ function Settings() {
     }
   });
   const [theme, setTheme] = useState(
-    localStorage.getItem("fluxora_theme") || "light",
+    localStorage.getItem("fluxora_theme") || "auto",
   );
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -193,14 +193,14 @@ function Settings() {
         return r.json();
       })
       .then((data) => {
-        setTheme(data.theme || "light");
+        setTheme(data.theme || "auto");
         document.documentElement.dataset.theme =
           data.theme === "auto"
             ? window.matchMedia("(prefers-color-scheme: dark)").matches
               ? "dark"
               : "light"
-            : data.theme || "light";
-        localStorage.setItem("fluxora_theme", data.theme || "light");
+            : data.theme || "auto";
+        localStorage.setItem("fluxora_theme", data.theme || "auto");
         const merged = {
           ...(data.notifications || {}),
           ...(data.privacy || {}),
