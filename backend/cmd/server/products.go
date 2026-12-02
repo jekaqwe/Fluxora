@@ -136,7 +136,7 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
    if err != nil { http.Error(w, `{"error":"Не удалось начать создание продукта"}`, http.StatusInternalServerError); return }
    defer tx.Rollback(r.Context())
    var lockedAccountID int64
-   err = tx.QueryRow(r.Context(), "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND structure_type='ordinary' AND status='active' FOR UPDATE", input.AccountID, userID).Scan(&lockedAccountID)
+   err = tx.QueryRow(r.Context(), "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND structure_type='ordinary' AND status='active' AND deleted_at IS NULL FOR UPDATE", input.AccountID, userID).Scan(&lockedAccountID)
    if err != nil { http.Error(w, `{"error":"Обычный счёт не найден"}`, http.StatusBadRequest); return }
    var count int
    if err := tx.QueryRow(r.Context(), "SELECT COUNT(*) FROM account_products WHERE account_id=$1 AND user_id=$2 AND deleted_at IS NULL", input.AccountID, userID).Scan(&count); err != nil { http.Error(w, `{"error":"Не удалось проверить лимит продуктов"}`, http.StatusInternalServerError); return }
