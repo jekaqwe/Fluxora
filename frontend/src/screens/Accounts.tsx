@@ -69,7 +69,6 @@ function Accounts() {
   const [creditOverdue,setCreditOverdue]=useState("0");
   const [creditPenalty,setCreditPenalty]=useState("0");
   const [creditInterest,setCreditInterest]=useState("0");
-  const [cashBalance, setCashBalance] = useState("0");
   const [cashBalances,setCashBalances]=useState<Record<string,string>>({RUB:"0",USD:"0",EUR:"0",JPY:"0",CNY:"0"});
   const [cashCurrency,setCashCurrency]=useState<Currency>("RUB");
   const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
@@ -125,7 +124,6 @@ function Accounts() {
       const [cashResponse, foreignCashResponse] = await Promise.all([fetch("/api/cash-wallet"),fetch("/api/cash-wallet/currency")]);
       if (!cashResponse.ok || !foreignCashResponse.ok) throw new Error("Не удалось загрузить кошельки наличных");
       const [cashData,foreignCashData] = await Promise.all([cashResponse.json(),foreignCashResponse.json()]);
-      setCashBalance(cashData.balance || "0");
       setCashBalances({RUB:cashData.balance||"0",...(foreignCashData.balances||{})});
       setCashMovements([...(cashData.movements||[]),...(foreignCashData.movements||[])].sort((x,y)=>y.date.localeCompare(x.date)||y.id-x.id));
       if (!cashAccountId) {
@@ -421,7 +419,7 @@ function Accounts() {
           <div className="pure-grid two">
             <label className="form-label">Валюта<select className="pure-select" value={cashCurrency} onChange={(e)=>{setCashCurrency(e.target.value as Currency);setCashAccountId("");setCashProductId("");}}>{currencyOptions.map((value)=><option key={value} value={value}>{value}</option>)}</select></label>
             <label className="form-label">Операция<select className="pure-select" value={cashType} onChange={(e) => setCashType(e.target.value as "withdrawal" | "deposit")}><option value="withdrawal">Снять со счёта</option><option value="deposit">Внести на счёт</option></select></label>
-            <label className="form-label">Сумма, ₽<input className="pure-input" inputMode="decimal" value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} placeholder="0.00" /></label>
+            <label className="form-label">Сумма, {cashCurrency}<input className="pure-input" inputMode="decimal" value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} placeholder="0.00" /></label>
             <label className="form-label">Счёт<select className="pure-select" value={cashAccountId} onChange={(e) => { const value = e.target.value; setCashAccountId(value); const nextAccount = items.find((account) => String(account.id) === value); const debitProduct = (products[nextAccount?.id || 0] || []).find((product) => product.type === "debit_card"); setCashProductId(String(debitProduct?.id || "")); }}>
               {items.filter((account) => account.currency === cashCurrency && account.status === "active" && (cashCurrency === "RUB" ? account.structureType === "ordinary" && (products[account.id] || []).some((product) => product.type === "debit_card") : account.structureType === "foreign")).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
             </select></label>
