@@ -53,7 +53,7 @@ const getSourceAccounts = (accounts: Account[], kind: OperationType) =>
 
 const getDestinationAccounts = (accounts: Account[], kind: OperationType, source?: Account) =>
   accounts.filter((account) => {
-    if (account.status !== "active") return false;
+    if (account.status !== "active" || account.currency === "JPY") return false;
     if (kind === "exchange") return account.structureType !== "savings" && !!source && isSupportedExchangePair(source, account) && hasDebitProduct(account);
     if (kind === "debt_payment") {
       return account.currency === "RUB" && account.structureType === "ordinary" &&
