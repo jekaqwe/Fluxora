@@ -51,7 +51,10 @@ func main() {
 
 	// Регистрация пользователя
 	http.HandleFunc("/api/register", func(w http.ResponseWriter, r *http.Request) {
-		registerHandler(w, r, db)
+		registrationStartHandler(w, r, db)
+	})
+	http.HandleFunc("/api/register/verify", func(w http.ResponseWriter, r *http.Request) {
+		registrationVerifyHandler(w, r, db)
 	})
 
 	// Авторизация пользователя
