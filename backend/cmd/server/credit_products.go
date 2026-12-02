@@ -70,7 +70,13 @@ func creditProductsHandler(w http.ResponseWriter,r *http.Request,database *pgxpo
  for _,v:=range amounts{*v=strings.TrimSpace(*v);if *v==""{*v="0"};if !accountAmountPattern.MatchString(*v)||strings.HasPrefix(*v,"-"){http.Error(w,`{"error":"Проверьте суммы кредита, задолженности и платежей"}`,400);return}}
  if strings.Trim(in.Principal,"0.")==""||strings.Trim(in.Debt,"0.")==""||strings.Trim(in.MonthlyPayment,"0.")==""{http.Error(w,`{"error":"Сумма кредита, задолженность и ежемесячный платёж должны быть больше нуля"}`,400);return}
  tx,err:=database.Begin(r.Context());if err!=nil{http.Error(w,`{"error":"Не удалось начать создание кредитного продукта"}`,500);return};defer tx.Rollback(r.Context())
- var locked int64;if err:=tx.QueryRow(r.Context(),"SELECT id FROM users WHERE id=$1 FOR UPDATE",userID).Scan(&locked);err!=nil{http.Error(w,`{"error":"Пользователь не найден"}`,401);return}
+ var locked int64
+ var tier string
+ if err:=tx.QueryRow(r.Context(),"SELECT id,subscription_tier FROM users WHERE id=$1 FOR UPDATE",userID).Scan(&locked,&tier);err!=nil{http.Error(w,`{"error":"Пользователь не найден"}`,401);return}
+ limits:=accountLimitsForTier(tier)
+ var accountCount int
+ if err:=tx.QueryRow(r.Context(),"SELECT COUNT(*) FROM accounts WHERE user_id=$1 AND status='active' AND deleted_at IS NULL",userID).Scan(&accountCount);err!=nil{http.Error(w,`{"error":"Не удалось проверить лимит счетов"}`,500);return}
+ if accountCount>=limits.Total{http.Error(w,`{"error":"Достигнут общий лимит счетов для вашего тарифа"}`,409);return}
  var debtID,accountID,productID int64
  if err:=tx.QueryRow(r.Context(),`INSERT INTO debts(user_id,name,direction,initial_amount,comment) VALUES($1,$2,'i_owe',$3::numeric,'Кредитный продукт') RETURNING id`,userID,displayName,in.Debt).Scan(&debtID);err!=nil{http.Error(w,`{"error":"Не удалось создать запись задолженности"}`,500);return}
  if err:=tx.QueryRow(r.Context(),`INSERT INTO accounts(user_id,name,account_type,initial_balance,structure_type,currency,icon,color,bank_name) VALUES($1,$2,'credit',0,'credit','RUB','landmark','#ef4444',$3) RETURNING id`,userID,displayName,in.BankName).Scan(&accountID);err!=nil{http.Error(w,`{"error":"Не удалось создать кредитный счёт"}`,500);return}
