@@ -43,6 +43,32 @@ const creditProductSelect = `SELECT cp.id,cp.account_id,cp.debt_id,a.name,cp.pro
  FROM credit_products cp JOIN accounts a ON a.id=cp.account_id AND a.user_id=cp.user_id
  JOIN debts d ON d.id=cp.debt_id AND d.user_id=cp.user_id`
 
+func normalizeRussianBankName(value string) string {
+	value = strings.ToLower(strings.ReplaceAll(value, "ё", "е"))
+	return strings.Map(func(r rune) rune {
+		if r >= 'а' && r <= 'я' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, value)
+}
+
+func isSupportedRussianBank(value string) bool {
+	known := []string{
+		"Сбербанк", "ВТБ", "Т-Банк", "Альфа-Банк", "Газпромбанк",
+		"Россельхозбанк", "Совкомбанк", "Почта Банк", "Московский кредитный банк",
+		"Промсвязьбанк", "Банк Санкт-Петербург", "Райффайзенбанк", "ОТП Банк",
+		"Уралсиб", "Ак Барс Банк", "Банк ДОМ.РФ", "Ренессанс Банк", "Яндекс Банк",
+	}
+	normalized := normalizeRussianBankName(value)
+	for _, name := range known {
+		if normalized == normalizeRussianBankName(name) {
+			return true
+		}
+	}
+	return false
+}
+
 func creditProductsHandler(w http.ResponseWriter,r *http.Request,database *pgxpool.Pool) {
  w.Header().Set("Content-Type","application/json")
  w.Header().Set("Cache-Control","no-store")
@@ -66,6 +92,7 @@ func creditProductsHandler(w http.ResponseWriter,r *http.Request,database *pgxpo
  if !allowed[in.ProductType]||in.BankName==""||len([]rune(in.BankName))>100||len([]rune(in.Name))>100{http.Error(w,`{"error":"Укажите вид кредита и корректное название банка"}`,400);return}
  labels:=map[string]string{"cash_loan":"Кредит наличными","credit_card":"Кредитная карта","refinancing":"Рефинансирование","mortgage":"Ипотека","auto_loan":"Автокредит","education_loan":"Образовательный кредит","pos_installment":"POS-кредит / рассрочка","secured_real_estate":"Кредит под залог недвижимости","overdraft":"Овердрафт","microloan":"Микрозайм"}
  displayName:=in.Name;if displayName==""{displayName=labels[in.ProductType]}
+ if strings.TrimSpace(in.Debt)=="" { in.Debt=in.Principal }
  amounts:=[]*string{&in.Principal,&in.Debt,&in.MonthlyPayment,&in.OverdueAmount,&in.PenaltyAmount,&in.InterestAmount}
  for _,v:=range amounts{*v=strings.TrimSpace(*v);if *v==""{*v="0"};if !accountAmountPattern.MatchString(*v)||strings.HasPrefix(*v,"-"){http.Error(w,`{"error":"Проверьте суммы кредита, задолженности и платежей"}`,400);return}}
  if strings.Trim(in.Principal,"0.")==""||strings.Trim(in.Debt,"0.")==""||strings.Trim(in.MonthlyPayment,"0.")==""{http.Error(w,`{"error":"Сумма кредита, задолженность и ежемесячный платёж должны быть больше нуля"}`,400);return}
