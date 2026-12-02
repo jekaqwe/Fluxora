@@ -23,6 +23,7 @@ export default function Notifications() {
       if (!r.ok) throw new Error(d.error || "Не удалось загрузить уведомления");
       setItems(d.items || []);
       setUnread(d.unread || 0);
+      window.dispatchEvent(new Event("fluxora:notifications-updated"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка уведомлений");
     }
@@ -116,6 +117,9 @@ export default function Notifications() {
                 </span>
                 <span className="transaction-copy">
                   <strong>{item.title}</strong>
+                  {item.type === "family_invite" && item.actionCompleted && (
+                    <small style={{ display: "block" }}>Приглашение принято</small>
+                  )}
                   <small>
                     {item.message} ·{" "}
                     {new Date(item.createdAt).toLocaleString("ru-RU")}
