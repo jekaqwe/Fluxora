@@ -73,25 +73,24 @@ button {
 .sidebar-expand-toggle {
   position: absolute;
   top: 50%;
-  right: -13px;
+  right: -10px;
   transform: translateY(-50%);
   z-index: 35;
-  width: 28px;
-  height: 42px;
+  width: 20px;
+  height: 34px;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(197, 211, 235, 0.9);
-  border-radius: 0 10px 10px 0;
-  color: #7185a5;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 5px 2px 12px rgba(67, 103, 164, 0.10);
+  padding: 0;
+  border: 0;
+  border-radius: 0 7px 7px 0;
+  color: var(--pure-muted);
+  background: rgba(255, 255, 255, 0.72);
   opacity: 1;
-  transition: color .18s ease, background .18s ease, box-shadow .18s ease;
+  transition: color .18s ease, background .18s ease;
 }
 .sidebar-expand-toggle:hover {
   color: var(--pure-blue);
   background: #edf3ff;
-  box-shadow: 5px 2px 14px rgba(52, 120, 246, 0.18);
 }
 .sidebar-brand img {
   width: 37px;
@@ -264,7 +263,14 @@ button {
 :root[data-theme="dark"] .sidebar-link {
   color: #94a8c7;
 }
-:root[data-theme="dark"] .sidebar-expand-toggle:hover { background: #203454; color: #91baff; }
+:root[data-theme="dark"] .sidebar-expand-toggle {
+  color: #94a8c7;
+  background: rgba(17, 28, 46, 0.88);
+}
+:root[data-theme="dark"] .sidebar-expand-toggle:hover {
+  background: #203454;
+  color: #91baff;
+}
 :root[data-theme="dark"] .sidebar-link:hover,
 :root[data-theme="dark"] .setting-nav button.active {
   background: #203454;
