@@ -626,8 +626,6 @@ func normalizeCSVOperationType(value, amountRaw string) string {
 		return "expense"
 	case "credit":
 		return "income"
-	case "income", "expense":
-		return normalized
 	default:
 		if strings.HasPrefix(strings.TrimSpace(amountRaw), "-") {
 			return "expense"
