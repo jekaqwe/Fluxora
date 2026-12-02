@@ -22,7 +22,7 @@ type preferencesPatch struct {
 
 func defaultUserPreferences() userPreferences {
 	return userPreferences{
-		Theme: "light",
+		Theme: "auto",
 		Notifications: map[string]bool{
 			"operations": true,
 			"goals":      true,
