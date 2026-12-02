@@ -62,7 +62,7 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 				+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END)
 					FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0) AS balance
 			FROM accounts a
-			WHERE a.user_id=$1 AND a.status='active' AND a.structure_type<>'ordinary'
+			WHERE a.user_id=$1 AND a.status='active' AND a.structure_type NOT IN ('ordinary','credit') AND a.deleted_at IS NULL
 		),
 		product_level AS (
 			SELECT a.currency,
@@ -80,7 +80,7 @@ func dashboardHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 					FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0) AS balance
 			FROM account_products p
 			JOIN accounts a ON a.id=p.account_id AND a.user_id=p.user_id
-			WHERE p.user_id=$1 AND a.status='active' AND a.structure_type='ordinary' AND p.product_type='debit_card'
+			WHERE p.user_id=$1 AND a.status='active' AND a.deleted_at IS NULL AND p.deleted_at IS NULL AND a.structure_type='ordinary' AND p.product_type='debit_card'
 		),
 		all_balances AS (
 			SELECT currency, balance FROM account_level
