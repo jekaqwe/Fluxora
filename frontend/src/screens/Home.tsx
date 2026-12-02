@@ -73,6 +73,7 @@ const moneyInCurrency = (value: string, currency: string) => {
   const formattedFraction = precision === 0 ? "" : "," + (fraction + "00").slice(0, 2);
   return `${negative ? "−" : ""}${formattedWhole}${formattedFraction} ${currency}`;
 };
+const cashCurrencyOrder = ["RUB", "USD", "EUR", "JPY", "CNY"] as const;
 const moneyByCurrency = (values: Record<string, string> | undefined) => {
   const entries = Object.entries(values || {});
   return entries.length
@@ -196,7 +197,7 @@ function Home() {
             />
             <div className="stat-card compact-summary-card" aria-label="Наличные">
               <div className="stat-top"><span>Наличные</span><span className="stat-icon tone-mint"><Banknote size={17} /></span></div>
-              <div className="compact-summary-lines">{Object.entries(dashboard.cashBalances || {RUB:dashboard.cashBalance||"0"}).sort(([x],[y])=>x.localeCompare(y)).map(([currency,value])=><div className="compact-summary-line" key={currency}><span>{currency}</span><strong>{moneyInCurrency(value,currency)}</strong></div>)}</div>
+              <div className="compact-summary-lines cash-summary-lines">{cashCurrencyOrder.filter((currency) => currency === "RUB" || BigInt((dashboard.cashBalances || {})[currency] || "0") !== 0n).map((currency)=><div className="compact-summary-line" key={currency}><span>{currency}</span><strong>{moneyInCurrency((dashboard.cashBalances || {})[currency] || (currency === "RUB" ? dashboard.cashBalance : "0") || "0",currency)}</strong></div>)}</div>
             </div>
             <div className="stat-card compact-summary-card" aria-label="Иностранные счета">
               <div className="stat-top"><span>Иностранные счета</span><span className="stat-icon tone-violet"><ArrowLeftRight size={17} /></span></div>
