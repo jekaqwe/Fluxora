@@ -266,7 +266,7 @@ func notificationsHandler(w http.ResponseWriter, r *http.Request, database *pgxp
    FROM notifications n WHERE n.user_id=$1
    AND CASE
     WHEN notification_type = 'family_invite' THEN true
-    WHEN notification_type IN ('family_goal','family_transaction','family_activity') THEN COALESCE((SELECT (preferences->'notifications'->>'family')::boolean FROM user_preferences WHERE user_id=$1),true)
+    WHEN notification_type IN ('family_goal','family_transaction','family_invitation','family_activity') THEN COALESCE((SELECT (preferences->'notifications'->>'family')::boolean FROM user_preferences WHERE user_id=$1),true)
     WHEN notification_type IN ('goal','goal_entry','goal_completed','achievement','savings_goal') THEN COALESCE((SELECT (preferences->'notifications'->>'goals')::boolean FROM user_preferences WHERE user_id=$1),true)
     WHEN notification_type IN ('transaction','recurring_created','recurring_missed','debt_payment') THEN COALESCE((SELECT (preferences->'notifications'->>'operations')::boolean FROM user_preferences WHERE user_id=$1),true)
     ELSE true END
@@ -289,7 +289,7 @@ func notificationsHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 		_ = database.QueryRow(r.Context(), `SELECT COUNT(*) FROM notifications WHERE user_id=$1 AND read_at IS NULL
    AND CASE
     WHEN notification_type = 'family_invite' THEN true
-    WHEN notification_type IN ('family_goal','family_transaction','family_activity') THEN COALESCE((SELECT (preferences->'notifications'->>'family')::boolean FROM user_preferences WHERE user_id=$1),true)
+    WHEN notification_type IN ('family_goal','family_transaction','family_invitation','family_activity') THEN COALESCE((SELECT (preferences->'notifications'->>'family')::boolean FROM user_preferences WHERE user_id=$1),true)
     WHEN notification_type IN ('goal','goal_entry','goal_completed','achievement','savings_goal') THEN COALESCE((SELECT (preferences->'notifications'->>'goals')::boolean FROM user_preferences WHERE user_id=$1),true)
     WHEN notification_type IN ('transaction','recurring_created','recurring_missed','debt_payment') THEN COALESCE((SELECT (preferences->'notifications'->>'operations')::boolean FROM user_preferences WHERE user_id=$1),true)
     ELSE true END`, userID).Scan(&unread)
