@@ -137,7 +137,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		input.Name = strings.TrimSpace(input.Name)
 		input.BankName = strings.TrimSpace(input.BankName)
-		if input.StructureType != "foreign" && input.BankName != "" && !isSupportedRussianBank(input.BankName) {
+		if input.BankName != "" && !isSupportedRussianBank(input.BankName) {
 			http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
 			return
 		}
@@ -267,6 +267,10 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		}
 		input.Name = strings.TrimSpace(input.Name)
 		input.BankName = strings.TrimSpace(input.BankName)
+		if input.BankName != "" && !isSupportedRussianBank(input.BankName) {
+			http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
+			return
+		}
 		input.Type = strings.TrimSpace(input.Type)
 		input.InitialBalance = strings.TrimSpace(input.InitialBalance)
 		if input.Name == "" || len([]rune(input.Name)) > 100 || len([]rune(input.BankName)) > 80 || !accountAmountPattern.MatchString(input.InitialBalance) {
@@ -293,10 +297,6 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		var existingStructure, existingCurrency string
 		if err := tx.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE", accountID, userID).Scan(&existingStructure, &existingCurrency); err != nil {
 			http.Error(w, `{"error":"Счёт не найден"}`, http.StatusNotFound)
-			return
-		}
-		if existingStructure != "foreign" && input.BankName != "" && !isSupportedRussianBank(input.BankName) {
-			http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
 			return
 		}
 		if existingCurrency == "JPY" && hasNonZeroFraction(input.InitialBalance) {
