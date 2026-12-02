@@ -19,6 +19,40 @@ func TestParseImportCSV(t *testing.T) {
 	}
 }
 
+func TestDetectPopularRussianBanksFromStatementFilename(t *testing.T) {
+	tests := []struct{ filename, want string }{
+		{"sberbank_statement.csv", "Сбербанк"},
+		{"vtb_operations.csv", "ВТБ"},
+		{"alfa-bank.csv", "Альфа-Банк"},
+		{"gazprombank.csv", "Газпромбанк"},
+		{"rshb.csv", "Россельхозбанк"},
+		{"sovcombank.csv", "Совкомбанк"},
+		{"psb_statement.csv", "Промсвязьбанк"},
+		{"raiffeisen.csv", "Райффайзенбанк"},
+		{"uralsib.csv", "Уралсиб"},
+		{"yandex_bank.csv", "Яндекс Банк"},
+	}
+	for _, test := range tests {
+		if got := detectCSVBank([]string{"Дата операции", "Описание операции", "Сумма операции"}, test.filename); got != test.want {
+			t.Errorf("detectCSVBank(%q) = %q, want %q", test.filename, got, test.want)
+		}
+	}
+}
+
+func TestPopularBankProfileBuildsAutomaticAccountMetadata(t *testing.T) {
+	headers := []string{"Дата операции", "Описание операции", "Сумма операции"}
+	mapping := csvSuggestedMapping(headers, "sberbank_statement.csv")
+	rows, err := parseImportCSVWithMapping([]byte("Дата операции;Описание операции;Сумма операции\n24.11.2026;Покупка;-125,00\n"), mapping)
+	if err != nil {
+		t.Fatalf("bank profile parsing failed: %v", err)
+	}
+	if len(rows) != 1 || rows[0].BankName != "Сбербанк" || rows[0].AccountName != "Основной счёт" ||
+		rows[0].Currency != "RUB" || rows[0].AccountStructure != "ordinary" ||
+		rows[0].ProductName != "Основная карта" || rows[0].ProductType != "debit_card" {
+		t.Fatalf("bank profile did not build account metadata: %#v", rows)
+	}
+}
+
 func TestParseImportCSVAutomaticallyMapsCommonRussianBankColumns(t *testing.T) {
 	data := []byte("Дата операции;Описание операции;Сумма операции;Валюта;\n" +
 		"24.11.2026 10:30;Покупка в магазине;-250,50;RUB;\n" +
