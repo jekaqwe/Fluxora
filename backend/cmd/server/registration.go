@@ -137,7 +137,6 @@ func registrationVerifyHandler(w http.ResponseWriter, r *http.Request, database 
 		_ = tx.Commit(r.Context())
 		registrationError(w, 400, "Неверный код. Попробуйте ещё раз."); return
 	}
-	identifiers = nil
 	identifiers := []string{pending.Username, pending.Email}
 	sort.Strings(identifiers)
 	for i, identifier := range identifiers { if i > 0 && identifier == identifiers[i-1] { continue }; if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended('fluxora-identity:' || $1, 0))", identifier); err != nil { registrationError(w, 500, "Не удалось завершить регистрацию"); return } }
