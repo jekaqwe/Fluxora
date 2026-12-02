@@ -379,7 +379,7 @@ function Debts() {
                 <span>Изначальная сумма</span>
                 <strong>{money(debt.initialAmount)}</strong>
               </div>
-              {creditProducts.filter((credit)=>credit.debtId===debt.id).map((credit)=><div key={credit.id} className="credit-debt-details"><strong>{credit.bankName} · {credit.productType}</strong><small>Ежемесячный платёж: {money(credit.monthlyPayment)} · Выплачено: {money(credit.paidAmount)}</small><small>Просрочки: {money(credit.overdueAmount)} · Неустойки: {money(credit.penaltyAmount)} · Проценты: {money(credit.interestAmount)}</small></div>)}
+              {creditProducts.filter((credit)=>credit.debtId===debt.id).map((credit)=><div key={credit.id} className="credit-debt-details"><strong>{credit.bankName} · {({cash_loan:"Кредит наличными",credit_card:"Кредитная карта",refinancing:"Рефинансирование",mortgage:"Ипотека",auto_loan:"Автокредит",education_loan:"Образовательный кредит",pos_installment:"POS-кредит / рассрочка",secured_real_estate:"Кредит под залог недвижимости",overdraft:"Овердрафт",microloan:"Микрозайм"} as Record<string,string>)[credit.productType] || credit.productType}</strong><small>Ежемесячный платёж: {money(credit.monthlyPayment)}</small><small>Просрочки: {money(credit.overdueAmount)} · Неустойки: {money(credit.penaltyAmount)} · Проценты: {money(credit.interestAmount)}</small></div>)}
               <div className="legend-row" style={{ marginTop: 8 }}>
                 <span>Срок</span>
                 <strong>{debt.dueDate || "Не задан"}</strong>
