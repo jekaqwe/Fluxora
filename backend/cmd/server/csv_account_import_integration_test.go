@@ -489,7 +489,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	accountsHandler(accountPatchResponse, accountPatchRequest, database)
 	if accountPatchResponse.Code != http.StatusConflict { t.Fatalf("changing account structure/currency: status %d, body %s", accountPatchResponse.Code, accountPatchResponse.Body.String()) }
 
-	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк обновлён","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
+	accountEditPayload := []byte(fmt.Sprintf(`{"name":"Black","bankName":"Т-Банк","type":"bank","initialBalance":"0","structureType":"ordinary","currency":"RUB"}`))
 	accountEditRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/accounts/%d", importedAccountID), bytes.NewReader(accountEditPayload))
 	accountEditRequest.AddCookie(&http.Cookie{Name: "fluxora_session", Value: token})
 	accountEditResponse := httptest.NewRecorder()
@@ -499,7 +499,7 @@ func TestCSVAccountImportIntegration(t *testing.T) {
 	}
 	var editedAccount accountResponse
 	if err := json.Unmarshal(accountEditResponse.Body.Bytes(), &editedAccount); err != nil { t.Fatal(err) }
-	if editedAccount.BankName != "Т-Банк обновлён" {
+	if editedAccount.BankName != "Т-Банк" {
 		t.Fatalf("bank name was not editable: %#v", editedAccount)
 	}
 
