@@ -89,6 +89,22 @@ type importCSVRow struct {
 	Errors            []string `json:"errors"`
 }
 
+func removeDuplicateCSVRows(rows []importCSVRow) ([]importCSVRow, int) {
+	seen := make(map[string]struct{}, len(rows))
+	result := make([]importCSVRow, 0, len(rows))
+	skipped := 0
+	for _, row := range rows {
+		fingerprint := csvRowFingerprint(row)
+		if _, exists := seen[fingerprint]; exists {
+			skipped++
+			continue
+		}
+		seen[fingerprint] = struct{}{}
+		result = append(result, row)
+	}
+	return result, skipped
+}
+
 func csvRowFingerprint(row importCSVRow) string {
 	row.Errors = nil
 	for _, field := range []*string{
@@ -1317,6 +1333,11 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
 			return
 		}
+		// Identical repeated lines in a bank export are skipped instead of
+		// invalidating the entire statement. Keep the first occurrence.
+		var duplicateRows int
+		items, duplicateRows = removeDuplicateCSVRows(items)
+		skipped += duplicateRows
 		// Create metadata first, then replay financial operations chronologically.
 		// This keeps cash and bank balances consistent when both kinds of movement
 		// are present in the same backup.
@@ -1329,7 +1350,6 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			return dateI.Before(dateJ)
 		})
 		valid := 0
-		seenRows := make(map[string]struct{}, len(items))
 		for i := range items {
 			row := &items[i]
 			validateImportRow(row)
@@ -1392,14 +1412,6 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			if len(row.Errors) == 0 && (row.Type == "cash_withdrawal" || row.Type == "cash_deposit") {
 				date,_:=parseImportDate(row.Date); var duplicate bool
 				if err:=database.QueryRow(r.Context(),`SELECT EXISTS(SELECT 1 FROM cash_wallet_movements WHERE user_id=$1 AND operation_date=$2 AND lower(title)=lower($3) AND movement_type=$4 AND amount=$5::numeric AND account_id=$6 AND product_id IS NOT DISTINCT FROM NULLIF($7,0)::bigint)`,userID,date,row.Title,strings.TrimPrefix(row.Type,"cash_"),row.Amount,row.AccountID,row.ProductID).Scan(&duplicate); err!=nil { row.Errors=append(row.Errors,"Не удалось проверить движения наличных") } else if duplicate { row.Errors=append(row.Errors,"Такое движение наличных уже существует") }
-			}
-			if len(row.Errors) == 0 {
-				fingerprint := csvRowFingerprint(*row)
-				if _, ok := seenRows[fingerprint]; ok {
-					row.Errors = append(row.Errors, "Повтор этой строки в CSV-файле")
-				} else {
-					seenRows[fingerprint] = struct{}{}
-				}
 			}
 			if len(row.Errors) == 0 && row.AccountID > 0 && row.Type != "cash_withdrawal" && row.Type != "cash_deposit" && row.Type != "cash_snapshot" && row.Type != "account_snapshot" {
 				date, _ := parseImportDate(row.Date)
