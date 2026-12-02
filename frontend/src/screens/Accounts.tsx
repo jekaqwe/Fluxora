@@ -42,6 +42,10 @@ const structureLabels: Record<StructureType, string> = {
   credit: "Кредитный счёт",
 };
 const currencyOptions: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
+const cashCurrencyOrder: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
+const russianBanks = ["Сбербанк", "ВТБ", "Т-Банк", "Альфа-Банк", "Газпромбанк", "Россельхозбанк", "Совкомбанк", "Почта Банк", "Московский кредитный банк", "Промсвязьбанк", "Банк Санкт-Петербург", "Райффайзенбанк", "ОТП Банк", "Уралсиб", "Ак Барс Банк", "Банк ДОМ.РФ", "Ренессанс Банк", "Яндекс Банк"];
+const normalizeBankName = (value: string) => value.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^a-zа-я0-9]/g, "");
+const isSupportedBank = (value: string) => russianBanks.some((bank) => normalizeBankName(bank) === normalizeBankName(value));
 const hasNonZeroFraction = (value: string) => /[1-9]/.test(value.replace(",", ".").split(".")[1] || "");
 const parseCents = (value: string) => {
   const negative = value.startsWith("-");
@@ -67,9 +71,6 @@ function Accounts() {
   const [creditPrincipal,setCreditPrincipal]=useState("0");
   const [creditInitialDebt,setCreditInitialDebt]=useState("0");
   const [creditMonthlyPayment,setCreditMonthlyPayment]=useState("0");
-  const [creditOverdue,setCreditOverdue]=useState("0");
-  const [creditPenalty,setCreditPenalty]=useState("0");
-  const [creditInterest,setCreditInterest]=useState("0");
   const [cashBalances,setCashBalances]=useState<Record<string,string>>({RUB:"0",USD:"0",EUR:"0",JPY:"0",CNY:"0"});
   const [cashCurrency,setCashCurrency]=useState<Currency>("RUB");
   const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
@@ -159,9 +160,6 @@ function Accounts() {
     setCreditPrincipal("0");
     setCreditInitialDebt("0");
     setCreditMonthlyPayment("0");
-    setCreditOverdue("0");
-    setCreditPenalty("0");
-    setCreditInterest("0");
   };
 
   const beginEditAccount = (account: Account) => {
@@ -183,7 +181,7 @@ function Accounts() {
       const response = await fetch(isCredit ? "/api/credit-products" : editingAccount ? `/api/accounts/${editingAccount.id}` : "/api/accounts", {
         method: editingAccount ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isCredit ? { name, bankName, productType: creditProductType, principal: creditPrincipal.replace(",", "."), debt: creditInitialDebt.replace(",", "."), monthlyPayment: creditMonthlyPayment.replace(",", "."), overdueAmount: creditOverdue.replace(",", "."), penaltyAmount: creditPenalty.replace(",", "."), interestAmount: creditInterest.replace(",", ".") } : { name, bankName, type: editingAccount?.type || (structureType === "savings" ? "savings" : "bank"), structureType, currency: structureType === "foreign" ? currency : "RUB", initialBalance: structureType === "ordinary" ? "0" : balance.replace(",", ".") }),
+        body: JSON.stringify(isCredit ? { name, bankName, productType: creditProductType, principal: creditPrincipal.replace(",", "."), debt: (creditExisting ? creditInitialDebt : creditPrincipal).replace(",", "."), monthlyPayment: creditMonthlyPayment.replace(",", ".") } : { name, bankName, type: editingAccount?.type || (structureType === "savings" ? "savings" : "bank"), structureType, currency: structureType === "foreign" ? currency : "RUB", initialBalance: structureType === "ordinary" ? "0" : balance.replace(",", ".") }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Не удалось сохранить счёт");
@@ -389,7 +387,7 @@ function Accounts() {
           {totalCreditDebt > 0n && <p role="alert" style={{ color: "#f87171", fontSize: 11, margin: "9px 0 0" }}>Задолженность по кредитным картам: {formatCents(totalCreditDebt)}</p>}
         </Panel>
         <Panel title="Наличные" className="accounts-compact-panel">
-          <div className="compact-summary-lines">{Object.entries(cashBalances).sort(([x],[y])=>x.localeCompare(y)).map(([code,value])=><div className="compact-summary-line" key={code}><span>{code}</span><strong>{formatMoney(value,code as Currency)}</strong></div>)}</div>
+          <div className="compact-summary-lines cash-summary-lines">{cashCurrencyOrder.filter((code) => code === "RUB" || parseCents(cashBalances[code] || "0") !== 0n).map((code)=><div className="compact-summary-line" key={code}><span>{code}</span><strong>{formatMoney(cashBalances[code] || "0",code)}</strong></div>)}</div>
           <div className="accounts-summary-meta"><span>Кошельки наличных по валютам</span></div>
           <div className="accounts-summary-actions">
             <button type="button" className="pure-button" onClick={() => setCashMenuOpen(true)}><Plus size={14} /> Снять наличные</button>
@@ -400,14 +398,14 @@ function Accounts() {
       {accountFormOpen && <div className="debt-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) resetAccountForm(); }}>
         <div className="debt-modal accounts-form-modal" role="dialog" aria-modal="true" aria-label={editingAccount ? "Изменить счёт" : "Создать счёт"}>
           <div className="debt-modal-heading"><div><strong>{editingAccount ? "Изменить счёт" : "Создать счёт"}</strong><small>{editingAccount ? "Измените параметры счёта" : "Выберите структуру нового счёта"}</small></div><button type="button" className="pure-button ghost debt-modal-close" onClick={resetAccountForm}>×</button></div>
-          <label className="form-label">Название<input className="pure-input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Например, СберБанк" /></label>
-          <label className="form-label" style={{ marginTop: 12 }}>Банк<input className="pure-input" value={bankName} maxLength={80} onChange={(e) => setBankName(e.target.value)} placeholder="Например, Т-Банк" /></label>
+          <label className="form-label">Название<input className="pure-input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Необязательно" /></label>
+          <label className="form-label" style={{ marginTop: 12 }}>Банк<input className="pure-input" list="russian-bank-options" value={bankName} maxLength={80} onChange={(e) => setBankName(e.target.value)} placeholder="Выберите банк из списка" /><datalist id="russian-bank-options">{russianBanks.map((bank) => <option key={bank} value={bank} />)}</datalist>{bankName.trim() && !isSupportedBank(bankName) && <small className="negative">Выберите один из популярных банков России.</small>}</label>
           <label className="form-label" style={{ marginTop: 12 }}>Тип счёта
             <select className="pure-select" value={structureType} disabled={!!editingAccount} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); setCurrency(next === "foreign" ? "USD" : "RUB"); setBalance("0"); }}>
               <option value="ordinary">Обычный</option><option value="savings">Накопительный</option><option value="foreign">Иностранный</option><option value="credit">Кредитный</option>
             </select>
           </label>
-          {structureType === "credit" && <><div style={{marginTop:12}}><button type="button" className="pure-button ghost" onClick={()=>setCreditExisting((value)=>!value)}>{creditExisting ? "Оформить новый кредит" : "Уже имеется кредитный продукт"}</button><small className="muted" style={{display:"block",marginTop:6}}>{creditExisting ? "Внесите фактические параметры действующего кредита." : "Создайте новый кредитный счёт и укажите параметры продукта."}</small></div><div className="pure-grid two" style={{marginTop:12}}><label className="form-label">Вид кредита<select className="pure-select" value={creditProductType} onChange={(e)=>setCreditProductType(e.target.value)}><option value="cash_loan">Кредит наличными</option><option value="credit_card">Кредитная карта</option><option value="refinancing">Рефинансирование</option><option value="mortgage">Ипотека</option><option value="auto_loan">Автокредит</option><option value="education_loan">Образовательный кредит</option><option value="pos_installment">POS-кредит / рассрочка</option><option value="secured_real_estate">Кредит под залог недвижимости</option><option value="overdraft">Овердрафт</option><option value="microloan">Микрозайм</option></select></label><label className="form-label">Сумма кредита<input className="pure-input" value={creditPrincipal} onChange={(e)=>setCreditPrincipal(e.target.value)} inputMode="decimal"/></label><label className="form-label">Задолженность<input className="pure-input" value={creditInitialDebt} onChange={(e)=>setCreditInitialDebt(e.target.value)} inputMode="decimal" placeholder="Текущая задолженность, включая просрочки, неустойки и проценты"/></label><label className="form-label">Ежемесячный платёж<input className="pure-input" value={creditMonthlyPayment} onChange={(e)=>setCreditMonthlyPayment(e.target.value)} inputMode="decimal"/></label>{creditExisting && <><label className="form-label">Просрочки<input className="pure-input" value={creditOverdue} onChange={(e)=>setCreditOverdue(e.target.value)} inputMode="decimal"/></label><label className="form-label">Неустойки<input className="pure-input" value={creditPenalty} onChange={(e)=>setCreditPenalty(e.target.value)} inputMode="decimal"/></label><label className="form-label">Проценты<input className="pure-input" value={creditInterest} onChange={(e)=>setCreditInterest(e.target.value)} inputMode="decimal"/></label></>}<p className="muted accounts-form-full" style={{fontSize:12}}>Для кредита наличными сумма кредита зачисляется в кошелёк наличных. Название банка используется для сопоставления при импорте CSV.</p></div></>}
+          {structureType === "credit" && <><div style={{marginTop:12}}><button type="button" className="pure-button ghost" onClick={()=>setCreditExisting((value)=>!value)}>{creditExisting ? "Оформить новый кредит" : "Уже имеется кредитный продукт"}</button><small className="muted" style={{display:"block",marginTop:6}}>{creditExisting ? "Внесите фактические параметры действующего кредита." : "Создайте новый кредитный счёт и укажите параметры продукта."}</small></div><div className="pure-grid two" style={{marginTop:12}}><label className="form-label">Вид кредита<select className="pure-select" value={creditProductType} onChange={(e)=>setCreditProductType(e.target.value)}><option value="cash_loan">Кредит наличными</option><option value="credit_card">Кредитная карта</option><option value="refinancing">Рефинансирование</option><option value="mortgage">Ипотека</option><option value="auto_loan">Автокредит</option><option value="education_loan">Образовательный кредит</option><option value="pos_installment">POS-кредит / рассрочка</option><option value="secured_real_estate">Кредит под залог недвижимости</option><option value="overdraft">Овердрафт</option><option value="microloan">Микрозайм</option></select></label><label className="form-label">Сумма кредита<input className="pure-input" value={creditPrincipal} onChange={(e)=>setCreditPrincipal(e.target.value)} inputMode="decimal"/></label>{creditExisting && <label className="form-label">Задолженность<input className="pure-input" value={creditInitialDebt} onChange={(e)=>setCreditInitialDebt(e.target.value)} inputMode="decimal" placeholder="Проценты/Просрочки/Неустойки"/></label>}<label className="form-label">Ежемесячный платёж<input className="pure-input" value={creditMonthlyPayment} onChange={(e)=>setCreditMonthlyPayment(e.target.value)} inputMode="decimal"/></label><p className="muted accounts-form-full" style={{fontSize:12}}>Для кредита наличными сумма кредита зачисляется в кошелёк наличных. </p></div></>}
           {structureType === "foreign" && <label className="form-label" style={{ marginTop: 12 }}>Валюта
             <select className="pure-select" value={currency} disabled={!!editingAccount} onChange={(e) => setCurrency(e.target.value as Currency)}>{currencyOptions.filter((value) => value !== "RUB").map((value) => <option key={value} value={value}>{value}</option>)}</select>
           </label>}
@@ -417,7 +415,7 @@ function Accounts() {
           </label>}
           {structureType === "ordinary" && <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>После создания счёта вы сможете добавить до пяти дебетовых и кредитных продуктов.</p>}
           <div className="form-row" style={{ marginTop: 14 }}>
-            <button type="button" className="pure-button" disabled={saving || (structureType === "credit" ? (!bankName.trim() || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditPrincipal) || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditInitialDebt) || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditMonthlyPayment)) : (!name.trim() || (structureType !== "ordinary" && (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance) || (currency === "JPY" && hasNonZeroFraction(balance))))))} onClick={() => void saveAccount()}>{saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : structureType === "credit" ? "Создать кредитный счёт" : "Создать счёт"}</button>
+            <button type="button" className="pure-button" disabled={saving || (!!bankName.trim() && !isSupportedBank(bankName)) || (structureType === "credit" ? (!isSupportedBank(bankName) || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditPrincipal) || (creditExisting && !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditInitialDebt)) || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditMonthlyPayment)) : (!name.trim() || (structureType !== "ordinary" && (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance) || (currency === "JPY" && hasNonZeroFraction(balance)))))} onClick={() => void saveAccount()}>{saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : structureType === "credit" ? "Создать кредитный счёт" : "Создать счёт"}</button>
             <button type="button" className="pure-button ghost" onClick={resetAccountForm}>Отмена</button>
           </div>
         </div>
@@ -460,7 +458,7 @@ function Accounts() {
                     {account.structureType !== "credit" && <button type="button" className="pure-button ghost" aria-label="Изменить счёт" onClick={() => beginEditAccount(account)}><Pencil size={14} /></button>}
                     <button type="button" className="pure-button ghost" aria-label="Удалить счёт вместе с продуктами" onClick={() => setConfirmDeleteAccountId(account.id)}><Trash2 size={14} /></button>
                   </div>
-                  {account.structureType === "credit" && <div className="credit-account-details" style={{margin:"8px 0 0 44px"}}>{(() => { const cp=creditProducts.find((item)=>item.accountId===account.id); const labels:Record<string,string>={cash_loan:"Кредит наличными",credit_card:"Кредитная карта",refinancing:"Рефинансирование",mortgage:"Ипотека",auto_loan:"Автокредит",education_loan:"Образовательный кредит",pos_installment:"POS-кредит / рассрочка",secured_real_estate:"Кредит под залог недвижимости",overdraft:"Овердрафт",microloan:"Микрозайм"}; return cp ? <><strong>{labels[cp.productType] || cp.productType}</strong><small>Ежемесячный платёж: {formatMoney(cp.monthlyPayment)}</small><small>Просрочки: {formatMoney(cp.overdueAmount)} · Неустойки: {formatMoney(cp.penaltyAmount)} · Проценты: {formatMoney(cp.interestAmount)}</small></> : null; })()}</div>}
+                  {account.structureType === "credit" && <div className="credit-account-details" style={{margin:"8px 0 0 44px"}}>{(() => { const cp=creditProducts.find((item)=>item.accountId===account.id); const labels:Record<string,string>={cash_loan:"Кредит наличными",credit_card:"Кредитная карта",refinancing:"Рефинансирование",mortgage:"Ипотека",auto_loan:"Автокредит",education_loan:"Образовательный кредит",pos_installment:"POS-кредит / рассрочка",secured_real_estate:"Кредит под залог недвижимости",overdraft:"Овердрафт",microloan:"Микрозайм"}; return cp ? <><strong>{labels[cp.productType] || cp.productType}</strong><small>Ежемесячный платёж: {formatMoney(cp.monthlyPayment)}</small></> : null; })()}</div>}
                   {account.structureType === "ordinary" && <div style={{ margin: "8px 0 0 44px" }}>
                     {accountProducts.map((product) => <div key={product.id} className="transaction-row account-product-row" style={{ padding: "8px 0" }}>
                       <span className="transaction-icon"><CreditCard size={15} /></span>
