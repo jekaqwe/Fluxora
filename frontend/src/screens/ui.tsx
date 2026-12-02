@@ -361,12 +361,14 @@ export const money = (value: number) =>
 export function ConfirmPopover({
   title,
   message,
+  warning,
   confirmLabel = "Удалить",
   onConfirm,
   onCancel,
 }: {
   title: string;
   message: string;
+  warning?: string;
   confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -386,6 +388,7 @@ export function ConfirmPopover({
       >
         <strong id="confirm-popover-title">{title}</strong>
         <p>{message}</p>
+        {warning && <p className="confirm-popover-warning">{warning}</p>}
         <div className="confirm-popover-actions">
           <button
             type="button"
