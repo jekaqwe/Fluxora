@@ -49,6 +49,7 @@ services:
       OVERRIDE_HOSTNAME: mail.fluxora.su
       # Every SMTP client must authenticate. Do not trust the whole Docker network.
       DMS_TRUSTED_NETWORKS: none
+      POSTFIX_INET_PROTOCOLS: ipv4
       SPOOF_PROTECTION: "1"
       SSL_TYPE: manual
       SSL_CERT_PATH: /etc/dms/tls/server.crt
