@@ -147,12 +147,16 @@ export default function CSVTools({
       if (!response.ok)
         throw new Error(data.error || "Не удалось прочитать заголовки CSV");
       const detectedFormat = data.format || "generic";
-      const suggested = data.suggestedMapping || {};
+      const suggested = { ...(data.suggestedMapping || {}) };
+      if (!suggested.accountId && !suggested.accountName && accounts.length === 1) {
+        suggested.accountId = String(accounts[0].id);
+      }
       setHeaders(data.headers || []);
       setFormat(detectedFormat);
       setMapping(suggested);
       const requiredFieldsReady = fields.every((field) => !field.required || Boolean(suggested[field.key]));
-      if (requiredFieldsReady) {
+      const accountReady = Boolean(suggested.accountId || (suggested.accountName && suggested.currency));
+      if (requiredFieldsReady && accountReady) {
         setMappingOpen(false);
         await preview(selected, suggested, false);
       } else {
@@ -392,8 +396,8 @@ export default function CSVTools({
                     {field.key === "accountId" && format === "tinkoff" && (
                       <option value={tinkoffAccountAuto}>Создать или найти счёт из выписки</option>
                     )}
-                    {field.key === "accountId" && format === "tinkoff" && accounts.map((account) => (
-                      <option key={account.id} value={tinkoffAccountPrefix + account.id}>{account.name}</option>
+                    {field.key === "accountId" && accounts.map((account) => (
+                      <option key={account.id} value={format === "tinkoff" ? tinkoffAccountPrefix + account.id : String(account.id)}>{account.name}</option>
                     ))}
                     {field.key === "productId" && accounts.flatMap((account) =>
                       (account.products || []).map((product) => (
