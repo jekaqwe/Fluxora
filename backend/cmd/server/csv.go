@@ -578,7 +578,9 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			accountStructure = normalizeImportedAccountStructure(accountStructure, currency)
 		}
 		externalAccountKey := value("externalAccountKey")
-		if special["externalAccountKey"] == csvTinkoffExternalKeyValue || special["externalAccountKey"] == csvDefaultExternalKeyValue {
+		if special["externalAccountKey"] == csvTinkoffExternalKeyValue {
+			externalAccountKey = strings.TrimSpace(accountName) + "|" + currency
+		} else if special["externalAccountKey"] == csvDefaultExternalKeyValue {
 			externalAccountKey = strings.TrimSpace(bankName) + "|" + strings.TrimSpace(accountName) + "|" + currency
 		}
 		productName := value("productName")
@@ -688,7 +690,9 @@ func normalizeCSVOperationType(value, amountRaw string) string {
 		return "income"
 	case "expense", "расход", "списание", "покупка", "оплата", "платеж", "платёж":
 		return "expense"
-	case "transfer", "перевод", "перевод между счетами":
+	case "income", "expense", "transfer", "debt_payment", "exchange", "cash_withdrawal", "cash_deposit", "account_snapshot", "cash_snapshot":
+		return normalized
+	case "перевод", "перевод между счетами":
 		if strings.HasPrefix(strings.TrimSpace(amountRaw), "-") {
 			return "expense"
 		}
