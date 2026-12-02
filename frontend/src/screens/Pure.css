@@ -1870,3 +1870,89 @@
     flex: 1;
   }
 }
+
+/* Theme-aware colors for the recurring operations popup */
+.recurring-modal {
+  color: var(--pure-ink, #20385f);
+  background: var(--pure-surface, #fff);
+  border-color: var(--pure-border, #e5ebf5);
+}
+.recurring-modal-header,
+.recurring-modal-footer {
+  border-color: var(--pure-border, #e5ebf5);
+}
+.recurring-modal-header h3 {
+  color: var(--pure-ink, #20385f);
+}
+.recurring-modal-header p,
+.recurring-form-scroll .form-label {
+  color: var(--pure-muted, #8797b1);
+}
+.recurring-form-scroll .pure-input,
+.recurring-form-scroll .pure-select {
+  color: var(--pure-ink, #20385f);
+  border-color: var(--pure-border, #e3eaf5);
+  background: var(--pure-input, #fbfcff);
+}
+.recurring-form-scroll .pure-input::placeholder {
+  color: var(--pure-muted, #91a0b7);
+}
+.recurring-modal-close {
+  color: var(--pure-muted, #7d8ca5);
+  background: var(--pure-control, #f3f6fb);
+}
+.recurring-modal-close:hover {
+  color: var(--pure-ink, #20385f);
+  background: var(--pure-control-hover, #e9eff9);
+}
+:root[data-theme="dark"] .recurring-modal {
+  color: #e7eefc;
+  border-color: #344866;
+  background: #17263d;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .48);
+}
+:root[data-theme="dark"] .recurring-modal-header,
+:root[data-theme="dark"] .recurring-modal-footer {
+  border-color: #344866;
+  background: #17263d;
+}
+:root[data-theme="dark"] .recurring-modal-header h3 {
+  color: #e7eefc;
+}
+:root[data-theme="dark"] .recurring-modal-header p,
+:root[data-theme="dark"] .recurring-form-scroll .form-label {
+  color: #a4b5d0;
+}
+:root[data-theme="dark"] .recurring-form-scroll .pure-input,
+:root[data-theme="dark"] .recurring-form-scroll .pure-select {
+  color: #e7eefc;
+  border-color: #3b506e;
+  background: #1d304b;
+  color-scheme: dark;
+}
+:root[data-theme="dark"] .recurring-form-scroll .pure-input::placeholder {
+  color: #8296b5;
+}
+:root[data-theme="dark"] .recurring-modal-close {
+  color: #a4b5d0;
+  background: #263a57;
+}
+:root[data-theme="dark"] .recurring-modal-close:hover {
+  color: #fff;
+  background: #344b6c;
+}
+:root[data-theme="dark"] .recurring-modal-backdrop {
+  background: rgba(3, 9, 20, .76);
+}
+:root[data-theme="dark"] .recurring-modal .empty-note {
+  color: #a4b5d0;
+  border-color: #344866;
+  background: rgba(255, 255, 255, .035);
+}
+:root[data-theme="dark"] .recurring-modal-footer .pure-button.ghost {
+  color: #c1cde0;
+  background: #263a57;
+}
+:root[data-theme="dark"] .recurring-modal-footer .pure-button.ghost:hover {
+  background: #344b6c;
+}
