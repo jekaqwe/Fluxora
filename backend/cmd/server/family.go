@@ -205,6 +205,49 @@ func familyHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Poo
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"message": "Приглашение отправлено в уведомления пользователя"})
+	case "/api/family/dissolve":
+		if r.Method != http.MethodDelete {
+			w.Header().Set("Allow", "DELETE")
+			http.Error(w, `{"error":"Метод не поддерживается"}`, 405)
+			return
+		}
+		family, err := loadFamily(database, userID)
+		if err != nil {
+			http.Error(w, `{"error":"Семейная группа не найдена"}`, 404)
+			return
+		}
+		if family.Role != "owner" {
+			http.Error(w, `{"error":"Распустить семейную группу может только владелец"}`, 403)
+			return
+		}
+		tx, err := database.Begin(r.Context())
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось распустить семейную группу"}`, 500)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		// Remove invitation notifications as well as all family-owned records.
+		_, err = tx.Exec(r.Context(), `DELETE FROM notifications
+			WHERE related_type='family_invitation'
+			AND related_id IN (SELECT id FROM family_invitations WHERE family_id=$1)`, family.ID)
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось удалить уведомления приглашений"}`, 500)
+			return
+		}
+		result, err := tx.Exec(r.Context(), `DELETE FROM families WHERE id=$1 AND owner_id=$2`, family.ID, userID)
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось удалить семейную группу и её историю"}`, 500)
+			return
+		}
+		if result.RowsAffected() != 1 {
+			http.Error(w, `{"error":"Семейная группа не найдена или вы не являетесь владельцем"}`, 404)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, `{"error":"Не удалось завершить удаление семейной группы"}`, 500)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]bool{"success": true})
 	case "/api/family/leave":
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
