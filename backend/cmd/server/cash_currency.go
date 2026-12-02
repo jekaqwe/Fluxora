@@ -57,7 +57,7 @@ func foreignCashHandler(w http.ResponseWriter,r *http.Request,database *pgxpool.
  var in foreignCashPayload
  if err:=json.NewDecoder(r.Body).Decode(&in);err!=nil{http.Error(w,`{"error":"Некорректные данные"}`,400);return}
  in.Type=strings.TrimSpace(in.Type);in.Currency=strings.ToUpper(strings.TrimSpace(in.Currency));in.Amount=strings.TrimSpace(in.Amount);in.Title=strings.TrimSpace(in.Title);in.IdempotencyKey=strings.TrimSpace(in.IdempotencyKey)
- if (in.Type!="withdrawal"&&in.Type!="deposit")||(in.Currency!="USD"&&in.Currency!="EUR"&&in.Currency!="CNY")||in.AccountID<=0||!foreignCashAmountPattern.MatchString(in.Amount)||strings.Trim(in.Amount,"0.")==""||in.Title==""||len([]rune(in.Title))>160||in.IdempotencyKey==""||len(in.IdempotencyKey)>100||(in.Currency=="JPY"&&strings.Contains(in.Amount,".")){http.Error(w,`{"error":"Проверьте валюту, сумму, счёт и название операции"}`,400);return}
+ if (in.Type!="withdrawal"&&in.Type!="deposit")||(in.Currency!="USD"&&in.Currency!="EUR"&&in.Currency!="CNY")||in.AccountID<=0||!foreignCashAmountPattern.MatchString(in.Amount)||strings.Trim(in.Amount,"0.")==""||in.Title==""||len([]rune(in.Title))>160||in.IdempotencyKey==""||len(in.IdempotencyKey)>100{http.Error(w,`{"error":"Проверьте валюту, сумму, счёт и название операции"}`,400);return}
  date,err:=time.Parse("2006-01-02",in.Date);if err!=nil{http.Error(w,`{"error":"Укажите корректную дату"}`,400);return}
  tx,err:=database.Begin(r.Context());if err!=nil{http.Error(w,`{"error":"Не удалось начать движение валютных наличных"}`,500);return};defer tx.Rollback(r.Context())
  var accountCurrency,structure string
