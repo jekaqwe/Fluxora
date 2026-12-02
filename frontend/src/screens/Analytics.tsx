@@ -71,7 +71,7 @@ const palette = [
 
 function Analytics() {
   const [period, setPeriod] = useState<Period>("month");
-  const [currency, setCurrency] = useState<"RUB" | "USD" | "EUR" | "JPY" | "CNY">("RUB");
+  const [currency, setCurrency] = useState<"RUB" | "USD" | "EUR" | "CNY">("RUB");
   const [from, setFrom] = useState(
     localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)),
   );
@@ -241,7 +241,7 @@ function Analytics() {
         subtitle={`Операции и балансы в ${currency}. Разные валюты не суммируются.`}
       />
       <div className="filter-pills" style={{ marginBottom: 10 }}>
-        {(["RUB", "USD", "EUR", "JPY", "CNY"] as const).map((code) => (
+        {(["RUB", "USD", "EUR", "CNY"] as const).map((code) => (
           <button
             key={code}
             className={`filter-pill ${currency === code ? "active" : ""}`}
