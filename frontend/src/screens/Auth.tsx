@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent } from "react";
 
 function Auth({ onLogin }: { onLogin: () => void }) {
   const [isRegister, setIsRegister] = useState(false);
@@ -14,6 +14,12 @@ function Auth({ onLogin }: { onLogin: () => void }) {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [verificationOpen, setVerificationOpen] = useState(false);
+  const [verificationEmail, setVerificationEmail] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verificationError, setVerificationError] = useState("");
+  const [isVerifying, setIsVerifying] = useState(false);
+  const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
 
   // Обработка изменений полей
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -95,16 +101,72 @@ function Auth({ onLogin }: { onLogin: () => void }) {
         return;
       }
 
-      setSuccess(data.message);
-
-      if (!isRegister) {
-        onLogin();
+      if (isRegister) {
+        setVerificationEmail(data.email || formData.email.trim().toLowerCase());
+        setVerificationCode("");
+        setVerificationError("");
+        setVerificationOpen(true);
+        return;
       }
+
+      setSuccess(data.message);
+      onLogin();
     } catch {
       setError("Не удалось подключиться к серверу");
     }
   };
   return (
+  useEffect(() => {
+    if (!verificationOpen || !/^\\d{6}$/.test(verificationCode) || isVerifying) return;
+    let cancelled = false;
+    setIsVerifying(true);
+    setVerificationError("");
+    fetch("/api/register/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: verificationEmail, code: verificationCode }),
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Не удалось проверить код");
+        if (cancelled) return;
+        setVerificationOpen(false);
+        setIsRegister(false);
+        setFormData({ firstName: "", lastName: "", username: "", email: "", password: "", confirmPassword: "" });
+        setVerificationCode("");
+        setSuccess("Email подтверждён. Теперь войдите в аккаунт.");
+        setError("");
+      })
+      .catch((err: Error) => {
+        if (cancelled) return;
+        setVerificationError(err.message || "Не удалось проверить код");
+        setVerificationCode("");
+        window.setTimeout(() => codeInputs.current[0]?.focus(), 0);
+      })
+      .finally(() => { if (!cancelled) setIsVerifying(false); });
+    return () => { cancelled = true; };
+  }, [verificationCode, verificationEmail, verificationOpen, isVerifying]);
+
+  const updateVerificationDigit = (index: number, rawValue: string) => {
+    const digits = rawValue.replace(/\\D/g, "");
+    if (!digits) {
+      setVerificationCode((current) => current.slice(0, index) + current.slice(index + 1));
+      return;
+    }
+    const chars = verificationCode.split("");
+    chars[index] = digits.slice(-1);
+    setVerificationCode(chars.join("").slice(0, 6));
+    if (index < 5) codeInputs.current[index + 1]?.focus();
+  };
+
+  const handleCodePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const digits = event.clipboardData.getData("text").replace(/\\D/g, "").slice(0, 6);
+    if (!digits) return;
+    setVerificationCode(digits);
+    codeInputs.current[Math.min(digits.length - 1, 5)]?.focus();
+  };
+
     <div className="flex min-h-screen items-center justify-center bg-[#100B1D]">
       {/* Карточка авторизации */}
       <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#1B1429] p-10">
@@ -234,6 +296,41 @@ function Auth({ onLogin }: { onLogin: () => void }) {
           </button>
         </p>
       </div>
+
+      {verificationOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="email-verification-title" className="w-full max-w-md rounded-3xl border border-white/10 bg-[#1B1429] p-7 text-white shadow-2xl sm:p-9">
+            <h2 id="email-verification-title" className="text-center text-2xl font-bold">Подтвердите email</h2>
+            <p className="mt-3 text-center text-sm leading-6 text-gray-400">
+              Мы отправили шестизначный код на <span className="font-medium text-white">{verificationEmail}</span>
+            </p>
+            <div className="mt-7 flex justify-center gap-2 sm:gap-3" onPaste={handleCodePaste}>
+              {Array.from({ length: 6 }, (_, index) => (
+                <input
+                  key={index}
+                  ref={(element) => { codeInputs.current[index] = element; }}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete={index === 0 ? "one-time-code" : "off"}
+                  aria-label={`Цифра ${index + 1}`}
+                  maxLength={1}
+                  value={verificationCode[index] || ""}
+                  disabled={isVerifying}
+                  onChange={(event) => updateVerificationDigit(index, event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Backspace" && !verificationCode[index] && index > 0) codeInputs.current[index - 1]?.focus();
+                  }}
+                  className="h-12 w-10 rounded-xl border border-white/15 bg-[#100B1D] text-center text-xl font-semibold text-white outline-none transition focus:border-[#A875FF] focus:ring-2 focus:ring-[#853CF5]/30 disabled:opacity-60 sm:h-14 sm:w-12"
+                />
+              ))}
+            </div>
+            {isVerifying && <p className="mt-5 text-center text-sm text-gray-300">Проверяем код…</p>}
+            {verificationError && <p role="alert" className="mt-5 text-center text-sm text-red-400">{verificationError}</p>}
+            <p className="mt-5 text-center text-xs text-gray-500">Код действует 10 минут. Если письмо не пришло, проверьте папку «Спам».</p>
+            <button type="button" disabled={isVerifying} onClick={() => { setVerificationOpen(false); setVerificationCode(""); setVerificationError(""); }} className="mt-7 w-full rounded-xl border border-white/10 py-3 text-sm font-medium text-gray-300 transition hover:bg-white/5 disabled:opacity-50">Отмена</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
