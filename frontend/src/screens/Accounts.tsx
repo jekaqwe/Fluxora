@@ -45,7 +45,7 @@ const currencyOptions: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
 const cashCurrencyOrder: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
 const russianBanks = ["Сбербанк", "ВТБ", "Т-Банк", "Альфа-Банк", "Газпромбанк", "Россельхозбанк", "Совкомбанк", "Почта Банк", "Московский кредитный банк", "Промсвязьбанк", "Банк Санкт-Петербург", "Райффайзенбанк", "ОТП Банк", "Уралсиб", "Ак Барс Банк", "Банк ДОМ.РФ", "Ренессанс Банк", "Яндекс Банк"];
 const normalizeBankName = (value: string) => value.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^a-zа-я0-9]/g, "");
-const isSupportedBank = (value: string) => russianBanks.some((bank) => normalizeBankName(bank) === normalizeBankName(value));
+const isSupportedBank = (value: string) => [...russianBanks, "Сбербанк России", "ВТБ Банк", "Тинькофф", "Тинькофф Банк", "Альфа"].some((bank) => normalizeBankName(bank) === normalizeBankName(value));
 const hasNonZeroFraction = (value: string) => /[1-9]/.test(value.replace(",", ".").split(".")[1] || "");
 const parseCents = (value: string) => {
   const negative = value.startsWith("-");
