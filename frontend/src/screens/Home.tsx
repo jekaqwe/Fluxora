@@ -417,7 +417,7 @@ function Home() {
                                 ? Coffee
                                 : ShoppingBag;
                     const tone =
-                      item.type === "income" || item.type === "atm"
+                      item.type === "income" || (item.type === "atm" && item.cashMovementType === "withdrawal")
                         ? "mint"
                         : item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange"
                           ? "violet"
