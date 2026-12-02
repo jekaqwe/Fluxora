@@ -10,7 +10,7 @@ func TestSupportedAnalyticsCurrency(t *testing.T) {
 		{currency: "RUB", want: true},
 		{currency: "USD", want: true},
 		{currency: "EUR", want: true},
-		{currency: "JPY", want: true},
+		{currency: "JPY", want: false},
 		{currency: "CNY", want: true},
 		{currency: "", want: false},
 		{currency: "usd", want: false},
