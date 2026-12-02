@@ -376,7 +376,7 @@ function Accounts() {
   const visibleCashMovements = cashMovements.slice(cashHistoryPage * cashHistoryPageSize, (cashHistoryPage + 1) * cashHistoryPageSize);
   const accountFormInvalid =
     saving ||
-    (bankName.trim() !== "" && !isSupportedBank(bankName)) ||
+    (structureType !== "foreign" && bankName.trim() !== "" && !isSupportedBank(bankName)) ||
     (structureType === "credit" &&
       (!isSupportedBank(bankName) || !isValidAmount(creditPrincipal) ||
         (creditExisting && !isValidAmount(creditInitialDebt)) || !isValidAmount(creditMonthlyPayment))) ||
@@ -409,7 +409,7 @@ function Accounts() {
         <div className="debt-modal accounts-form-modal" role="dialog" aria-modal="true" aria-label={editingAccount ? "Изменить счёт" : "Создать счёт"}>
           <div className="debt-modal-heading"><div><strong>{editingAccount ? "Изменить счёт" : "Создать счёт"}</strong><small>{editingAccount ? "Измените параметры счёта" : "Выберите структуру нового счёта"}</small></div><button type="button" className="pure-button ghost debt-modal-close" onClick={resetAccountForm}>×</button></div>
           <label className="form-label">Название<input className="pure-input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Необязательно" /></label>
-          <label className="form-label" style={{ marginTop: 12 }}>Банк<input className="pure-input" list="russian-bank-options" value={bankName} maxLength={80} onChange={(e) => setBankName(e.target.value)} placeholder="Выберите банк из списка" /><datalist id="russian-bank-options">{russianBanks.map((bank) => <option key={bank} value={bank} />)}</datalist>{bankName.trim() && !isSupportedBank(bankName) && <small className="negative">Выберите один из популярных банков России.</small>}</label>
+          <label className="form-label" style={{ marginTop: 12 }}>{structureType === "foreign" ? "Банк / финансовая организация" : "Банк"}<input className="pure-input" list={structureType === "foreign" ? undefined : "russian-bank-options"} value={bankName} maxLength={80} onChange={(e) => setBankName(e.target.value)} placeholder={structureType === "foreign" ? "Название иностранного банка" : "Выберите банк из списка"} />{structureType !== "foreign" && <datalist id="russian-bank-options">{russianBanks.map((bank) => <option key={bank} value={bank} />)}</datalist>}{structureType !== "foreign" && bankName.trim() && !isSupportedBank(bankName) && <small className="negative">Выберите один из популярных банков России.</small>}</label>
           <label className="form-label" style={{ marginTop: 12 }}>Тип счёта
             <select className="pure-select" value={structureType} disabled={!!editingAccount} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); setCurrency(next === "foreign" ? "USD" : "RUB"); setBalance("0"); }}>
               <option value="ordinary">Обычный</option><option value="savings">Накопительный</option><option value="foreign">Иностранный</option><option value="credit">Кредитный</option>
