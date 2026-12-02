@@ -169,7 +169,7 @@ func csvSuggestedMapping(headers []string) map[string]string {
 		"type":              {"type", "kind", "operationtype", "transactiontype", "тип", "видоперации", "типоперации", "операция", "приходрасход"},
 		"amount":            {"amount", "sum", "value", "operationamount", "transactionamount", "amountinaccountcurrency", "сумма", "значение", "суммаоперации", "сумматранзакции", "суммаввалютесчета", "суммаввалютесчета", "суммаоперацииввалютесчета", "суммаввалютекарты", "суммапроводки", "сумма(руб.)", "сумма(руб)", "сумма,руб."},
 		"category":          {"category", "категория", "категорияоперации", "категорияпоумолчанию"},
-		"accountId":         {"accountid", "account_id", "счетid", "счётid", "идентификаторсчета", "основнойсчет"},
+		"accountId":         {"accountid", "account_id", "account", "счет", "счёт", "счетid", "счётid", "идентификаторсчета", "основнойсчет"},
 		"productId":         {"productid", "product", "продукт", "продуктid", "карта", "картаid"},
 		"transferAccountId": {"transferaccountid", "transferaccount", "счетперевода", "счётперевода", "счетполучения", "счётполучения"},
 		"transferProductId": {"transferproductid", "transferproduct", "продуктполучения", "картаполучения"},
