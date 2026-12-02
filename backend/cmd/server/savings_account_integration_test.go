@@ -91,17 +91,28 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := database.QueryRow(context.Background(), `
-		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
-		VALUES($1,'USD','bank',0,'USD','foreign') RETURNING id
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name)
+		VALUES($1,'USD','bank',0,'USD','foreign','Т-Банк') RETURNING id
 	`, userID).Scan(&usdAccountID); err != nil {
 		t.Fatal(err)
 	}
 
+	// The same currency is allowed at another bank, but not twice at one bank.
+	var secondBankUSD int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name)
+		VALUES($1,'Second USD','bank',0,'USD','foreign','Сбербанк') RETURNING id
+	`, userID).Scan(&secondBankUSD); err != nil {
+		t.Fatalf("database rejected USD at a second bank: %v", err)
+	}
+	if _, err := database.Exec(context.Background(), "DELETE FROM accounts WHERE id=$1", secondBankUSD); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := database.Exec(context.Background(), `
-		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type)
-		VALUES($1,'Second USD','bank',0,'USD','foreign')
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name)
+		VALUES($1,'Duplicate USD','bank',0,'USD','foreign','Т-Банк')
 	`, userID); err == nil {
-		t.Fatal("database accepted a second active foreign account in the same currency")
+		t.Fatal("database accepted a duplicate foreign account for the same bank and currency")
 	}
 
 	if _, err := database.Exec(context.Background(), "UPDATE users SET subscription_tier='premium' WHERE id=$1", userID); err != nil {
@@ -109,7 +120,7 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 	}
 	for _, currency := range []string{"EUR", "JPY", "CNY"} {
 		response := savingsAccountCreateRequest(t, database, token, accountPayload{
-			Name: currency, Type: "bank", StructureType: "foreign", Currency: currency, InitialBalance: "0",
+			Name: currency, BankName: map[string]string{"EUR":"Сбербанк","JPY":"Альфа-Банк","CNY":"ВТБ"}[currency], Type: "bank", StructureType: "foreign", Currency: currency, InitialBalance: "0",
 		})
 		if response.Code != http.StatusCreated {
 			t.Fatalf("Premium user could not create %s account: status %d, body %s", currency, response.Code, response.Body.String())
