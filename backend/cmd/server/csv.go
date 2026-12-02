@@ -803,6 +803,7 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		} else if lookupErr != pgx.ErrNoRows {
 			return fmt.Errorf("Не удалось найти банковский счёт")
 		} else if create {
+			if structure == "credit" { return fmt.Errorf("Кредитный счёт %q не найден по названию и банку. Сначала создайте кредитный продукт в разделе «Счета», затем повторите импорт", row.AccountName) }
 			var subscriptionTier string
 			if err := database.QueryRow(ctx, "SELECT subscription_tier FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&subscriptionTier); err != nil {
 				return fmt.Errorf("Не удалось определить тариф для импорта счетов")
