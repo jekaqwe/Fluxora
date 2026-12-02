@@ -742,6 +742,7 @@ type csvImportDB interface {
 }
 
 func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow, create bool) error {
+	if strings.EqualFold(strings.TrimSpace(row.Currency), "JPY") { return fmt.Errorf("Валюта JPY больше не поддерживается") }
 	var structure, currency string
 	if row.AccountID > 0 {
 		err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL", row.AccountID, userID).Scan(&structure, &currency)
