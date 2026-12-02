@@ -131,6 +131,7 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
    r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
    var input productPayload
    if err := json.NewDecoder(r.Body).Decode(&input); err != nil { http.Error(w, `{"error":"Некорректные данные"}`, http.StatusBadRequest); return }
+   if input.Type == "credit_card" { http.Error(w, `{"error":"Кредитная карта теперь создаётся как отдельный кредитный счёт"}`, http.StatusBadRequest); return }
    if message := validateProduct(&input); message != "" { http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return }
    tx, err := database.Begin(r.Context())
    if err != nil { http.Error(w, `{"error":"Не удалось начать создание продукта"}`, http.StatusInternalServerError); return }
