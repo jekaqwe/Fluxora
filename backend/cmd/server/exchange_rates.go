@@ -8,23 +8,30 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var cbrDailyRatesURL = "https://www.cbr.ru/scripts/XML_daily.asp"
+var cbrDailyRatesURL = "https://www.cbr-xml-daily.ru/daily_json.js"
 
-type cbrDailyRates struct {
-	XMLName xml.Name       `xml:"ValCurs"`
-	Date    string         `xml:"Date,attr"`
-	Valutes []cbrDailyRate `xml:"Valute"`
+var cbrRatesCacheMu sync.Mutex
+var cbrRatesCache = struct {
+	url string
+	fetchedAt time.Time
+	rates map[string]string
+	date string
+}{}
+
+type cbrDailyJSON struct {
+	Date   string                    `json:"Date"`
+	Valute map[string]cbrJSONRate    `json:"Valute"`
 }
 
-type cbrDailyRate struct {
-	CharCode string `xml:"CharCode"`
-	Nominal  string `xml:"Nominal"`
-	Value    string `xml:"Value"`
+type cbrJSONRate struct {
+	Nominal json.Number `json:"Nominal"`
+	Value   json.Number `json:"Value"`
 }
 
 type exchangeRateResponse struct {
@@ -44,7 +51,7 @@ func normalizeDecimal(value string) string {
 
 func supportedExchangeCurrency(currency string) bool {
 	switch currency {
-	case "USD", "EUR", "JPY", "CNY":
+	case "USD", "EUR", "CNY":
 		return true
 	default:
 		return false
@@ -56,30 +63,6 @@ func supportedExchangeUnit(currency string) bool {
 }
 
 func getCBRExchangeRates(ctx context.Context, currencies ...string) (map[string]string, string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, cbrDailyRatesURL, nil)
-	if err != nil {
-		return nil, "", err
-	}
-	request.Header.Set("Accept", "application/xml, text/xml")
-	client := &http.Client{Timeout: 8 * time.Second}
-	response, err := client.Do(request)
-	if err != nil {
-		return nil, "", fmt.Errorf("не удалось получить курс Банка России: %w", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("Банк России вернул HTTP %d", response.StatusCode)
-	}
-
-	var document cbrDailyRates
-	if err := xml.NewDecoder(response.Body).Decode(&document); err != nil {
-		return nil, "", fmt.Errorf("не удалось прочитать курс Банка России: %w", err)
-	}
-	rateDate, err := time.Parse("02.01.2006", document.Date)
-	if err != nil {
-		return nil, "", fmt.Errorf("Банк России вернул некорректную дату курса")
-	}
-
 	wanted := make(map[string]bool, len(currencies))
 	for _, currency := range currencies {
 		currency = strings.ToUpper(strings.TrimSpace(currency))
@@ -88,28 +71,78 @@ func getCBRExchangeRates(ctx context.Context, currencies ...string) (map[string]
 		}
 		wanted[currency] = true
 	}
-	rates := make(map[string]string, len(wanted))
-	for _, item := range document.Valutes {
-		if !wanted[item.CharCode] {
+
+	// Daily official rates change once per business day. Cache the complete
+	// published snapshot for one hour and reuse it for all currency pairs.
+	cbrRatesCacheMu.Lock()
+	defer cbrRatesCacheMu.Unlock()
+	if cbrRatesCache.url == cbrDailyRatesURL &&
+		time.Since(cbrRatesCache.fetchedAt) < time.Hour &&
+		len(cbrRatesCache.rates) > 0 {
+		return selectCBRRates(cbrRatesCache.rates, cbrRatesCache.date, wanted)
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, cbrDailyRatesURL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("User-Agent", "Fluxora/1.0")
+	client := &http.Client{Timeout: 12 * time.Second}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, "", fmt.Errorf("не удалось получить курсы валютного сервиса: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("сервис курсов валют вернул HTTP %d", response.StatusCode)
+	}
+
+	decoder := json.NewDecoder(response.Body)
+	decoder.UseNumber()
+	var document cbrDailyJSON
+	if err := decoder.Decode(&document); err != nil {
+		return nil, "", fmt.Errorf("не удалось прочитать JSON курсов валют: %w", err)
+	}
+	publishedAt, err := time.Parse(time.RFC3339, document.Date)
+	if err != nil {
+		return nil, "", fmt.Errorf("сервис курсов вернул некорректную дату публикации")
+	}
+
+	allRates := make(map[string]string, len(document.Valute))
+	for code, item := range document.Valute {
+		value, ok := new(big.Rat).SetString(normalizeDecimal(item.Value.String()))
+		if !ok {
 			continue
 		}
-		value, ok := new(big.Rat).SetString(normalizeDecimal(item.Value))
-		if !ok {
-			return nil, "", fmt.Errorf("некорректное значение курса %s", item.CharCode)
-		}
-		nominal, ok := new(big.Rat).SetString(normalizeDecimal(item.Nominal))
+		nominal, ok := new(big.Rat).SetString(normalizeDecimal(item.Nominal.String()))
 		if !ok || nominal.Sign() <= 0 {
-			return nil, "", fmt.Errorf("некорректный номинал валюты %s", item.CharCode)
+			continue
 		}
 		value.Quo(value, nominal)
-		rates[item.CharCode] = value.FloatString(10)
+		allRates[code] = value.FloatString(10)
 	}
+	if len(allRates) == 0 {
+		return nil, "", fmt.Errorf("сервис курсов вернул пустой набор валют")
+	}
+	rateDate := publishedAt.Format("2006-01-02")
+	cbrRatesCache.url = cbrDailyRatesURL
+	cbrRatesCache.fetchedAt = time.Now()
+	cbrRatesCache.rates = allRates
+	cbrRatesCache.date = rateDate
+	return selectCBRRates(allRates, rateDate, wanted)
+}
+
+func selectCBRRates(allRates map[string]string, rateDate string, wanted map[string]bool) (map[string]string, string, error) {
+	rates := make(map[string]string, len(wanted))
 	for currency := range wanted {
-		if _, ok := rates[currency]; !ok {
-			return nil, "", fmt.Errorf("курс %s отсутствует в публикации Банка России", currency)
+		rate, ok := allRates[currency]
+		if !ok {
+			return nil, "", fmt.Errorf("курс %s отсутствует в опубликованном наборе", currency)
 		}
+		rates[currency] = rate
 	}
-	return rates, rateDate.Format("2006-01-02"), nil
+	return rates, rateDate, nil
 }
 
 func getCBRExchangeRate(ctx context.Context, currency string) (exchangeRateResponse, error) {
@@ -122,7 +155,7 @@ func getCBRExchangeRate(ctx context.Context, currency string) (exchangeRateRespo
 		return exchangeRateResponse{}, err
 	}
 	return exchangeRateResponse{
-		Currency: currency, Rate: rates[currency], RateDate: rateDate, Source: "Банк России",
+		Currency: currency, Rate: rates[currency], RateDate: rateDate, Source: "Официальные курсы Банка России · cbr-xml-daily.ru",
 		SourceCurrency: currency, DestinationCurrency: "RUB",
 		SourceRateRUB: rates[currency], DestinationRateRUB: "1.0000000000",
 	}, nil
