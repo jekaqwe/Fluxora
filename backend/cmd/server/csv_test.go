@@ -38,10 +38,13 @@ func TestParseImportCSVAutomaticallyMapsCommonRussianBankColumns(t *testing.T) {
 	}
 }
 
-func TestParseImportCSVRequiresAllColumns(t *testing.T) {
-	_, err := parseImportCSV([]byte("date,title,type,amount\n"))
-	if err == nil {
-		t.Fatal("expected missing-column error")
+func TestParseImportCSVDefaultsMissingCategory(t *testing.T) {
+	rows, err := parseImportCSV([]byte("date,title,type,amount\n"))
+	if err != nil {
+		t.Fatalf("missing category should be inferred safely: %v", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("expected no data rows, got %d", len(rows))
 	}
 }
 
