@@ -721,9 +721,6 @@ func validateImportRow(row *importCSVRow) {
 		if row.SourceAmount != "" && normalizeCSVAmount(row.SourceAmount) != normalizeCSVAmount(row.Amount) {
 			row.Errors = append(row.Errors, "Сумма операции не совпадает с исходной суммой обмена")
 		}
-		if row.SourceCurrency == "JPY" && csvHasNonZeroFraction(row.SourceAmount) {
-			row.Errors = append(row.Errors, "Исходная сумма в JPY должна быть целой")
-		}
 		if _, err := parseImportDate(row.ExchangeRateDate); err != nil {
 			row.Errors = append(row.Errors, "Некорректная дата курса")
 		}
@@ -838,9 +835,6 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 				initialBalance = "0"
 			}
 			if initialBalance == "" { initialBalance = "0" }
-			if currency == "JPY" && hasNonZeroFraction(initialBalance) {
-				return fmt.Errorf("Для счёта в JPY начальный баланс должен быть целым числом")
-			}
 			accountType := "bank"
 			if structure == "savings" { accountType = "savings" }
 			if err := database.QueryRow(ctx, `
@@ -852,11 +846,9 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			}
 		}
 	}
+	if currency == "JPY" { return fmt.Errorf("Валюта JPY больше не поддерживается") }
 	row.AccountStructure = structure
 	row.Currency = currency
-	if currency == "JPY" && hasNonZeroFraction(row.Amount) {
-		return fmt.Errorf("Операции со счётом в JPY должны иметь целую сумму")
-	}
 	if create {
 		var lockedAccountID int64
 		if err := database.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL FOR UPDATE", row.AccountID, userID).Scan(&lockedAccountID); err != nil {
