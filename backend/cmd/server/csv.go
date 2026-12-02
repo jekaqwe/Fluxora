@@ -24,6 +24,8 @@ var csvExchangeRatePattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,17})(?:\.[0-
 
 const (
 	csvTinkoffTypeMapping = "__tinkoff_type_from_amount__"
+	csvAmountTypeMapping = "__csv_type_from_signed_amount__"
+	csvDefaultCategoryValue = "__csv_default_category__"
 	csvTinkoffAccountAuto = "__tinkoff_account_auto__"
 	csvTinkoffAccountPrefix = "__tinkoff_account_id__:"
 	csvTinkoffProductPrefix = "__tinkoff_product_id__:"
@@ -162,21 +164,21 @@ func csvSuggestedMapping(headers []string) map[string]string {
 	}
 
 	aliases := map[string][]string{
-		"date":              {"date", "operationdate", "дата", "датаоперации"},
-		"title":             {"title", "name", "description", "название", "наименование", "описание"},
-		"type":              {"type", "kind", "operationtype", "тип", "видоперации"},
-		"amount":            {"amount", "sum", "value", "сумма", "значение"},
-		"category":          {"category", "категория"},
+		"date":              {"date", "operationdate", "transactiondate", "postingdate", "valuedate", "дата", "датаоперации", "датапроводки", "дататранзакции", "датасовершенияоперации", "датаоперации"},
+		"title":             {"title", "name", "description", "details", "operationdescription", "paymentpurpose", "назначениеплатежа", "назначение", "деталиоперации", "описаниеоперации", "название", "наименование", "описание", "получатель", "отправитель"},
+		"type":              {"type", "kind", "operationtype", "transactiontype", "тип", "видоперации", "типоперации", "операция", "приходрасход"},
+		"amount":            {"amount", "sum", "value", "operationamount", "transactionamount", "amountinaccountcurrency", "сумма", "значение", "суммаоперации", "сумматранзакции", "суммаввалютесчета", "суммаввалютесчета", "суммаоперацииввалютесчета", "суммаввалютекарты", "суммапроводки", "сумма(руб.)", "сумма(руб)", "сумма,руб."},
+		"category":          {"category", "категория", "категорияоперации", "категорияпоумолчанию", "типоперации"},
 		"accountId":         {"accountid", "account", "счет", "счёт", "счетid", "счётid", "основнойсчет"},
 		"productId":         {"productid", "product", "продукт", "продуктid", "карта", "картаid"},
 		"transferAccountId": {"transferaccountid", "transferaccount", "счетперевода", "счётперевода", "счетполучения", "счётполучения"},
 		"transferProductId": {"transferproductid", "transferproduct", "продуктполучения", "картаполучения"},
-		"comment": {"comment", "note", "комментарий", "примечание"},
+		"comment": {"comment", "note", "memo", "message", "комментарий", "примечание", "сообщение", "назначениеплатежа"},
 		"bankName": {"bank", "bankname", "банк", "названиебанка"},
-		"externalAccountKey": {"externalaccountkey", "accountnumber", "счетномер", "счётномер", "номерсчета", "номерсчета"},
-		"accountName": {"accountname", "счетназвание", "счётназвание", "имясчета", "названиесчета", "названиесчёта"},
+		"externalAccountKey": {"externalaccountkey", "accountnumber", "cardnumber", "счетномер", "счётномер", "номерсчета", "номерсчета", "номеркарты", "маскированнаякарта", "карта"},
+		"accountName": {"accountname", "счетназвание", "счётназвание", "имясчета", "названиесчета", "названиесчёта", "счет", "счёт", "названиесчета", "продукт"},
 		"accountStructure": {"accountstructure", "accounttype", "structuretype", "типсчета", "типсчёта", "структурасчета", "структурасчёта"},
-		"currency": {"currency", "accountcurrency", "валюта", "валюта счета", "валюта счёта"},
+		"currency": {"currency", "accountcurrency", "operationcurrency", "валюта", "валюта счета", "валюта счёта", "валютаоперации", "валютакарты", "кодвалюты"},
 		"initialBalance": {"initialbalance", "openingbalance", "начальныйбаланс", "остатокначало"},
 		"productName": {"productname", "cardname", "названиепродукта", "названиекарты"},
 		"productType": {"producttype", "cardtype", "типпродукта", "типкарты"},
@@ -217,6 +219,14 @@ func csvSuggestedMapping(headers []string) map[string]string {
 				break
 			}
 		}
+	}
+	// Bank statements often encode the direction in the sign and omit a
+	// dedicated category. Resolve those common cases without asking the user.
+	if result["type"] == "" && result["amount"] != "" {
+		result["type"] = csvAmountTypeMapping
+	}
+	if result["category"] == "" && result["amount"] != "" {
+		result["category"] = csvDefaultCategoryValue
 	}
 	return result
 }
@@ -318,7 +328,11 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			}
 			continue
 		}
-		if field == "type" && tinkoff && source == csvTinkoffTypeMapping {
+		if field == "type" && ((tinkoff && source == csvTinkoffTypeMapping) || source == csvAmountTypeMapping) {
+			special[field] = source
+			continue
+		}
+		if field == "category" && source == csvDefaultCategoryValue {
 			special[field] = source
 			continue
 		}
@@ -433,6 +447,13 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		amount := normalizeImportAmount(amountRaw, tinkoff)
 		dateValue := value("date")
 		kind := value("type")
+		if special["type"] == csvAmountTypeMapping {
+			if strings.HasPrefix(strings.TrimSpace(amountRaw), "-") {
+				kind = "expense"
+			} else {
+				kind = "income"
+			}
+		}
 		if tinkoff {
 			if strings.HasPrefix(strings.TrimSpace(amountRaw), "-") {
 				kind = "expense"
@@ -496,9 +517,13 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		if len(rows) >= 5000 {
 			return nil, skipped, fmt.Errorf("Файл содержит больше 5000 строк")
 		}
+		categoryValue := value("category")
+		if special["category"] == csvDefaultCategoryValue || strings.TrimSpace(categoryValue) == "" {
+			categoryValue = "Без категории"
+		}
 		rows = append(rows, importCSVRow{
 			Date: dateValue, Title: value("title"), Type: kind, Amount: amount,
-			Category: value("category"), AccountID: accountID, TransferAccountID: transferID,
+			Category: categoryValue, AccountID: accountID, TransferAccountID: transferID,
 			ProductID: productID, TransferProductID: transferProductID, Comment: value("comment"),
 			BankFee: func() string { v := normalizeImportAmount(value("bankFee"), false); if v == "" { return "0" }; return v }(), SourceAmount: normalizeImportAmount(value("sourceAmount"), false), DestinationAmount: normalizeImportAmount(value("destinationAmount"), false), ExchangeRate: normalizeImportAmount(value("exchangeRate"), false), ExchangeSourceRateRUB: normalizeImportAmount(value("exchangeSourceRateRUB"), false), ExchangeDestinationRateRUB: normalizeImportAmount(value("exchangeDestinationRateRUB"), false), SourceCurrency: strings.ToUpper(value("sourceCurrency")), DestinationCurrency: strings.ToUpper(value("destinationCurrency")), ExchangeRateDate: value("exchangeRateDate"),
 			BankName: bankName, ExternalAccountKey: externalAccountKey, AccountName: accountName,
@@ -590,6 +615,10 @@ func parseImportDate(value string) (time.Time, error) {
 		"02.01.2006 15:04:05",
 		"02.01.2006",
 		"2006-01-02 15:04:05",
+		"02.01.2006 15:04",
+		"02/01/2006",
+		"01/02/2006",
+		"2006/01/02",
 		time.RFC3339,
 	}
 	for _, layout := range layouts {
