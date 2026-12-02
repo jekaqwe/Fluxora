@@ -118,6 +118,10 @@ function Auth({ onLogin }: { onLogin: () => void }) {
   };
   return (
   useEffect(() => {
+    if (verificationOpen) window.setTimeout(() => codeInputs.current[0]?.focus(), 50);
+  }, [verificationOpen]);
+
+  useEffect(() => {
     if (!verificationOpen || !/^\d{6}$/.test(verificationCode) || verificationRequestStarted.current) return;
     verificationRequestStarted.current = true;
     setIsVerifying(true);
