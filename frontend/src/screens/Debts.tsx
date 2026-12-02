@@ -12,6 +12,7 @@ import "./Pure.css";
 
 type Account = { id: number; name: string; structureType: string; currency: string; status: string };
 type Product = { id: number; name: string; type: string };
+type CreditProduct = { id:number; accountId:number; debtId:number; productType:string; bankName:string; principal:string; debt:string; monthlyPayment:string; overdueAmount:string; penaltyAmount:string; interestAmount:string; paidAmount:string };
 type Debt = {
   id: number;
   name: string;
@@ -60,6 +61,8 @@ const today = () => {
 function Debts() {
   const [debts, setDebts] = useState<Debt[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [creditProducts,setCreditProducts]=useState<CreditProduct[]>([]);
+  const [paymentMethod,setPaymentMethod]=useState<"account"|"cash_atm">("account");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -81,13 +84,11 @@ function Debts() {
 
   const load = async () => {
     try {
-      const [d, a] = await Promise.all([
-        fetch("/api/debts"),
-        fetch("/api/accounts"),
-      ]);
-      const [debtData, accountData] = await Promise.all([d.json(), a.json()]);
-      if (!d.ok || !a.ok) throw new Error("Не удалось загрузить долги и счета");
+      const [d, a, cp] = await Promise.all([fetch("/api/debts"),fetch("/api/accounts"),fetch("/api/credit-products")]);
+      const [debtData, accountData, creditData] = await Promise.all([d.json(),a.json(),cp.json()]);
+      if (!d.ok || !a.ok || !cp.ok) throw new Error("Не удалось загрузить долги, счета и кредитные продукты");
       setDebts(debtData);
+      setCreditProducts(creditData);
       const eligibleAccounts = (accountData as Account[]).filter(
         (account) =>
           account.status === "active" &&
@@ -149,8 +150,9 @@ function Debts() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           amount: paymentAmount.replace(",", "."),
-          accountId: Number(paymentAccountId),
+          accountId: paymentMethod === "cash_atm" ? 0 : Number(paymentAccountId),
           productId: Number(paymentProductId || 0),
+          paymentMethod,
           date: paymentDate,
           comment: "",
           idempotencyKey: paymentKey,
@@ -377,6 +379,7 @@ function Debts() {
                 <span>Изначальная сумма</span>
                 <strong>{money(debt.initialAmount)}</strong>
               </div>
+              {creditProducts.filter((credit)=>credit.debtId===debt.id).map((credit)=><div key={credit.id} className="credit-debt-details"><strong>{credit.bankName} · {credit.productType}</strong><small>Ежемесячный платёж: {money(credit.monthlyPayment)} · Выплачено: {money(credit.paidAmount)}</small><small>Просрочки: {money(credit.overdueAmount)} · Неустойки: {money(credit.penaltyAmount)} · Проценты: {money(credit.interestAmount)}</small></div>)}
               <div className="legend-row" style={{ marginTop: 8 }}>
                 <span>Срок</span>
                 <strong>{debt.dueDate || "Не задан"}</strong>
@@ -400,6 +403,7 @@ function Debts() {
                   }
                   onClick={() => {
                     setPaymentDebtId(debt.id);
+                    setPaymentMethod("account");
                     setPaymentKey(crypto.randomUUID());
                     const selected = accounts.find((account) => account.id === Number(paymentAccountId));
                     if (selected?.structureType === "ordinary") {
@@ -440,6 +444,7 @@ function Debts() {
               </div>
               {paymentDebtId === debt.id && (
                 <div style={{ marginTop: 12 }}>
+                  {creditProducts.some((credit)=>credit.debtId===debt.id && credit.productType==="cash_loan") && <label className="form-label">Способ погашения<select className="pure-select" value={paymentMethod} onChange={(e)=>setPaymentMethod(e.target.value as "account"|"cash_atm")}><option value="account">С банковского счёта</option><option value="cash_atm">ATM · Пополнение наличными</option></select></label>}
                   <label className="form-label">
                     Сумма платежа
                     <input
@@ -502,8 +507,7 @@ function Debts() {
                     <button
                       className="pure-button"
                       disabled={
-                        !paymentAccountId ||
-                        (accounts.find((account) => account.id === Number(paymentAccountId))?.structureType === "ordinary" && !paymentProductId) ||
+                        (paymentMethod !== "cash_atm" && (!paymentAccountId || (accounts.find((account) => account.id === Number(paymentAccountId))?.structureType === "ordinary" && !paymentProductId))) ||
                         !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(
                           paymentAmount,
                         ) ||
