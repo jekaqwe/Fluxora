@@ -64,7 +64,7 @@ func debtsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool
 	}
 	switch r.Method {
 	case http.MethodGet:
-		rows, err := database.Query(r.Context(), `SELECT d.id,d.name,d.direction,d.initial_amount::text,(d.initial_amount-COALESCE(SUM(p.amount),0))::text,d.due_date::text,d.comment,d.status,d.created_at FROM debts d LEFT JOIN debt_payments p ON p.debt_id=d.id AND p.user_id=d.user_id WHERE d.user_id=$1 AND (NOT EXISTS(SELECT 1 FROM credit_products cp WHERE cp.debt_id=d.id AND cp.user_id=d.user_id) OR EXISTS(SELECT 1 FROM credit_products cp JOIN accounts a ON a.id=cp.account_id AND a.user_id=cp.user_id WHERE cp.debt_id=d.id AND cp.user_id=d.user_id AND a.deleted_at IS NULL)) GROUP BY d.id ORDER BY d.created_at DESC,d.id DESC`, userID)
+		rows, err := database.Query(r.Context(), `SELECT d.id,d.name,d.direction,COALESCE(cp.principal,d.initial_amount)::text,(d.initial_amount-COALESCE(SUM(p.amount),0))::text,d.due_date::text,d.comment,d.status,d.created_at FROM debts d LEFT JOIN credit_products cp ON cp.debt_id=d.id AND cp.user_id=d.user_id LEFT JOIN debt_payments p ON p.debt_id=d.id AND p.user_id=d.user_id WHERE d.user_id=$1 AND (cp.id IS NULL OR EXISTS(SELECT 1 FROM accounts a WHERE a.id=cp.account_id AND a.user_id=cp.user_id AND a.deleted_at IS NULL)) GROUP BY d.id,cp.principal ORDER BY d.created_at DESC,d.id DESC`, userID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось загрузить долги"}`, 500)
 			return
