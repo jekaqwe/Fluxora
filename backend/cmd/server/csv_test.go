@@ -19,6 +19,25 @@ func TestParseImportCSV(t *testing.T) {
 	}
 }
 
+func TestParseImportCSVAutomaticallyMapsCommonRussianBankColumns(t *testing.T) {
+	data := []byte("Дата операции;Описание операции;Сумма операции;Валюта;\n" +
+		"24.11.2026 10:30;Покупка в магазине;-250,50;RUB;\n" +
+		"25.11.2026 11:00;Зачисление зарплаты;125000,00;RUB;\n")
+	rows, err := parseImportCSV(data)
+	if err != nil {
+		t.Fatalf("automatic bank CSV mapping failed: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 rows, got %d", len(rows))
+	}
+	if rows[0].Type != "expense" || rows[0].Amount != "250.50" || rows[0].Category != "Без категории" {
+		t.Fatalf("unexpected expense row: %#v", rows[0])
+	}
+	if rows[1].Type != "income" || rows[1].Amount != "125000.00" || rows[1].Category != "Без категории" {
+		t.Fatalf("unexpected income row: %#v", rows[1])
+	}
+}
+
 func TestParseImportCSVRequiresAllColumns(t *testing.T) {
 	_, err := parseImportCSV([]byte("date,title,type,amount\n"))
 	if err == nil {
