@@ -27,6 +27,7 @@ import Profile from "./screens/Profile";
 import Settings from "./screens/Settings";
 import Report from "./screens/Report";
 import Auth from "./screens/Auth";
+import { ConfirmPopover } from "./screens/ui";
 import logo from "./assets/fluxora-logo.png";
 import "./App.css";
 
@@ -65,6 +66,7 @@ function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
 
   useEffect(() => {
     localStorage.setItem("fluxora_current_page", currentPage);
@@ -231,13 +233,25 @@ function App() {
             className="sidebar-link sidebar-logout"
             title="Выход"
             aria-label="Выход"
-            onClick={handleLogout}
+            onClick={() => setShowLogoutConfirmation(true)}
           >
             <LogOut size={19} />
             <span>Выход</span>
           </button>
         </div>
       </aside>
+      {showLogoutConfirmation && (
+        <ConfirmPopover
+          title="Выйти из аккаунта?"
+          message="Вы действительно хотите завершить текущий сеанс Fluxora?"
+          confirmLabel="Выйти"
+          onCancel={() => setShowLogoutConfirmation(false)}
+          onConfirm={() => {
+            setShowLogoutConfirmation(false);
+            void handleLogout();
+          }}
+        />
+      )}
       <main className="app-main">
         <div className="mobile-top-spacer" />
         {page}
