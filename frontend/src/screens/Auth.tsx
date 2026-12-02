@@ -118,7 +118,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
   };
   return (
   useEffect(() => {
-    if (!verificationOpen || !/^\\d{6}$/.test(verificationCode) || verificationRequestStarted.current) return;
+    if (!verificationOpen || !/^\d{6}$/.test(verificationCode) || verificationRequestStarted.current) return;
     verificationRequestStarted.current = true;
     setIsVerifying(true);
     setVerificationError("");
@@ -146,7 +146,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
   }, [verificationCode, verificationEmail, verificationOpen]);
 
   const updateVerificationDigit = (index: number, rawValue: string) => {
-    const digits = rawValue.replace(/\\D/g, "");
+    const digits = rawValue.replace(/\D/g, "");
     if (!digits) {
       setVerificationCode((current) => current.slice(0, index) + current.slice(index + 1));
       return;
@@ -159,7 +159,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
 
   const handleCodePaste = (event: ClipboardEvent<HTMLDivElement>) => {
     event.preventDefault();
-    const digits = event.clipboardData.getData("text").replace(/\\D/g, "").slice(0, 6);
+    const digits = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
     if (!digits) return;
     setVerificationCode(digits);
     codeInputs.current[Math.min(digits.length - 1, 5)]?.focus();
