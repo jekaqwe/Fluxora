@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestCalculateExchangeDestination(t *testing.T) {
@@ -116,17 +117,17 @@ func TestGetCBRExchangeSnapshotFetchesOneConsistentRateSet(t *testing.T) {
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
-		w.Header().Set("Content-Type", "application/xml")
-		fmt.Fprint(w, `<ValCurs Date="01.12.2026">
-			<Valute><CharCode>USD</CharCode><Nominal>1</Nominal><Value>90,00</Value></Valute>
-			<Valute><CharCode>EUR</CharCode><Nominal>1</Nominal><Value>100,00</Value></Valute>
-			<Valute><CharCode>JPY</CharCode><Nominal>100</Nominal><Value>55,00</Value></Valute>
-		</ValCurs>`)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"Date":"2026-12-01T00:00:00+03:00","Valute":{"USD":{"Nominal":1,"Value":90.00},"EUR":{"Nominal":1,"Value":100.00}}}`)
 	}))
 	defer server.Close()
 	previousURL := cbrDailyRatesURL
+	cbrRatesCacheMu.Lock()
+	previousCache := cbrRatesCache
+	cbrRatesCache = struct { url string; fetchedAt time.Time; rates map[string]string; date string }{}
+	cbrRatesCacheMu.Unlock()
 	cbrDailyRatesURL = server.URL
-	defer func() { cbrDailyRatesURL = previousURL }()
+	defer func() { cbrDailyRatesURL = previousURL; cbrRatesCacheMu.Lock(); cbrRatesCache = previousCache; cbrRatesCacheMu.Unlock() }()
 
 	snapshot, err := getCBRExchangeSnapshot(context.Background(), "USD", "EUR")
 	if err != nil {
