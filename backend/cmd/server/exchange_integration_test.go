@@ -719,7 +719,7 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	assertExchangeDecimal(t, rubProductBalance, "50000")
 	assertExchangeDecimal(t, usdBalance, "2618.75")
 
-	// Changing the currency pair must fetch a fresh official rate.
+	// Currency-pair changes reuse the cached daily snapshot for a consistent rate set.
 	switchPair := transactionPayload{
 		Title: "USD to RUB pair switch", Type: "exchange", Amount: "100", BankFee: "500",
 		Category: "Exchange", Date: operationDate, AccountID: usdAccountID,
@@ -733,10 +733,10 @@ func TestExchangeAPIIntegration(t *testing.T) {
 	if err := json.Unmarshal(pairUpdated.Body.Bytes(), &switched); err != nil {
 		t.Fatal(err)
 	}
-	assertExchangeDecimal(t, switched.ExchangeRate, "90")
-	assertExchangeDecimal(t, switched.DestinationAmount, "8500")
+	assertExchangeDecimal(t, switched.ExchangeRate, "80")
+	assertExchangeDecimal(t, switched.DestinationAmount, "7500")
 	_, rubProductBalance, usdBalance = exchangeIntegrationBalances(t, database, token, rubAccountID, rubProductID, usdAccountID)
-	assertExchangeDecimal(t, rubProductBalance, "108500")
+	assertExchangeDecimal(t, rubProductBalance, "107500")
 	assertExchangeDecimal(t, usdBalance, "1900")
 
 	deleted := exchangeIntegrationRequest(t, database, token, http.MethodDelete, fmt.Sprintf("/api/transactions/%d", first.ID), nil)
