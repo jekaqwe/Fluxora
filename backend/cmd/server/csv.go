@@ -444,7 +444,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		}
 
 		amountRaw := value("amount")
-		amount := normalizeImportAmount(amountRaw, tinkoff || special["type"] == csvAmountTypeMapping)
+		amount := normalizeImportAmount(amountRaw, true)
 		dateValue := value("date")
 		kind := value("type")
 		if special["type"] == csvAmountTypeMapping {
@@ -454,12 +454,14 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 				kind = "income"
 			}
 		}
-		if tinkoff {
+		if tinkoff || special["type"] == csvAmountTypeMapping {
 			if strings.HasPrefix(strings.TrimSpace(amountRaw), "-") {
 				kind = "expense"
 			} else {
 				kind = "income"
 			}
+		} else {
+			kind = normalizeCSVOperationType(kind, amountRaw)
 		}
 
 		accountID := int64(0)
@@ -606,6 +608,32 @@ func normalizeImportAmount(value string, absolute bool) string {
 		value = strings.TrimPrefix(value, "+")
 	}
 	return value
+}
+
+func normalizeCSVOperationType(value, amountRaw string) string {
+	normalized := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(value, "ё", "е")))
+	switch normalized {
+	case "income", "приход", "поступление", "зачисление", "пополнение", "доход", "возврат", "возврат покупки":
+		return "income"
+	case "expense", "расход", "списание", "покупка", "оплата", "платеж", "платёж":
+		return "expense"
+	case "transfer", "перевод", "перевод между счетами":
+		if strings.HasPrefix(strings.TrimSpace(amountRaw), "-") {
+			return "expense"
+		}
+		return "income"
+	case "debit":
+		return "expense"
+	case "credit":
+		return "income"
+	case "income", "expense":
+		return normalized
+	default:
+		if strings.HasPrefix(strings.TrimSpace(amountRaw), "-") {
+			return "expense"
+		}
+		return "income"
+	}
 }
 
 func parseImportDate(value string) (time.Time, error) {
