@@ -74,7 +74,7 @@ const moneyInCurrency = (value: string, currency: string) => {
   const formattedFraction = precision === 0 ? "" : "," + (fraction + "00").slice(0, 2);
   return `${negative ? "−" : ""}${formattedWhole}${formattedFraction} ${currency}`;
 };
-const cashCurrencyOrder = ["RUB", "USD", "EUR", "JPY", "CNY"] as const;
+const cashCurrencyOrder = ["RUB", "USD", "EUR", "CNY"] as const;
 const moneyByCurrency = (values: Record<string, string> | undefined) => {
   const entries = Object.entries(values || {});
   return entries.length
