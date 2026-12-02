@@ -374,13 +374,15 @@ function Accounts() {
   const cashHistoryPageSize = 20;
   const cashHistoryPageCount = Math.max(1, Math.ceil(cashMovements.length / cashHistoryPageSize));
   const visibleCashMovements = cashMovements.slice(cashHistoryPage * cashHistoryPageSize, (cashHistoryPage + 1) * cashHistoryPageSize);
-  const accountFormInvalid = saving ||
+  const accountFormInvalid =
+    saving ||
     (bankName.trim() !== "" && !isSupportedBank(bankName)) ||
-    (structureType === "credit"
-      ? !isSupportedBank(bankName) || !isValidAmount(creditPrincipal) ||
-        (creditExisting && !isValidAmount(creditInitialDebt)) || !isValidAmount(creditMonthlyPayment)
-      : !name.trim() || (structureType !== "ordinary" &&
-        (!isValidAmount(balance) || (currency === "JPY" && hasNonZeroFraction(balance))));
+    (structureType === "credit" &&
+      (!isSupportedBank(bankName) || !isValidAmount(creditPrincipal) ||
+        (creditExisting && !isValidAmount(creditInitialDebt)) || !isValidAmount(creditMonthlyPayment))) ||
+    (structureType !== "credit" &&
+      (!name.trim() || (structureType !== "ordinary" &&
+        (!isValidAmount(balance) || (currency === "JPY" && hasNonZeroFraction(balance))))));
 
   return (
     <div className="pure-page" style={{ padding: 16 }}>
