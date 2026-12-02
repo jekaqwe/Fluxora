@@ -3,7 +3,7 @@ import { WalletCards, Plus, CreditCard, Pencil, Trash2 } from "lucide-react";
 import { ConfirmPopover, PageHeading, Panel } from "./ui";
 import "./Pure.css";
 
-type StructureType = "ordinary" | "savings" | "foreign";
+type StructureType = "ordinary" | "savings" | "foreign" | "credit";
 type Currency = "RUB" | "USD" | "EUR" | "JPY" | "CNY";
 type Account = {
   id: number;
@@ -20,6 +20,7 @@ type Account = {
   createdAt: string;
 };
 type CashMovement = { id: number; type: "withdrawal" | "deposit"; accountId?: number; productId?: number; amount: string; date: string; title: string };
+type CreditProduct = { id:number; accountId:number; debtId:number; productType:string; bankName:string; principal:string; debt:string; monthlyPayment:string; overdueAmount:string; penaltyAmount:string; interestAmount:string; paidAmount:string };
 type Product = {
   id: number;
   accountId: number;
@@ -38,6 +39,7 @@ const structureLabels: Record<StructureType, string> = {
   ordinary: "Обычный счёт",
   savings: "Накопительный счёт",
   foreign: "Иностранный счёт",
+  credit: "Кредитный счёт",
 };
 const currencyOptions: Currency[] = ["RUB", "USD", "EUR", "JPY", "CNY"];
 const hasNonZeroFraction = (value: string) => /[1-9]/.test(value.replace(",", ".").split(".")[1] || "");
@@ -59,6 +61,14 @@ const formatMoney = (value: string, currency: Currency = "RUB") => formatCents(p
 function Accounts() {
   const [items, setItems] = useState<Account[]>([]);
   const [products, setProducts] = useState<Record<number, Product[]>>({});
+  const [creditProducts, setCreditProducts] = useState<CreditProduct[]>([]);
+  const [creditProductType,setCreditProductType]=useState("cash_loan");
+  const [creditPrincipal,setCreditPrincipal]=useState("0");
+  const [creditDebt,setCreditDebt]=useState("0");
+  const [creditMonthlyPayment,setCreditMonthlyPayment]=useState("0");
+  const [creditOverdue,setCreditOverdue]=useState("0");
+  const [creditPenalty,setCreditPenalty]=useState("0");
+  const [creditInterest,setCreditInterest]=useState("0");
   const [cashBalance, setCashBalance] = useState("0");
   const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
   const [cashType, setCashType] = useState<"withdrawal" | "deposit">("withdrawal");
@@ -98,6 +108,9 @@ function Accounts() {
       if (!response.ok) throw new Error("Не удалось загрузить счета");
       const accounts: Account[] = await response.json();
       setItems(accounts);
+      const creditResponse = await fetch("/api/credit-products");
+      if (!creditResponse.ok) throw new Error("Не удалось загрузить кредитные продукты");
+      setCreditProducts(await creditResponse.json());
       const productPairs = await Promise.all(accounts
         .filter((account) => account.structureType === "ordinary")
         .map(async (account) => {
@@ -156,17 +169,11 @@ function Accounts() {
     setError("");
     setSaving(true);
     try {
-      const response = await fetch(editingAccount ? `/api/accounts/${editingAccount.id}` : "/api/accounts", {
+      const isCredit = structureType === "credit" && !editingAccount;
+      const response = await fetch(isCredit ? "/api/credit-products" : editingAccount ? `/api/accounts/${editingAccount.id}` : "/api/accounts", {
         method: editingAccount ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          bankName,
-          type: editingAccount?.type || (structureType === "savings" ? "savings" : "bank"),
-          structureType,
-          currency: structureType === "foreign" ? currency : "RUB",
-          initialBalance: structureType === "ordinary" ? "0" : balance.replace(",", "."),
-        }),
+        body: JSON.stringify(isCredit ? { name, bankName, productType: creditProductType, principal: creditPrincipal.replace(",", "."), debt: creditDebt.replace(",", "."), monthlyPayment: creditMonthlyPayment.replace(",", "."), overdueAmount: creditOverdue.replace(",", "."), penaltyAmount: creditPenalty.replace(",", "."), interestAmount: creditInterest.replace(",", ".") } : { name, bankName, type: editingAccount?.type || (structureType === "savings" ? "savings" : "bank"), structureType, currency: structureType === "foreign" ? currency : "RUB", initialBalance: structureType === "ordinary" ? "0" : balance.replace(",", ".") }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Не удалось сохранить счёт");
@@ -341,6 +348,7 @@ function Accounts() {
   const currencyTotals = useMemo(() => {
     const totals = new Map<Currency, bigint>();
     for (const item of items.filter((account) => account.status === "active")) {
+      if (item.structureType === "credit") continue;
       const accountBalance = item.structureType === "ordinary"
         ? (products[item.id] || []).filter((product) => product.type === "debit_card")
             .reduce((sum, product) => sum + parseCents(product.currentBalance), 0n)
@@ -385,9 +393,10 @@ function Accounts() {
           <label className="form-label" style={{ marginTop: 12 }}>Банк<input className="pure-input" value={bankName} maxLength={80} onChange={(e) => setBankName(e.target.value)} placeholder="Например, Т-Банк" /></label>
           <label className="form-label" style={{ marginTop: 12 }}>Тип счёта
             <select className="pure-select" value={structureType} disabled={!!editingAccount} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); setCurrency(next === "foreign" ? "USD" : "RUB"); setBalance("0"); }}>
-              <option value="ordinary">Обычный</option><option value="savings">Накопительный</option><option value="foreign">Иностранный</option>
+              <option value="ordinary">Обычный</option><option value="savings">Накопительный</option><option value="foreign">Иностранный</option><option value="credit">Кредитный</option>
             </select>
           </label>
+          {structureType === "credit" && <div className="pure-grid two" style={{marginTop:12}}><label className="form-label">Вид кредита<select className="pure-select" value={creditProductType} onChange={(e)=>setCreditProductType(e.target.value)}><option value="cash_loan">Кредит наличными</option><option value="credit_card">Кредитная карта</option><option value="refinancing">Рефинансирование</option><option value="mortgage">Ипотека</option><option value="auto_loan">Автокредит</option><option value="education_loan">Образовательный кредит</option><option value="pos_installment">POS-кредит / рассрочка</option><option value="secured_real_estate">Кредит под залог недвижимости</option><option value="overdraft">Овердрафт</option><option value="microloan">Микрозайм</option></select></label><label className="form-label">Сумма кредита<input className="pure-input" value={creditPrincipal} onChange={(e)=>setCreditPrincipal(e.target.value)} inputMode="decimal"/></label><label className="form-label">Задолженность<input className="pure-input" value={creditDebt} onChange={(e)=>setCreditDebt(e.target.value)} inputMode="decimal" placeholder="Текущая задолженность, включая просрочки, неустойки и проценты"/></label><label className="form-label">Ежемесячный платёж<input className="pure-input" value={creditMonthlyPayment} onChange={(e)=>setCreditMonthlyPayment(e.target.value)} inputMode="decimal"/></label><label className="form-label">Просрочки<input className="pure-input" value={creditOverdue} onChange={(e)=>setCreditOverdue(e.target.value)} inputMode="decimal"/></label><label className="form-label">Неустойки<input className="pure-input" value={creditPenalty} onChange={(e)=>setCreditPenalty(e.target.value)} inputMode="decimal"/></label><label className="form-label">Проценты<input className="pure-input" value={creditInterest} onChange={(e)=>setCreditInterest(e.target.value)} inputMode="decimal"/></label><p className="muted accounts-form-full" style={{fontSize:12}}>Для кредита наличными сумма кредита зачисляется в кошелёк наличных. Название банка используется для сопоставления при импорте CSV.</p></div>}
           {structureType === "foreign" && <label className="form-label" style={{ marginTop: 12 }}>Валюта
             <select className="pure-select" value={currency} disabled={!!editingAccount} onChange={(e) => setCurrency(e.target.value as Currency)}>{currencyOptions.filter((value) => value !== "RUB").map((value) => <option key={value} value={value}>{value}</option>)}</select>
           </label>}
@@ -488,7 +497,6 @@ function Accounts() {
             <label className="form-label">Тип продукта
               <select className="pure-select" value={productType} disabled={!!editingProduct} onChange={(e) => setProductType(e.target.value as Product["type"])}>
                 <option value="debit_card">Дебетовая карта</option>
-                <option value="credit_card">Кредитная карта</option>
               </select>
               {editingProduct && <small style={{ color: "var(--muted)" }}>Тип продукта нельзя изменить после создания.</small>}
             </label>
