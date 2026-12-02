@@ -215,7 +215,7 @@ func productsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
   http.Error(w, `{"error":"Продукт не найден"}`, http.StatusNotFound); return
  }
  var lockedAccountID int64
- if err := tx.QueryRow(r.Context(),"SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE",accountID,userID).Scan(&lockedAccountID); err != nil {
+ if err := tx.QueryRow(r.Context(),"SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE",accountID,userID).Scan(&lockedAccountID); err != nil {
   http.Error(w, `{"error":"Счёт продукта не найден"}`, http.StatusNotFound); return
  }
  var existingType string
