@@ -25,6 +25,7 @@ type cashMovementPayload struct {
 type cashMovementResponse struct {
 	ID int64 `json:"id"`
 	Type string `json:"type"`
+	Currency string `json:"currency"`
 	AccountID *int64 `json:"accountId,omitempty"`
 	ProductID *int64 `json:"productId,omitempty"`
 	Amount string `json:"amount"`
@@ -52,12 +53,12 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 		var balance string
 		err = database.QueryRow(r.Context(), `
 			SELECT (w.initial_balance + COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text
-			FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id
+			FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id AND m.currency='RUB'
 			WHERE w.user_id=$1 GROUP BY w.user_id,w.initial_balance
 		`, userID).Scan(&balance)
 		if err != nil { http.Error(w, `{"error":"Не удалось рассчитать наличные"}`, http.StatusInternalServerError); return }
 		rows, err := database.Query(r.Context(), `
-			SELECT id,movement_type,account_id,product_id,amount::text,operation_date,title,created_at
+			SELECT id,movement_type,currency,account_id,product_id,amount::text,operation_date,title,created_at
 			FROM cash_wallet_movements WHERE user_id=$1 ORDER BY operation_date DESC,id DESC
 		`, userID)
 		if err != nil { http.Error(w, `{"error":"Не удалось загрузить движения наличных"}`, http.StatusInternalServerError); return }
@@ -67,7 +68,7 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 			var item cashMovementResponse
 			var accountID, productID pgtype.Int8
 			var date time.Time
-			if err := rows.Scan(&item.ID,&item.Type,&accountID,&productID,&item.Amount,&date,&item.Title,&item.CreatedAt); err != nil {
+			if err := rows.Scan(&item.ID,&item.Type,&item.Currency,&accountID,&productID,&item.Amount,&date,&item.Title,&item.CreatedAt); err != nil {
 				http.Error(w, `{"error":"Не удалось прочитать движения наличных"}`, http.StatusInternalServerError); return
 			}
 			if accountID.Valid { value:=accountID.Int64; item.AccountID=&value }
@@ -118,9 +119,9 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 	var existingAccountID, existingProductID pgtype.Int8
 	var existingDate time.Time
 	err = tx.QueryRow(r.Context(), `
-		SELECT id,movement_type,account_id,product_id,amount::text,operation_date,title,created_at
+		SELECT id,movement_type,currency,account_id,product_id,amount::text,operation_date,title,created_at
 		FROM cash_wallet_movements WHERE user_id=$1 AND idempotency_key=$2
-	`, userID, input.IdempotencyKey).Scan(&existing.ID,&existing.Type,&existingAccountID,&existingProductID,&existing.Amount,&existingDate,&existing.Title,&existing.CreatedAt)
+	`, userID, input.IdempotencyKey).Scan(&existing.ID,&existing.Type,&existing.Currency,&existingAccountID,&existingProductID,&existing.Amount,&existingDate,&existing.Title,&existing.CreatedAt)
 	if err == nil {
 		var samePayload bool
 		err = tx.QueryRow(r.Context(), `
@@ -148,7 +149,7 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 	var walletBalance string
 	err=tx.QueryRow(r.Context(),`
 		SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text
-		FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id
+		FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id AND m.currency='RUB'
 		WHERE w.user_id=$1 GROUP BY w.user_id,w.initial_balance
 	`,userID).Scan(&walletBalance)
 	if err!=nil { http.Error(w,`{"error":"Не удалось проверить баланс наличных"}`,http.StatusInternalServerError); return }
@@ -186,8 +187,8 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 		INSERT INTO cash_wallet_movements(user_id,account_id,product_id,movement_type,amount,operation_date,title,idempotency_key)
 		VALUES($1,$2,$3,$4,$5::numeric,$6,$7,$8)
 		ON CONFLICT(user_id,idempotency_key) DO NOTHING
-		RETURNING id,movement_type,account_id,product_id,amount::text,operation_date,title,created_at
-	`,userID,input.AccountID,productArg,input.Type,input.Amount,date,input.Title,input.IdempotencyKey).Scan(&item.ID,&item.Type,&accountID,&productID,&item.Amount,&date,&item.Title,&item.CreatedAt)
+		RETURNING id,movement_type,currency,account_id,product_id,amount::text,operation_date,title,created_at
+	`,userID,input.AccountID,productArg,input.Type,input.Amount,date,input.Title,input.IdempotencyKey).Scan(&item.ID,&item.Type,&item.Currency,&accountID,&productID,&item.Amount,&date,&item.Title,&item.CreatedAt)
 	if err!=nil { http.Error(w,`{"error":"Не удалось сохранить движение наличных или ключ уже использован"}`,http.StatusConflict); return }
 	if accountID.Valid { value:=accountID.Int64; item.AccountID=&value }
 	if productID.Valid { value:=productID.Int64; item.ProductID=&value }
