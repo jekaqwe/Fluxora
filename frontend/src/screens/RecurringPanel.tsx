@@ -325,15 +325,7 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
           </div>
         }
       >
-        {show ? (
-          <div className="recurring-form-scroll">
-            {eligibleAccounts.length === 0 ? (
-              <div className="empty-note">
-                Для регулярных доходов и расходов нужен обычный рублёвый счёт с дебетовой картой.
-              </div>
-            ) : (
-              <>
-                <div className="pure-grid three" style={{ marginTop: 12 }}>
+        <div className="pure-grid three" style={{ marginTop: 12 }}>
                   <label className="form-label">
                     Название
                     <input
@@ -603,9 +595,41 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
                 )}
               </>
             )}
-          </>
-        )}
       </Panel>
+      {show && (
+        <div
+          className="recurring-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !saving) resetForm();
+          }}
+        >
+          <section
+            className="recurring-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="recurring-modal-title"
+          >
+            <header className="recurring-modal-header">
+              <div>
+                <h3 id="recurring-modal-title">
+                  {editingId === null ? "Новая регулярная операция" : "Изменить регулярную операцию"}
+                </h3>
+                <p>Настройте сумму, счёт и расписание</p>
+              </div>
+              <button type="button" className="recurring-modal-close" aria-label="Закрыть" onClick={resetForm} disabled={saving}>
+                <X size={18} />
+              </button>
+            </header>
+            <div className="recurring-form-scroll">
+            {eligibleAccounts.length === 0 ? (
+              <div className="empty-note">
+                Для регулярных доходов и расходов нужен обычный рублёвый счёт с дебетовой картой.
+              </div>
+          </section>
+        </div>
+      )}
+
       {historyOpenId !== null && (
         <Panel
           title="История регулярной операции"
