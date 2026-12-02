@@ -14,8 +14,8 @@ import {
   HandCoins,
   Bell,
   FileText,
-  PanelLeftOpen,
-  PanelLeftClose,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import HomeScreen from "./screens/Home";
 import Debts from "./screens/Debts";
@@ -203,7 +203,7 @@ function App() {
           <img src={logo} alt="Fluxora" />
           <span>Fluxora</span>
           <button type="button" className="sidebar-expand-toggle" aria-label={isSidebarExpanded ? "Свернуть меню" : "Раскрыть меню"} aria-expanded={isSidebarExpanded} onClick={() => setIsSidebarExpanded((expanded) => !expanded)}>
-            {isSidebarExpanded ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+            {isSidebarExpanded ? <ChevronLeft size={21} strokeWidth={2.2} /> : <ChevronRight size={21} strokeWidth={2.2} />}
           </button>
         </div>
         <nav className="sidebar-nav" aria-label="Основная навигация">
