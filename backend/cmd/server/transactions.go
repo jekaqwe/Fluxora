@@ -206,8 +206,8 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 			destinationStructure, destinationCurrency = firstStructure, firstCurrency
 		}
 	}
-	if sourceCurrency == "JPY" && hasNonZeroFraction(sourceAmount) {
-		return "Для счёта в JPY сумма должна быть целым числом"
+	if sourceCurrency == "JPY" || destinationCurrency == "JPY" {
+		return "Валюта JPY больше не поддерживается"
 	}
 	if sourceStructure == "ordinary" && sourceProductID == nil { return "Для операции по обычному счёту выберите банковский продукт" }
 	if sourceStructure != "ordinary" && sourceProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
