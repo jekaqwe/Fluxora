@@ -16,7 +16,7 @@ import QuickEntry from "./QuickEntry";
 type Tx = {
   id: number;
   title: string;
-  type: "income" | "expense" | "transfer" | "debt_payment" | "exchange";
+  type: "income" | "expense" | "transfer" | "debt_payment" | "exchange" | "atm";
   amount: string;
   category: string;
   date: string;
@@ -119,7 +119,33 @@ function Home() {
               "Не удалось загрузить главную страницу",
           );
         if (!cancelled) {
-          setDashboard({ ...summary, cashBalance: cash.balance || "0", cashBalances: {RUB:cash.balance||"0",...(foreignCash.balances||{})} });
+          const cashMovements = [
+            ...(cash.movements || []),
+            ...(foreignCash.movements || []),
+          ];
+          const atmOperations: Tx[] = cashMovements.map((movement: {
+            title: string;
+            type: "withdrawal" | "deposit";
+            amount: string;
+            currency?: string;
+            date: string;
+            accountId?: number;
+          }, index: number) => ({
+            id: -(index + 1),
+            title: movement.title,
+            type: "atm",
+            amount: movement.amount,
+            currency: movement.currency || "RUB",
+            category: "ATM",
+            date: movement.date,
+            accountId: movement.accountId || 0,
+          }));
+          const recent = [...(summary.recent || []), ...atmOperations]
+            .sort((left, right) =>
+              right.date.localeCompare(left.date) || right.id - left.id,
+            )
+            .slice(0, 5);
+          setDashboard({ ...summary, recent, cashBalance: cash.balance || "0", cashBalances: {RUB:cash.balance||"0",...(foreignCash.balances||{})} });
           setAnalytics(stats);
           setActiveGoals(
             (goals as Goal[])
@@ -377,17 +403,19 @@ function Home() {
                 <div className="transaction-list">
                   {dashboard.recent.map((item) => {
                     const Icon =
-                      item.type === "income"
-                        ? ArrowDownLeft
-                        : item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange"
-                          ? ArrowLeftRight
-                          : item.category === "Транспорт"
-                            ? Car
-                            : item.category === "Кафе"
-                              ? Coffee
-                              : ShoppingBag;
+                      item.type === "atm"
+                        ? Banknote
+                        : item.type === "income"
+                          ? ArrowDownLeft
+                          : item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange"
+                            ? ArrowLeftRight
+                            : item.category === "Транспорт"
+                              ? Car
+                              : item.category === "Кафе"
+                                ? Coffee
+                                : ShoppingBag;
                     const tone =
-                      item.type === "income"
+                      item.type === "income" || item.type === "atm"
                         ? "mint"
                         : item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange"
                           ? "violet"
@@ -404,9 +432,9 @@ function Home() {
                           </small>
                         </span>
                         <strong
-                          className={`transaction-amount ${item.type === "income" ? "positive" : item.type === "expense" ? "negative" : ""}`}
+                          className={`transaction-amount ${item.type === "income" || item.type === "atm" ? "positive" : item.type === "expense" ? "negative" : ""}`}
                         >
-                          {item.type === "income"
+                          {item.type === "income" || item.type === "atm"
                             ? "+"
                             : item.type === "expense"
                               ? "−"
