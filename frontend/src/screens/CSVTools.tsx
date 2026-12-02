@@ -3,7 +3,7 @@ import { Panel } from "./ui";
 import { Download, FileUp, Check, AlertTriangle, Columns3 } from "lucide-react";
 
 type Product = { id: number; name: string; type: "debit_card" | "credit_card" };
-type Account = { id: number; name: string; structureType?: "ordinary" | "savings" | "foreign"; products?: Product[] };
+type Account = { id: number; name: string; structureType?: "ordinary" | "savings" | "foreign" | "credit"; products?: Product[] };
 type PreviewRow = {
   date: string;
   title: string;
