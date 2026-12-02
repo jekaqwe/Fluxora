@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+
+declare const __FLUXORA_BUILD_VERSION__: string;
 import {
   Home,
   ArrowLeftRight,
@@ -75,6 +77,40 @@ function App() {
   useEffect(() => {
     localStorage.setItem("fluxora_current_page", currentPage);
   }, [currentPage]);
+  useEffect(() => {
+    const checkForUpdates = async () => {
+      if (document.hidden) return;
+      const activeElement = document.activeElement;
+      const isEditing =
+        activeElement instanceof HTMLElement &&
+        activeElement.matches("input, textarea, select, [contenteditable='true']");
+      if (isEditing) return;
+
+      try {
+        const response = await fetch(`/version.json?check=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = (await response.json()) as { version?: string };
+        if (data.version && data.version !== __FLUXORA_BUILD_VERSION__) {
+          window.location.reload();
+        }
+      } catch {
+        // A temporary network error must not interrupt the current session.
+      }
+    };
+
+    const interval = window.setInterval(checkForUpdates, 30000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) void checkForUpdates();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
   useEffect(() => {
     if (!isAuthenticated) {
       setUnreadNotifications(0);
