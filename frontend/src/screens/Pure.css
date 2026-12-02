@@ -1555,3 +1555,11 @@
   font-weight: 650;
   line-height: 1.45;
 }
+
+
+.compact-summary-card { padding: 14px 16px; }
+.compact-summary-lines { display: grid; gap: 5px; margin-top: 8px; }
+.compact-summary-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 11px; }
+.compact-summary-line strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.credit-account-details, .credit-debt-details { display: grid; gap: 4px; padding: 9px 11px; border-left: 2px solid rgba(248,113,113,.65); background: rgba(248,113,113,.06); border-radius: 0 8px 8px 0; }
+.credit-account-details small, .credit-debt-details small { color: var(--muted); font-size: 11px; }
