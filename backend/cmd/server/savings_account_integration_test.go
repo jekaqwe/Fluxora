@@ -297,4 +297,15 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertExchangeDecimal(t, savingsBalance, "1950")
+
+	// Soft-deleting the only active savings account must release its slot.
+	if _, err := database.Exec(context.Background(), "UPDATE accounts SET deleted_at=NOW() WHERE id=$1", savingsAccountID); err != nil {
+		t.Fatal(err)
+	}
+	recreatedSavings := savingsAccountCreateRequest(t, database, token, accountPayload{
+		Name: "Recreated savings", Type: "savings", StructureType: "savings", Currency: "RUB", InitialBalance: "0",
+	})
+	if recreatedSavings.Code != http.StatusCreated {
+		t.Fatalf("user could not recreate a savings account after soft-deleting the previous one: status %d, body %s", recreatedSavings.Code, recreatedSavings.Body.String())
+	}
 }
