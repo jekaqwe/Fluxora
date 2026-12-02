@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-
-declare const __FLUXORA_BUILD_VERSION__: string;
 import {
   Home,
   ArrowLeftRight,
@@ -34,6 +32,8 @@ import Auth from "./screens/Auth";
 import { ConfirmPopover } from "./screens/ui";
 import logo from "./assets/fluxora-logo.png";
 import "./App.css";
+
+declare const __FLUXORA_BUILD_VERSION__: string;
 
 type PageKey =
   | "home"
