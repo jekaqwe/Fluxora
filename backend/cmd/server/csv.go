@@ -444,7 +444,7 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		}
 
 		amountRaw := value("amount")
-		amount := normalizeImportAmount(amountRaw, tinkoff)
+		amount := normalizeImportAmount(amountRaw, tinkoff || special["type"] == csvAmountTypeMapping)
 		dateValue := value("date")
 		kind := value("type")
 		if special["type"] == csvAmountTypeMapping {
