@@ -41,7 +41,7 @@ func foreignCashHandler(w http.ResponseWriter,r *http.Request,database *pgxpool.
  if r.Method==http.MethodGet {
   rows,err:=database.Query(r.Context(),`SELECT cw.currency,(cw.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallet_currency_wallets cw LEFT JOIN cash_wallet_movements m ON m.user_id=cw.user_id AND m.currency=cw.currency WHERE cw.user_id=$1 GROUP BY cw.user_id,cw.currency,cw.initial_balance ORDER BY cw.currency`,userID)
   if err!=nil {http.Error(w,`{"error":"Не удалось загрузить валютные наличные"}`,500);return}
-  balances:=map[string]string{"USD":"0","EUR":"0","JPY":"0","CNY":"0"}
+  balances:=map[string]string{"USD":"0","EUR":"0","CNY":"0"}
   for rows.Next(){var code,value string;if err:=rows.Scan(&code,&value);err!=nil{rows.Close();http.Error(w,`{"error":"Не удалось прочитать валютные наличные"}`,500);return};balances[code]=value}
   if rows.Err()!=nil{rows.Close();http.Error(w,`{"error":"Ошибка чтения валютных наличных"}`,500);return};rows.Close()
   movements,err:=database.Query(r.Context(),`SELECT id,movement_type,currency,account_id,amount::text,operation_date,title,created_at FROM cash_wallet_movements WHERE user_id=$1 AND currency<>'RUB' ORDER BY operation_date DESC,id DESC`,userID)
@@ -57,7 +57,7 @@ func foreignCashHandler(w http.ResponseWriter,r *http.Request,database *pgxpool.
  var in foreignCashPayload
  if err:=json.NewDecoder(r.Body).Decode(&in);err!=nil{http.Error(w,`{"error":"Некорректные данные"}`,400);return}
  in.Type=strings.TrimSpace(in.Type);in.Currency=strings.ToUpper(strings.TrimSpace(in.Currency));in.Amount=strings.TrimSpace(in.Amount);in.Title=strings.TrimSpace(in.Title);in.IdempotencyKey=strings.TrimSpace(in.IdempotencyKey)
- if (in.Type!="withdrawal"&&in.Type!="deposit")||(in.Currency!="USD"&&in.Currency!="EUR"&&in.Currency!="JPY"&&in.Currency!="CNY")||in.AccountID<=0||!foreignCashAmountPattern.MatchString(in.Amount)||strings.Trim(in.Amount,"0.")==""||in.Title==""||len([]rune(in.Title))>160||in.IdempotencyKey==""||len(in.IdempotencyKey)>100||(in.Currency=="JPY"&&strings.Contains(in.Amount,".")){http.Error(w,`{"error":"Проверьте валюту, сумму, счёт и название операции"}`,400);return}
+ if (in.Type!="withdrawal"&&in.Type!="deposit")||(in.Currency!="USD"&&in.Currency!="EUR"&&in.Currency!="CNY")||in.AccountID<=0||!foreignCashAmountPattern.MatchString(in.Amount)||strings.Trim(in.Amount,"0.")==""||in.Title==""||len([]rune(in.Title))>160||in.IdempotencyKey==""||len(in.IdempotencyKey)>100||(in.Currency=="JPY"&&strings.Contains(in.Amount,".")){http.Error(w,`{"error":"Проверьте валюту, сумму, счёт и название операции"}`,400);return}
  date,err:=time.Parse("2006-01-02",in.Date);if err!=nil{http.Error(w,`{"error":"Укажите корректную дату"}`,400);return}
  tx,err:=database.Begin(r.Context());if err!=nil{http.Error(w,`{"error":"Не удалось начать движение валютных наличных"}`,500);return};defer tx.Rollback(r.Context())
  var accountCurrency,structure string
