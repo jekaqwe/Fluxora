@@ -690,7 +690,7 @@ func normalizeCSVOperationType(value, amountRaw string) string {
 		return "income"
 	case "expense", "расход", "списание", "покупка", "оплата", "платеж", "платёж":
 		return "expense"
-	case "income", "expense", "transfer", "debt_payment", "exchange", "cash_withdrawal", "cash_deposit", "account_snapshot", "cash_snapshot":
+	case "transfer", "debt_payment", "exchange", "cash_withdrawal", "cash_deposit", "account_snapshot", "cash_snapshot":
 		return normalized
 	case "перевод", "перевод между счетами":
 		if strings.HasPrefix(strings.TrimSpace(amountRaw), "-") {
