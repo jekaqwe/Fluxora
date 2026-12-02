@@ -89,9 +89,10 @@ func creditProductsHandler(w http.ResponseWriter,r *http.Request,database *pgxpo
  if err:=json.NewDecoder(r.Body).Decode(&in);err!=nil{http.Error(w,`{"error":"Некорректные данные"}`,400);return}
  in.Name=strings.TrimSpace(in.Name);in.ProductType=strings.TrimSpace(in.ProductType);in.BankName=strings.TrimSpace(in.BankName)
  allowed:=map[string]bool{"cash_loan":true,"credit_card":true,"refinancing":true,"mortgage":true,"auto_loan":true,"education_loan":true,"pos_installment":true,"secured_real_estate":true,"overdraft":true,"microloan":true}
- if !allowed[in.ProductType]||in.BankName==""||len([]rune(in.BankName))>100||len([]rune(in.Name))>100{http.Error(w,`{"error":"Укажите вид кредита и корректное название банка"}`,400);return}
+ if !allowed[in.ProductType]||!isSupportedRussianBank(in.BankName)||len([]rune(in.Name))>100{http.Error(w,`{"error":"Выберите банк из списка популярных банков России"}`,400);return}
  labels:=map[string]string{"cash_loan":"Кредит наличными","credit_card":"Кредитная карта","refinancing":"Рефинансирование","mortgage":"Ипотека","auto_loan":"Автокредит","education_loan":"Образовательный кредит","pos_installment":"POS-кредит / рассрочка","secured_real_estate":"Кредит под залог недвижимости","overdraft":"Овердрафт","microloan":"Микрозайм"}
  displayName:=in.Name;if displayName==""{displayName=labels[in.ProductType]}
+ if strings.TrimSpace(in.Debt)=="" { in.Debt=in.Principal }
  if strings.TrimSpace(in.Debt)=="" { in.Debt=in.Principal }
  amounts:=[]*string{&in.Principal,&in.Debt,&in.MonthlyPayment,&in.OverdueAmount,&in.PenaltyAmount,&in.InterestAmount}
  for _,v:=range amounts{*v=strings.TrimSpace(*v);if *v==""{*v="0"};if !accountAmountPattern.MatchString(*v)||strings.HasPrefix(*v,"-"){http.Error(w,`{"error":"Проверьте суммы кредита, задолженности и платежей"}`,400);return}}
