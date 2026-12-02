@@ -10,6 +10,7 @@ type Notification = {
   message: string;
   readAt?: string;
   createdAt: string;
+  actionCompleted?: boolean;
 };
 export default function Notifications() {
   const [items, setItems] = useState<Notification[]>([]);
@@ -40,8 +41,28 @@ export default function Notifications() {
         ),
       );
       setUnread((n) => Math.max(0, n - 1));
+      window.dispatchEvent(new Event("fluxora:notifications-updated"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка");
+    }
+  };
+  const acceptFamilyInvite = async (id: number) => {
+    try {
+      const r = await fetch(`/api/notifications/${id}/accept`, { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Не удалось принять приглашение");
+      setItems((old) =>
+        old.map((item) =>
+          item.id === id
+            ? { ...item, actionCompleted: true, readAt: item.readAt || new Date().toISOString() }
+            : item,
+        ),
+      );
+      setUnread((n) => Math.max(0, n - (items.find((item) => item.id === id && !item.readAt) ? 1 : 0)));
+      setError("");
+      window.dispatchEvent(new Event("fluxora:notifications-updated"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ошибка принятия приглашения");
     }
   };
   const readAll = async () => {
@@ -56,6 +77,7 @@ export default function Notifications() {
         })),
       );
       setUnread(0);
+      window.dispatchEvent(new Event("fluxora:notifications-updated"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка");
     }
@@ -99,6 +121,14 @@ export default function Notifications() {
                     {new Date(item.createdAt).toLocaleString("ru-RU")}
                   </small>
                 </span>
+                {item.type === "family_invite" && !item.actionCompleted && (
+                  <button
+                    className="pure-button"
+                    onClick={() => void acceptFamilyInvite(item.id)}
+                  >
+                    Принять
+                  </button>
+                )}
                 {!item.readAt && (
                   <button
                     className="pure-button ghost"
