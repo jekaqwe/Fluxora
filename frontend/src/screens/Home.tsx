@@ -27,6 +27,7 @@ type Tx = {
   destinationAmount?: string;
   sourceCurrency?: string;
   destinationCurrency?: string;
+  cashMovementType?: "withdrawal" | "deposit";
 };
 type Dashboard = {
   totalBalance: string;
@@ -134,6 +135,7 @@ function Home() {
             id: -(index + 1),
             title: movement.title,
             type: "atm",
+            cashMovementType: movement.type,
             amount: movement.amount,
             currency: movement.currency || "RUB",
             category: "ATM",
@@ -432,9 +434,9 @@ function Home() {
                           </small>
                         </span>
                         <strong
-                          className={`transaction-amount ${item.type === "income" || item.type === "atm" ? "positive" : item.type === "expense" ? "negative" : ""}`}
+                          className={`transaction-amount ${item.type === "income" || (item.type === "atm" && item.cashMovementType === "withdrawal") ? "positive" : item.type === "expense" || item.type === "atm" ? "negative" : ""}`}
                         >
-                          {item.type === "income" || item.type === "atm"
+                          {item.type === "income" || (item.type === "atm" && item.cashMovementType === "withdrawal")
                             ? "+"
                             : item.type === "expense"
                               ? "−"
