@@ -14,6 +14,8 @@ import RecurringPanel from "./RecurringPanel";
 import CSVTools from "./CSVTools";
 
 type OperationType = "income" | "expense" | "transfer" | "debt_payment" | "exchange";
+type DisplayOperationType = OperationType | "atm";
+type CashMovement = { id: number; type: "withdrawal" | "deposit"; currency: string; accountId?: number; amount: string; date: string; title: string };
 type Product = { id: number; accountId: number; name: string; type: "debit_card" | "credit_card" };
 type Account = {
   id: number;
@@ -92,8 +94,9 @@ const getDestinationProducts = (
 type Tx = {
   id: number;
   title: string;
-  type: OperationType;
+  type: DisplayOperationType;
   amount: string;
+  currency?: string;
   bankFee?: string;
   category: string;
   date: string;
@@ -143,12 +146,13 @@ const localDate = () => {
     String(now.getDate()).padStart(2, "0"),
   ].join("-");
 };
-const typeLabels: Record<OperationType, string> = {
+const typeLabels: Record<DisplayOperationType, string> = {
   income: "Доход",
   expense: "Расход",
   transfer: "Перевод",
   debt_payment: "Погашение задолженности",
   exchange: "Обмен валют",
+  atm: "ATM",
 };
 
 function Operations() {
@@ -181,23 +185,39 @@ function Operations() {
 
   const load = async () => {
     try {
-      const [txResponse, accountResponse] = await Promise.all([
+      const [txResponse, accountResponse, cashResponse, foreignCashResponse] = await Promise.all([
         fetch("/api/transactions"),
         fetch("/api/accounts"),
+        fetch("/api/cash-wallet"),
+        fetch("/api/cash-wallet/currency"),
       ]);
-      if (!txResponse.ok || !accountResponse.ok)
+      if (!txResponse.ok || !accountResponse.ok || !cashResponse.ok || !foreignCashResponse.ok)
         throw new Error("Не удалось загрузить финансовые данные");
-      const [txData, rawAccounts] = await Promise.all([
+      const [txData, rawAccounts, cashData, foreignCashData] = await Promise.all([
         txResponse.json(),
         accountResponse.json(),
+        cashResponse.json(),
+        foreignCashResponse.json(),
       ]);
+      const cashMovements: CashMovement[] = [...(cashData.movements || []), ...(foreignCashData.movements || [])];
+      const atmOperations: Tx[] = cashMovements.map((movement) => ({
+        id: -movement.id,
+        title: movement.title,
+        type: "atm",
+        amount: movement.amount,
+        currency: movement.currency || "RUB",
+        category: "ATM",
+        date: movement.date,
+        accountId: movement.accountId || 0,
+        comment: movement.type,
+      }));
       const accountData: Account[] = await Promise.all(rawAccounts.map(async (account: Omit<Account, "products">) => {
         if (account.structureType !== "ordinary") return { ...account, products: [] };
         const response = await fetch(`/api/products?accountId=${account.id}`);
         if (!response.ok) throw new Error("Не удалось загрузить продукты счетов");
         return { ...account, products: await response.json() as Product[] };
       }));
-      setItems(txData);
+      setItems([...txData, ...atmOperations].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id));
       setAccounts(accountData);
       const activeAccounts = accountData.filter((account) => account.status === "active");
       if (activeAccounts.length && !accountId) {
@@ -686,6 +706,7 @@ function Operations() {
               ["income", "Доходы"],
               ["expense", "Расходы"],
               ["transfer", "Переводы"],
+              ["atm", "ATM"],
             ].map(([key, label]) => (
               <button
                 key={key}
@@ -712,7 +733,7 @@ function Operations() {
         </div>
         <div className="transaction-list operations-history-list">
           {paginatedVisible.map((item) => {
-            const isIncome = item.type === "income";
+            const isIncome = item.type === "income" || (item.type === "atm" && item.comment === "withdrawal");
             const isTransfer = item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange";
             const sourceAccount = accounts.find((a) => a.id === item.accountId);
             const destinationAccount = accounts.find((a) => a.id === item.transferAccountId);
@@ -720,7 +741,7 @@ function Operations() {
             const destination = destinationAccount?.name;
             const sourceProduct = sourceAccount?.products.find((p) => p.id === item.productId);
             const destinationProduct = destinationAccount?.products.find((p) => p.id === item.transferProductId);
-            const canEdit = item.type !== "debt_payment" && sourceAccount?.status === "active" &&
+            const canEdit = item.type !== "atm" && item.type !== "debt_payment" && sourceAccount?.status === "active" &&
               (!item.transferAccountId || destinationAccount?.status === "active");
             const sourceLabel = account + (sourceProduct ? " · " + sourceProduct.name : "");
             const destinationLabel = (destination || "счёт") + (destinationProduct ? " · " + destinationProduct.name : "");
@@ -739,7 +760,7 @@ function Operations() {
                 <span className="transaction-copy">
                   <strong>{item.title}</strong>
                   <small>
-                    {item.date} · {item.category} · {typeLabels[item.type]}{item.bankFee && Number(item.bankFee) > 0 ? ` · Комиссия ${item.bankFee} ₽` : ""}{item.type === "exchange" && item.exchangeRate ? ` · Курс: 1 ${item.sourceCurrency} = ${item.exchangeRate} ${item.destinationCurrency} · ${item.exchangeRateDate}` : ""} ·{" "}
+                    {item.date} · {item.category} · {item.type === "atm" ? (item.comment === "withdrawal" ? "Снятие наличных" : "Пополнение наличных") : typeLabels[item.type]}{item.bankFee && Number(item.bankFee) > 0 ? ` · Комиссия ${item.bankFee} ₽` : ""}{item.type === "exchange" && item.exchangeRate ? ` · Курс: 1 ${item.sourceCurrency} = ${item.exchangeRate} ${item.destinationCurrency} · ${item.exchangeRateDate}` : ""} ·{" "}
                     {isTransfer
                       ? sourceLabel + " → " + destinationLabel
                       : sourceLabel}
@@ -749,7 +770,7 @@ function Operations() {
                   className={`transaction-amount ${isIncome ? "positive" : isTransfer ? "" : "negative"}`}
                 >
                   {isIncome ? "+" : isTransfer ? "↔ " : "−"}
-                  {item.type === "exchange" ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}` : `${item.amount} ${sourceAccount?.currency || "RUB"}`}
+                  {item.type === "exchange" ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}` : `${item.amount} ${item.currency || sourceAccount?.currency || "RUB"}`}
                 </strong>
                 {canEdit && <button
                   type="button"
@@ -759,7 +780,7 @@ function Operations() {
                 >
                   <Pencil size={14} />
                 </button>}
-                {item.type !== "debt_payment" && <button
+                {item.type !== "atm" && item.type !== "debt_payment" && <button
                   type="button"
                   className="pure-button ghost operation-delete-button"
                   aria-label="Удалить операцию"
