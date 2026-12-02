@@ -19,7 +19,7 @@ type Account = {
   status: "active" | "archived";
   createdAt: string;
 };
-type CashMovement = { id: number; type: "withdrawal" | "deposit"; accountId?: number; productId?: number; amount: string; date: string; title: string };
+type CashMovement = { id: number; type: "withdrawal" | "deposit"; currency?: Currency; accountId?: number; productId?: number; amount: string; date: string; title: string };
 type CreditProduct = { id:number; accountId:number; debtId:number; productType:string; bankName:string; principal:string; debt:string; monthlyPayment:string; overdueAmount:string; penaltyAmount:string; interestAmount:string; paidAmount:string };
 type Product = {
   id: number;
@@ -70,6 +70,8 @@ function Accounts() {
   const [creditPenalty,setCreditPenalty]=useState("0");
   const [creditInterest,setCreditInterest]=useState("0");
   const [cashBalance, setCashBalance] = useState("0");
+  const [cashBalances,setCashBalances]=useState<Record<string,string>>({RUB:"0",USD:"0",EUR:"0",JPY:"0",CNY:"0"});
+  const [cashCurrency,setCashCurrency]=useState<Currency>("RUB");
   const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
   const [cashType, setCashType] = useState<"withdrawal" | "deposit">("withdrawal");
   const [cashAccountId, setCashAccountId] = useState("");
@@ -120,11 +122,12 @@ function Accounts() {
         }));
       const loadedProducts = Object.fromEntries(productPairs);
       setProducts(loadedProducts);
-      const cashResponse = await fetch("/api/cash-wallet");
-      if (!cashResponse.ok) throw new Error("Не удалось загрузить кошелёк наличных");
-      const cashData = await cashResponse.json();
+      const [cashResponse, foreignCashResponse] = await Promise.all([fetch("/api/cash-wallet"),fetch("/api/cash-wallet/currency")]);
+      if (!cashResponse.ok || !foreignCashResponse.ok) throw new Error("Не удалось загрузить кошельки наличных");
+      const [cashData,foreignCashData] = await Promise.all([cashResponse.json(),foreignCashResponse.json()]);
       setCashBalance(cashData.balance || "0");
-      setCashMovements(cashData.movements || []);
+      setCashBalances({RUB:cashData.balance||"0",...(foreignCashData.balances||{})});
+      setCashMovements([...(cashData.movements||[]),...(foreignCashData.movements||[])].sort((x,y)=>y.date.localeCompare(x.date)||y.id-x.id));
       if (!cashAccountId) {
         const firstCashAccount = accounts.find((account) =>
           account.currency === "RUB" && account.status === "active" &&
@@ -291,11 +294,12 @@ function Accounts() {
     setError("");
     setSaving(true);
     try {
-      const response = await fetch("/api/cash-wallet", {
+      const response = await fetch(cashCurrency === "RUB" ? "/api/cash-wallet" : "/api/cash-wallet/currency", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: cashType,
+          currency: cashCurrency,
           accountId: Number(cashAccountId),
           productId: Number(cashProductId) || 0,
           amount: cashAmount.replace(",", "."),
@@ -378,8 +382,8 @@ function Accounts() {
           {totalCreditDebt > 0n && <p role="alert" style={{ color: "#f87171", fontSize: 11, margin: "9px 0 0" }}>Задолженность по кредитным картам: {formatCents(totalCreditDebt)}</p>}
         </Panel>
         <Panel title="Наличные" className="accounts-compact-panel">
-          <div className="accounts-summary-value">{formatMoney(cashBalance)}</div>
-          <div className="accounts-summary-meta"><span>Единый кошелёк наличных</span></div>
+          <div className="compact-summary-lines">{Object.entries(cashBalances).sort(([x],[y])=>x.localeCompare(y)).map(([code,value])=><div className="compact-summary-line" key={code}><span>{code}</span><strong>{formatMoney(value,code as Currency)}</strong></div>)}</div>
+          <div className="accounts-summary-meta"><span>Кошельки наличных по валютам</span></div>
           <div className="accounts-summary-actions">
             <button type="button" className="pure-button" onClick={() => setCashMenuOpen(true)}><Plus size={14} /> Снять наличные</button>
             <button type="button" className="pure-button ghost" onClick={() => { setCashHistoryPage(0); setCashHistoryOpen(true); }}>История операций</button>
@@ -415,21 +419,22 @@ function Accounts() {
         <div className="debt-modal accounts-form-modal" role="dialog" aria-modal="true" aria-label="Движение наличных">
           <div className="debt-modal-heading"><div><strong>Движение наличных</strong><small>Снятие со счёта или внесение наличных</small></div><button type="button" className="pure-button ghost debt-modal-close" onClick={() => setCashMenuOpen(false)}>×</button></div>
           <div className="pure-grid two">
+            <label className="form-label">Валюта<select className="pure-select" value={cashCurrency} onChange={(e)=>{setCashCurrency(e.target.value as Currency);setCashAccountId("");setCashProductId("");}}>{currencyOptions.map((value)=><option key={value} value={value}>{value}</option>)}</select></label>
             <label className="form-label">Операция<select className="pure-select" value={cashType} onChange={(e) => setCashType(e.target.value as "withdrawal" | "deposit")}><option value="withdrawal">Снять со счёта</option><option value="deposit">Внести на счёт</option></select></label>
             <label className="form-label">Сумма, ₽<input className="pure-input" inputMode="decimal" value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} placeholder="0.00" /></label>
             <label className="form-label">Счёт<select className="pure-select" value={cashAccountId} onChange={(e) => { const value = e.target.value; setCashAccountId(value); const nextAccount = items.find((account) => String(account.id) === value); const debitProduct = (products[nextAccount?.id || 0] || []).find((product) => product.type === "debit_card"); setCashProductId(String(debitProduct?.id || "")); }}>
-              {items.filter((account) => account.currency === "RUB" && account.status === "active" && account.structureType === "ordinary" && (products[account.id] || []).some((product) => product.type === "debit_card")).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+              {items.filter((account) => account.currency === cashCurrency && account.status === "active" && (cashCurrency === "RUB" ? account.structureType === "ordinary" && (products[account.id] || []).some((product) => product.type === "debit_card") : account.structureType === "foreign")).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
             </select></label>
-            <label className="form-label">Дебетовая карта<select className="pure-select" value={cashProductId} onChange={(e) => setCashProductId(e.target.value)}>{(products[Number(cashAccountId)] || []).filter((product) => product.type === "debit_card").map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>
+            {cashCurrency === "RUB" && <label className="form-label">Дебетовая карта<select className="pure-select" value={cashProductId} onChange={(e) => setCashProductId(e.target.value)}>{(products[Number(cashAccountId)] || []).filter((product) => product.type === "debit_card").map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
             <label className="form-label accounts-form-full">Название операции<input className="pure-input" value={cashTitle} onChange={(e) => setCashTitle(e.target.value)} placeholder={cashType === "withdrawal" ? "Снятие наличных" : "Внесение наличных"} /></label>
           </div>
-          <div className="debt-modal-actions"><button type="button" className="pure-button" disabled={saving || !cashAccountId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(cashAmount) || Number(cashAmount.replace(",", ".")) <= 0 || !cashProductId} onClick={async () => { if (await moveCash()) setCashMenuOpen(false); }}>{saving ? "Сохранение…" : cashType === "withdrawal" ? "Снять наличные" : "Внести наличные"}</button><button type="button" className="pure-button ghost" onClick={() => setCashMenuOpen(false)}>Закрыть</button></div>
+          <div className="debt-modal-actions"><button type="button" className="pure-button" disabled={saving || !cashAccountId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(cashAmount) || Number(cashAmount.replace(",", ".")) <= 0 || (cashCurrency === "RUB" && !cashProductId) || (cashCurrency === "JPY" && hasNonZeroFraction(cashAmount))} onClick={async () => { if (await moveCash()) setCashMenuOpen(false); }}>{saving ? "Сохранение…" : cashType === "withdrawal" ? "Снять наличные" : "Внести наличные"}</button><button type="button" className="pure-button ghost" onClick={() => setCashMenuOpen(false)}>Закрыть</button></div>
         </div>
       </div>}
       {cashHistoryOpen && <div className="debt-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setCashHistoryOpen(false); }}>
         <div className="debt-modal accounts-history-modal" role="dialog" aria-modal="true" aria-label="История операций с наличными">
           <div className="debt-modal-heading"><div><strong>История операций с наличными</strong><small>{cashMovements.length} операций · по 20 на странице</small></div><button type="button" className="pure-button ghost debt-modal-close" onClick={() => setCashHistoryOpen(false)}>×</button></div>
-          <div className="accounts-history-list">{visibleCashMovements.length === 0 ? <div className="empty-note">Операций с наличными пока нет.</div> : visibleCashMovements.map((movement) => <div key={movement.id} className="transaction-row"><span className="transaction-icon mint"><WalletCards size={15} /></span><span className="transaction-copy"><strong>{movement.title}</strong><small>{movement.date} · {movement.type === "withdrawal" ? "Снятие" : "Внесение"}</small></span><strong className="transaction-amount">{movement.type === "withdrawal" ? "+" : "−"}{formatMoney(movement.amount)}</strong></div>)}</div>
+          <div className="accounts-history-list">{visibleCashMovements.length === 0 ? <div className="empty-note">Операций с наличными пока нет.</div> : visibleCashMovements.map((movement) => <div key={movement.id} className="transaction-row"><span className="transaction-icon mint"><WalletCards size={15} /></span><span className="transaction-copy"><strong>{movement.title}</strong><small>{movement.date} · {movement.type === "withdrawal" ? "Снятие" : "Внесение"}</small></span><strong className="transaction-amount">{movement.type === "withdrawal" ? "+" : "−"}{formatMoney(movement.amount,movement.currency || "RUB")}</strong></div>)}</div>
           {cashHistoryPageCount > 1 && <div className="accounts-history-pagination"><button type="button" className="pure-button ghost" disabled={cashHistoryPage === 0} onClick={() => setCashHistoryPage((page) => Math.max(0, page - 1))}>Назад</button><span>Страница {cashHistoryPage + 1} из {cashHistoryPageCount}</span><button type="button" className="pure-button ghost" disabled={cashHistoryPage + 1 >= cashHistoryPageCount} onClick={() => setCashHistoryPage((page) => Math.min(cashHistoryPageCount - 1, page + 1))}>Далее</button></div>}
         </div>
       </div>}
