@@ -59,7 +59,7 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 		if err != nil { http.Error(w, `{"error":"Не удалось рассчитать наличные"}`, http.StatusInternalServerError); return }
 		rows, err := database.Query(r.Context(), `
 			SELECT id,movement_type,currency,account_id,product_id,amount::text,operation_date,title,created_at
-			FROM cash_wallet_movements WHERE user_id=$1 ORDER BY operation_date DESC,id DESC
+			FROM cash_wallet_movements WHERE user_id=$1 AND currency='RUB' ORDER BY operation_date DESC,id DESC
 		`, userID)
 		if err != nil { http.Error(w, `{"error":"Не удалось загрузить движения наличных"}`, http.StatusInternalServerError); return }
 		defer rows.Close()
