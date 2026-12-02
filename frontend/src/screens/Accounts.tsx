@@ -47,6 +47,7 @@ const russianBanks = ["Сбербанк", "ВТБ", "Т-Банк", "Альфа-�
 const normalizeBankName = (value: string) => value.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^a-zа-я0-9]/g, "");
 const isSupportedBank = (value: string) => [...russianBanks, "Сбербанк России", "ВТБ Банк", "Тинькофф", "Тинькофф Банк", "Альфа"].some((bank) => normalizeBankName(bank) === normalizeBankName(value));
 const hasNonZeroFraction = (value: string) => /[1-9]/.test(value.replace(",", ".").split(".")[1] || "");
+const isValidAmount = (value: string) => /^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(value);
 const parseCents = (value: string) => {
   const negative = value.startsWith("-");
   const [whole, fraction = ""] = value.replace("-", "").split(".");
@@ -373,6 +374,13 @@ function Accounts() {
   const cashHistoryPageSize = 20;
   const cashHistoryPageCount = Math.max(1, Math.ceil(cashMovements.length / cashHistoryPageSize));
   const visibleCashMovements = cashMovements.slice(cashHistoryPage * cashHistoryPageSize, (cashHistoryPage + 1) * cashHistoryPageSize);
+  const accountFormInvalid = saving ||
+    (bankName.trim() !== "" && !isSupportedBank(bankName)) ||
+    (structureType === "credit"
+      ? !isSupportedBank(bankName) || !isValidAmount(creditPrincipal) ||
+        (creditExisting && !isValidAmount(creditInitialDebt)) || !isValidAmount(creditMonthlyPayment)
+      : !name.trim() || (structureType !== "ordinary" &&
+        (!isValidAmount(balance) || (currency === "JPY" && hasNonZeroFraction(balance))));
 
   return (
     <div className="pure-page" style={{ padding: 16 }}>
@@ -415,7 +423,7 @@ function Accounts() {
           </label>}
           {structureType === "ordinary" && <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>После создания счёта вы сможете добавить до пяти дебетовых и кредитных продуктов.</p>}
           <div className="form-row" style={{ marginTop: 14 }}>
-            <button type="button" className="pure-button" disabled={saving || (!!bankName.trim() && !isSupportedBank(bankName)) || (structureType === "credit" ? (!isSupportedBank(bankName) || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditPrincipal) || (creditExisting && !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditInitialDebt)) || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(creditMonthlyPayment)) : (!name.trim() || (structureType !== "ordinary" && (!/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(balance) || (currency === "JPY" && hasNonZeroFraction(balance)))))} onClick={() => void saveAccount()}>{saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : structureType === "credit" ? "Создать кредитный счёт" : "Создать счёт"}</button>
+            <button type="button" className="pure-button" disabled={accountFormInvalid} onClick={() => void saveAccount()}>{saving ? "Сохранение…" : editingAccount ? "Сохранить изменения" : structureType === "credit" ? "Создать кредитный счёт" : "Создать счёт"}</button>
             <button type="button" className="pure-button ghost" onClick={resetAccountForm}>Отмена</button>
           </div>
         </div>
