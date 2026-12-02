@@ -20,6 +20,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
   const [verificationError, setVerificationError] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
+  const verificationRequestStarted = useRef(false);
 
   // Обработка изменений полей
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -117,8 +118,8 @@ function Auth({ onLogin }: { onLogin: () => void }) {
   };
   return (
   useEffect(() => {
-    if (!verificationOpen || !/^\\d{6}$/.test(verificationCode) || isVerifying) return;
-    let cancelled = false;
+    if (!verificationOpen || !/^\\d{6}$/.test(verificationCode) || verificationRequestStarted.current) return;
+    verificationRequestStarted.current = true;
     setIsVerifying(true);
     setVerificationError("");
     fetch("/api/register/verify", {
@@ -129,7 +130,6 @@ function Auth({ onLogin }: { onLogin: () => void }) {
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Не удалось проверить код");
-        if (cancelled) return;
         setVerificationOpen(false);
         setIsRegister(false);
         setFormData({ firstName: "", lastName: "", username: "", email: "", password: "", confirmPassword: "" });
@@ -138,14 +138,12 @@ function Auth({ onLogin }: { onLogin: () => void }) {
         setError("");
       })
       .catch((err: Error) => {
-        if (cancelled) return;
         setVerificationError(err.message || "Не удалось проверить код");
         setVerificationCode("");
         window.setTimeout(() => codeInputs.current[0]?.focus(), 0);
       })
-      .finally(() => { if (!cancelled) setIsVerifying(false); });
-    return () => { cancelled = true; };
-  }, [verificationCode, verificationEmail, verificationOpen, isVerifying]);
+      .finally(() => { verificationRequestStarted.current = false; setIsVerifying(false); });
+  }, [verificationCode, verificationEmail, verificationOpen]);
 
   const updateVerificationDigit = (index: number, rawValue: string) => {
     const digits = rawValue.replace(/\\D/g, "");
