@@ -69,11 +69,35 @@ function App() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
 
   useEffect(() => {
     localStorage.setItem("fluxora_current_page", currentPage);
   }, [currentPage]);
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadNotifications(0);
+      return;
+    }
+    const refreshUnread = () => {
+      fetch("/api/notifications")
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (data && typeof data.unread === "number") setUnreadNotifications(data.unread);
+        })
+        .catch(() => {});
+    };
+    refreshUnread();
+    const interval = window.setInterval(refreshUnread, 20000);
+    window.addEventListener("focus", refreshUnread);
+    window.addEventListener("fluxora:notifications-updated", refreshUnread);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshUnread);
+      window.removeEventListener("fluxora:notifications-updated", refreshUnread);
+    };
+  }, [isAuthenticated]);
   useEffect(() => {
     if (!isAuthenticated) return;
     fetch("/api/settings/preferences")
@@ -214,7 +238,7 @@ function App() {
               title={label}
               aria-label={label}
               aria-current={currentPage === id ? "page" : undefined}
-              className={`sidebar-link ${currentPage === id ? "sidebar-link--active" : ""}`}
+              className={`sidebar-link ${currentPage === id ? "sidebar-link--active" : ""} ${id === "notifications" && unreadNotifications > 0 ? "sidebar-link--unread" : ""}`}
               onClick={() => selectPage(id)}
             >
               <Icon size={19} strokeWidth={1.9} />
