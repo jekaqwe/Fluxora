@@ -5,6 +5,21 @@ import (
 	"testing"
 )
 
+func TestRemoveDuplicateCSVRowsSkipsOnlyRepeatedLines(t *testing.T) {
+	rows := []importCSVRow{
+		{Date: "2026-12-01", Title: "Coffee", Type: "expense", Amount: "150.00", Category: "Food", AccountID: 1},
+		{Date: "2026-12-01", Title: "Coffee", Type: "expense", Amount: "150.00", Category: "Food", AccountID: 1},
+		{Date: "2026-12-01", Title: "Coffee", Type: "expense", Amount: "151.00", Category: "Food", AccountID: 1},
+	}
+	filtered, skipped := removeDuplicateCSVRows(rows)
+	if skipped != 1 || len(filtered) != 2 {
+		t.Fatalf("removeDuplicateCSVRows() = %d rows, %d skipped; want 2 rows, 1 skipped", len(filtered), skipped)
+	}
+	if filtered[1].Amount != "151.00" {
+		t.Fatalf("distinct transaction was removed: %#v", filtered[1])
+	}
+}
+
 func TestParseImportCSV(t *testing.T) {
 	data := []byte("date,title,type,amount,category,accountId,transferAccountId,comment\n2026-11-24,Salary,income,1200.50,Work,7,0,Monthly salary\n")
 	rows, err := parseImportCSV(data)
