@@ -1007,6 +1007,9 @@
   justify-content: flex-end;
   gap: 8px;
 }
+.confirm-popover-actions--delete-offset {
+  margin-top: 16px;
+}
 .confirm-popover-actions .pure-button {
   min-height: 32px;
   padding: 0 12px;
