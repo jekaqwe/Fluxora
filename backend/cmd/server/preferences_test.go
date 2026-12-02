@@ -4,7 +4,7 @@ import "testing"
 
 func TestDefaultUserPreferences(t *testing.T) {
 	prefs := defaultUserPreferences()
-	if prefs.Theme != "light" || !prefs.Notifications["operations"] || !prefs.Notifications["goals"] || !prefs.Notifications["family"] {
+	if prefs.Theme != "auto" || !prefs.Notifications["operations"] || !prefs.Notifications["goals"] || !prefs.Notifications["family"] {
 		t.Fatalf("unexpected notification defaults: %#v", prefs)
 	}
 	if !prefs.Privacy["profile"] || !prefs.Privacy["achievements"] || !prefs.Privacy["activity"] {
