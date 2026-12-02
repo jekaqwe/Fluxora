@@ -14,6 +14,8 @@ import {
   HandCoins,
   Bell,
   FileText,
+  PanelLeftOpen,
+  PanelLeftClose,
 } from "lucide-react";
 import HomeScreen from "./screens/Home";
 import Debts from "./screens/Debts";
@@ -66,6 +68,7 @@ function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
 
   useEffect(() => {
@@ -175,7 +178,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${isSidebarExpanded ? "app-shell--sidebar-expanded" : ""}`}>
       <button
         className="mobile-menu-toggle"
         type="button"
@@ -194,11 +197,14 @@ function App() {
         />
       )}
       <aside
-        className={`app-sidebar ${isMobileMenuOpen ? "app-sidebar--open" : ""}`}
+        className={`app-sidebar ${isMobileMenuOpen ? "app-sidebar--open" : ""} ${isSidebarExpanded ? "app-sidebar--expanded" : ""}`}
       >
         <div className="sidebar-brand">
           <img src={logo} alt="Fluxora" />
           <span>Fluxora</span>
+          <button type="button" className="sidebar-expand-toggle" aria-label={isSidebarExpanded ? "Свернуть меню" : "Раскрыть меню"} aria-expanded={isSidebarExpanded} onClick={() => setIsSidebarExpanded((expanded) => !expanded)}>
+            {isSidebarExpanded ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+          </button>
         </div>
         <nav className="sidebar-nav" aria-label="Основная навигация">
           {navigation.map(({ id, label, icon: Icon }) => (
