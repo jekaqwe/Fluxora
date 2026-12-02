@@ -99,6 +99,8 @@ func main() {
 	// Кредитные продукты и кредитные счета
 	http.HandleFunc("/api/credit-products", func(w http.ResponseWriter, r *http.Request) { creditProductsHandler(w, r, db) })
 
+	http.HandleFunc("/api/cash-wallet/currency", func(w http.ResponseWriter, r *http.Request) { foreignCashHandler(w, r, db) })
+
 	// Единый кошелёк наличных
 	http.HandleFunc("/api/cash-wallet", func(w http.ResponseWriter, r *http.Request) {
 		cashWalletHandler(w, r, db)
