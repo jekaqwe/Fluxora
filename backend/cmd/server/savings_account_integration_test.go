@@ -118,14 +118,21 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 	if _, err := database.Exec(context.Background(), "UPDATE users SET subscription_tier='premium' WHERE id=$1", userID); err != nil {
 		t.Fatal(err)
 	}
-	for _, currency := range []string{"EUR", "JPY", "CNY"} {
+	for _, currency := range []string{"EUR", "CNY"} {
 		response := savingsAccountCreateRequest(t, database, token, accountPayload{
-			Name: currency, BankName: map[string]string{"EUR":"Сбербанк","JPY":"Альфа-Банк","CNY":"ВТБ"}[currency], Type: "bank", StructureType: "foreign", Currency: currency, InitialBalance: "0",
+			Name: currency, BankName: map[string]string{"EUR":"Сбербанк","CNY":"ВТБ"}[currency], Type: "bank", StructureType: "foreign", Currency: currency, InitialBalance: "0",
 		})
 		if response.Code != http.StatusCreated {
 			t.Fatalf("Premium user could not create %s account: status %d, body %s", currency, response.Code, response.Body.String())
 		}
 	}
+	rejectedJPY := savingsAccountCreateRequest(t, database, token, accountPayload{
+		Name: "JPY", BankName: "Т-Банк", Type: "bank", StructureType: "foreign", Currency: "JPY", InitialBalance: "0",
+	})
+	if rejectedJPY.Code != http.StatusBadRequest {
+		t.Fatalf("JPY account should no longer be supported: status %d, body %s", rejectedJPY.Code, rejectedJPY.Body.String())
+	}
+
 	premiumOrdinary := savingsAccountCreateRequest(t, database, token, accountPayload{
 		Name: "Second ordinary", Type: "bank", StructureType: "ordinary", Currency: "RUB", InitialBalance: "0",
 	})
