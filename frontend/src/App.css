@@ -73,7 +73,7 @@ button {
 .sidebar-expand-toggle {
   position: absolute;
   top: 50%;
-  right: -10px;
+  right: -25px;
   transform: translateY(-50%);
   z-index: 35;
   width: 20px;
@@ -103,7 +103,7 @@ button {
 .app-sidebar--expanded { align-items: stretch; padding-left: 14px; padding-right: 14px; }
 .app-sidebar--expanded .sidebar-brand { justify-content: flex-start; gap: 10px; padding-left: 5px; padding-right: 36px; }
 .app-sidebar--expanded .sidebar-brand span { display: block; color: var(--pure-ink); font-size: 17px; font-weight: 750; letter-spacing: -.3px; }
-.app-sidebar--expanded .sidebar-expand-toggle { right: 0; opacity: 1; }
+.app-sidebar--expanded .sidebar-expand-toggle { right: -25px; opacity: 1; }
 .sidebar-nav {
   width: 100%;
   display: flex;
