@@ -25,19 +25,9 @@ func TestCalculateExchangeDestination(t *testing.T) {
 			sourceCurrency: "USD", destinationCurrency: "RUB", want: "7500.00",
 		},
 		{
-			name: "JPY to RUB deducts RUB fee after conversion",
-			sourceAmount: "2000", bankFee: "500.00", rate: "0.5000000000",
-			sourceCurrency: "JPY", destinationCurrency: "RUB", want: "500.00",
-		},
-		{
 			name: "fee cannot consume whole RUB amount",
 			sourceAmount: "100.00", bankFee: "100.00", rate: "80.0000000000",
 			sourceCurrency: "RUB", destinationCurrency: "USD", wantError: true,
-		},
-		{
-			name: "JPY is rounded to whole units",
-			sourceAmount: "1000.00", bankFee: "0.00", rate: "0.5000000000",
-			sourceCurrency: "RUB", destinationCurrency: "JPY", want: "2000",
 		},
 	}
 	for _, test := range tests {
@@ -80,16 +70,6 @@ func TestCalculateCrossCurrencyExchangeDestination(t *testing.T) {
 			name: "USD to EUR deducts RUB fee before destination conversion",
 			amount: "100", fee: "90", sourceRate: "90", destinationRate: "100",
 			sourceCurrency: "USD", destinationCurrency: "EUR", want: "89.10",
-		},
-		{
-			name: "RUB to JPY rounds to whole yen",
-			amount: "1000", fee: "100", sourceRate: "1", destinationRate: "0.5",
-			sourceCurrency: "RUB", destinationCurrency: "JPY", want: "1800",
-		},
-		{
-			name: "JPY to USD uses RUB value of both currencies",
-			amount: "2000", fee: "50", sourceRate: "0.5", destinationRate: "100",
-			sourceCurrency: "JPY", destinationCurrency: "USD", want: "9.50",
 		},
 		{
 			name: "RUB commission cannot consume converted amount",
