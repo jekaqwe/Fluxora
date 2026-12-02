@@ -2,9 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -38,9 +35,6 @@ type familyCreatePayload struct {
 type familyInvitePayload struct {
 	Email string `json:"email"`
 }
-type familyAcceptPayload struct {
-	Token string `json:"token"`
-}
 type familyTxPayload struct {
 	Title          string `json:"title"`
 	Type           string `json:"type"`
@@ -62,15 +56,6 @@ type familyTxResponse struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-func familyToken() (string, string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", "", err
-	}
-	token := hex.EncodeToString(raw)
-	sum := sha256.Sum256([]byte(token))
-	return token, hex.EncodeToString(sum[:]), nil
-}
 func loadFamily(database *pgxpool.Pool, userID int64) (familyInfo, error) {
 	var f familyInfo
 	err := database.QueryRow(context.Background(), `
@@ -189,70 +174,37 @@ func familyHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Poo
 			http.Error(w, `{"error":"Укажите корректный email"}`, 400)
 			return
 		}
-		token, hash, err := familyToken()
+		var invitedUserID int64
+		if err := database.QueryRow(r.Context(), `SELECT id FROM users WHERE LOWER(email)=LOWER($1)`, in.Email).Scan(&invitedUserID); err != nil {
+			if err == pgx.ErrNoRows {
+				http.Error(w, `{"error":"Пользователь с таким email ещё не зарегистрирован в Fluxora"}`, 404)
+				return
+			}
+			http.Error(w, `{"error":"Не удалось найти пользователя"}`, 500)
+			return
+		}
+		tx, err := database.Begin(r.Context())
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось создать приглашение"}`, 500)
 			return
 		}
-		_, err = database.Exec(r.Context(), `INSERT INTO family_invitations(family_id,email,token_hash,invited_by,expires_at) VALUES($1,$2,$3,$4,NOW()+INTERVAL '7 days')`, family.ID, in.Email, hash, userID)
+		defer tx.Rollback(r.Context())
+		var invitationID int64
+		err = tx.QueryRow(r.Context(), `INSERT INTO family_invitations(family_id,email,invited_by,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '7 days') RETURNING id`, family.ID, in.Email, userID).Scan(&invitationID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось сохранить приглашение"}`, 500)
 			return
 		}
-		_, _ = database.Exec(r.Context(), `INSERT INTO notifications(user_id,notification_type,title,message,related_type,related_id) SELECT id,'family_invite','Приглашение в семейный бюджет','Вас пригласили в семейный бюджет. Используйте полученный токен для принятия.','family',$1 FROM users WHERE LOWER(email)=LOWER($2)`, family.ID, in.Email)
-		_ = json.NewEncoder(w).Encode(map[string]string{"token": token, "message": "Приглашение создано. Передайте токен участнику вручную."})
-	case "/api/family/accept":
-		if r.Method != http.MethodPost {
-			w.Header().Set("Allow", "POST")
-			http.Error(w, `{"error":"Метод не поддерживается"}`, 405)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
-		var in familyAcceptPayload
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || strings.TrimSpace(in.Token) == "" {
-			http.Error(w, `{"error":"Укажите токен приглашения"}`, 400)
-			return
-		}
-		sum := sha256.Sum256([]byte(strings.TrimSpace(in.Token)))
-		hash := hex.EncodeToString(sum[:])
-		tx, err := database.Begin(r.Context())
+		_, err = tx.Exec(r.Context(), `INSERT INTO notifications(user_id,notification_type,title,message,related_type,related_id) VALUES($1,'family_invite','Приглашение в семейный бюджет',$2,'family_invitation',$3)`, invitedUserID, "Вас пригласили в семейный бюджет «"+family.Name+"». Откройте уведомление, чтобы принять приглашение.", invitationID)
 		if err != nil {
-			http.Error(w, `{"error":"Не удалось принять приглашение"}`, 500)
-			return
-		}
-		defer tx.Rollback(r.Context())
-		var familyID int64
-		var inviteEmail string
-		err = tx.QueryRow(r.Context(), `SELECT family_id,email FROM family_invitations WHERE token_hash=$1 AND accepted_at IS NULL AND expires_at>NOW() FOR UPDATE`, hash).Scan(&familyID, &inviteEmail)
-		if err != nil {
-			http.Error(w, `{"error":"Приглашение недействительно или истекло"}`, 404)
-			return
-		}
-		var userEmail string
-		if err := tx.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1`, userID).Scan(&userEmail); err != nil {
-			http.Error(w, `{"error":"Пользователь не найден"}`, 404)
-			return
-		}
-		if !strings.EqualFold(inviteEmail, userEmail) {
-			http.Error(w, `{"error":"Приглашение предназначено для другого email"}`, 403)
-			return
-		}
-		_, err = tx.Exec(r.Context(), `INSERT INTO family_members(family_id,user_id,role) VALUES($1,$2,'member')`, familyID, userID)
-		if err != nil {
-			http.Error(w, `{"error":"Вы уже состоите в семейном бюджете или приглашение недоступно"}`, 409)
-			return
-		}
-		_, err = tx.Exec(r.Context(), `UPDATE family_invitations SET accepted_at=NOW() WHERE token_hash=$1`, hash)
-		if err != nil {
-			http.Error(w, `{"error":"Не удалось подтвердить приглашение"}`, 500)
+			http.Error(w, `{"error":"Не удалось отправить уведомление"}`, 500)
 			return
 		}
 		if err := tx.Commit(r.Context()); err != nil {
-			http.Error(w, `{"error":"Не удалось завершить принятие приглашения"}`, 500)
+			http.Error(w, `{"error":"Не удалось завершить создание приглашения"}`, 500)
 			return
 		}
-		family, _ := loadFamily(database, userID)
-		_ = json.NewEncoder(w).Encode(family)
+		_ = json.NewEncoder(w).Encode(map[string]string{"message": "Приглашение отправлено в уведомления пользователя"})
 	case "/api/family/leave":
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
