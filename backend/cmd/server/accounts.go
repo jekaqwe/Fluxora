@@ -401,12 +401,36 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			http.Error(w, `{"error":"Нельзя удалить счёт, пока с ним связана история операций или движения наличных."}`, http.StatusConflict)
 			return
 		}
-		var hasProductsOrOpeningBalance bool
-		if err := tx.QueryRow(r.Context(), "SELECT initial_balance <> 0 OR EXISTS (SELECT 1 FROM account_products WHERE account_id=$1 AND user_id=$2) FROM accounts WHERE id=$1 AND user_id=$2", accountID, userID).Scan(&hasProductsOrOpeningBalance); err != nil {
-			http.Error(w, `{"error":"Не удалось проверить продукты счёта"}`, http.StatusInternalServerError); return
+		var hasOpeningBalance bool
+		if err := tx.QueryRow(r.Context(), "SELECT initial_balance <> 0 FROM accounts WHERE id=$1 AND user_id=$2", accountID, userID).Scan(&hasOpeningBalance); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить начальный баланс счёта"}`, http.StatusInternalServerError)
+			return
 		}
-		if hasProductsOrOpeningBalance {
-			http.Error(w, `{"error":"Сначала удалите пустые продукты счёта. Счёт с ненулевым начальным балансом удалить нельзя."}`, http.StatusConflict); return
+		if hasOpeningBalance {
+			http.Error(w, `{"error":"Нельзя удалить счёт с ненулевым начальным балансом."}`, http.StatusConflict)
+			return
+		}
+		var hasProductBalances bool
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE account_id=$1 AND user_id=$2 AND (initial_balance <> 0 OR credit_debt <> 0))", accountID, userID).Scan(&hasProductBalances); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить балансы продуктов счёта"}`, http.StatusInternalServerError)
+			return
+		}
+		if hasProductBalances {
+			http.Error(w, `{"error":"Нельзя удалить счёт: у одного из продуктов есть начальный баланс или задолженность."}`, http.StatusConflict)
+			return
+		}
+		var hasProductSchedules bool
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM recurring_operations WHERE user_id=$1 AND account_id=$2 AND product_id IS NOT NULL AND status <> 'deleted')", userID, accountID).Scan(&hasProductSchedules); err != nil {
+			http.Error(w, `{"error":"Не удалось проверить регулярные операции продуктов"}`, http.StatusInternalServerError)
+			return
+		}
+		if hasProductSchedules {
+			http.Error(w, `{"error":"Сначала удалите регулярные операции, связанные с продуктами этого счёта."}`, http.StatusConflict)
+			return
+		}
+		if _, err := tx.Exec(r.Context(), "DELETE FROM account_products WHERE account_id=$1 AND user_id=$2", accountID, userID); err != nil {
+			http.Error(w, `{"error":"Не удалось удалить продукты счёта"}`, http.StatusConflict)
+			return
 		}
 
 		_, err = tx.Exec(r.Context(), "UPDATE recurring_operations SET status = 'paused', account_id = NULL, updated_at = NOW() WHERE account_id = $1 AND user_id = $2 AND status = 'active'", accountID, userID)
