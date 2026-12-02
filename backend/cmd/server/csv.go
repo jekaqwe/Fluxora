@@ -1038,8 +1038,8 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			accountRows, accountErr := database.Query(r.Context(), `
 				SELECT a.id,COALESCE(a.bank_name,''),COALESCE(a.external_account_key,''),a.name,a.structure_type,a.currency,a.initial_balance::text,
 					COALESCE(p.id,0),COALESCE(p.name,''),COALESCE(p.product_type,''),COALESCE(p.initial_balance::text,'0'),COALESCE(p.credit_limit::text,'0'),COALESCE(p.credit_debt::text,'0')
-				FROM accounts a LEFT JOIN account_products p ON p.account_id=a.id AND p.user_id=a.user_id
-				WHERE a.user_id=$1 AND a.status='active' AND deleted_at IS NULL ORDER BY a.id,p.id
+				FROM accounts a LEFT JOIN account_products p ON p.account_id=a.id AND p.user_id=a.user_id AND p.deleted_at IS NULL
+				WHERE a.user_id=$1 AND a.status='active' AND a.deleted_at IS NULL ORDER BY a.id,p.id
 			`,userID)
 			if accountErr != nil { http.Error(w, "Не удалось экспортировать банковские счета", 500); return }
 			for accountRows.Next() {
