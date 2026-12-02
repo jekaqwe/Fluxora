@@ -131,6 +131,24 @@ button {
   background: linear-gradient(145deg, #4b8cff, #2767e9);
   box-shadow: 0 7px 16px rgba(52, 120, 246, 0.24);
 }
+.sidebar-link--unread {
+  position: relative;
+}
+.sidebar-link--unread::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px var(--pure-panel, #fff);
+}
+.app-sidebar--expanded .sidebar-link--unread::after {
+  top: 8px;
+  right: 9px;
+}
 .sidebar-link span {
   display: none;
 }
