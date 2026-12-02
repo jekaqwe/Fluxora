@@ -152,12 +152,16 @@ function Auth({ onLogin }: { onLogin: () => void }) {
   const updateVerificationDigit = (index: number, rawValue: string) => {
     const digits = rawValue.replace(/\D/g, "");
     if (!digits) {
-      setVerificationCode((current) => current.slice(0, index) + current.slice(index + 1));
+      setVerificationCode((current) => {
+        const chars = current.padEnd(6, "_").split("");
+        chars[index] = "_";
+        return chars.join("");
+      });
       return;
     }
-    const chars = verificationCode.split("");
+    const chars = verificationCode.padEnd(6, "_").split("");
     chars[index] = digits.slice(-1);
-    setVerificationCode(chars.join("").slice(0, 6));
+    setVerificationCode(chars.join(""));
     if (index < 5) codeInputs.current[index + 1]?.focus();
   };
 
@@ -316,7 +320,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
                   autoComplete={index === 0 ? "one-time-code" : "off"}
                   aria-label={`Цифра ${index + 1}`}
                   maxLength={1}
-                  value={verificationCode[index] || ""}
+                  value={verificationCode[index] && verificationCode[index] !== "_" ? verificationCode[index] : ""}
                   disabled={isVerifying}
                   onChange={(event) => updateVerificationDigit(index, event.target.value)}
                   onKeyDown={(event) => {
