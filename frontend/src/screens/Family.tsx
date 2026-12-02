@@ -179,10 +179,8 @@ function Family() {
   const [familyName, setFamilyName] = useState("Семейный бюджет");
   const [initialBalance, setInitialBalance] = useState("0");
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteToken, setInviteToken] = useState("");
-  const [inviteTicketEmail, setInviteTicketEmail] = useState("");
+  const [inviteSent, setInviteSent] = useState(false);
   const [showInviteForm, setShowInviteForm] = useState(false);
-  const [acceptToken, setAcceptToken] = useState("");
   const [comment, setComment] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Покупки");
@@ -294,27 +292,10 @@ function Family() {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Не удалось создать приглашение");
-      setInviteToken(d.token);
-      setInviteTicketEmail(inviteEmail);
+      setInviteSent(true);
       setInviteEmail("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка приглашения");
-    }
-  };
-  const accept = async () => {
-    setError("");
-    try {
-      const r = await fetch("/api/family/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: acceptToken }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || "Не удалось принять приглашение");
-      setAcceptToken("");
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка принятия приглашения");
     }
   };
   const addTransaction = async () => {
@@ -694,28 +675,6 @@ function Family() {
               Создать
             </button>
           </Panel>
-          <Panel
-            title="Принять приглашение"
-            subtitle="Вставьте токен, полученный от владельца семьи"
-          >
-            <label className="form-label">
-              Токен приглашения
-              <input
-                className="pure-input"
-                value={acceptToken}
-                onChange={(e) => setAcceptToken(e.target.value)}
-                placeholder="Токен"
-              />
-            </label>
-            <button
-              className="pure-button"
-              style={{ marginTop: 14 }}
-              disabled={!acceptToken.trim()}
-              onClick={() => void accept()}
-            >
-              Принять приглашение
-            </button>
-          </Panel>
         </div>
       ) : (
         <>
@@ -845,8 +804,7 @@ function Family() {
                           }}
                           onClick={() => {
                             setInviteEmail("");
-                            setInviteToken("");
-                            setInviteTicketEmail("");
+                            setInviteSent(false);
                             setShowInviteForm(true);
                           }}
                         >
@@ -1664,7 +1622,7 @@ function Family() {
                 <X size={16} />
               </button>
             </div>
-            {!inviteToken ? (
+            {!inviteSent ? (
               <>
                 <label className="form-label">
                   Email участника
@@ -1679,12 +1637,10 @@ function Family() {
                 <div className="debt-modal-actions">
                   <button
                     className="pure-button"
-                    disabled={
-                      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim())
-                    }
+                    disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim())}
                     onClick={() => void invite()}
                   >
-                    Создать приглашение
+                    Отправить приглашение
                   </button>
                   <button
                     className="pure-button ghost"
@@ -1697,23 +1653,13 @@ function Family() {
             ) : (
               <>
                 <div className="empty-note" style={{ marginTop: 12 }}>
-                  <strong>Приглашение создано</strong>
+                  <strong>Приглашение отправлено</strong>
                   <p style={{ margin: "8px 0" }}>
-                    Передайте этот тикет участнику. Он сможет принять
-                    приглашение в разделе «Семья».
+                    Пользователь получит уведомление и сможет вступить в семейную группу прямо из него.
                   </p>
-                  <small>
-                    Email: {inviteTicketEmail || "указан при создании"}
-                  </small>
-                  <div style={{ marginTop: 8, wordBreak: "break-all" }}>
-                    <strong>{inviteToken}</strong>
-                  </div>
                 </div>
                 <div className="debt-modal-actions">
-                  <button
-                    className="pure-button"
-                    onClick={() => setShowInviteForm(false)}
-                  >
+                  <button className="pure-button" onClick={() => setShowInviteForm(false)}>
                     Готово
                   </button>
                 </div>
