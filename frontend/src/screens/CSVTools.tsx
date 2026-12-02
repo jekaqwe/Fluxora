@@ -105,6 +105,7 @@ export default function CSVTools({
   const [headers, setHeaders] = useState<string[]>([]);
   const [mapping, setMapping] = useState<Mapping>({});
   const [format, setFormat] = useState("generic");
+  const [detectedBank, setDetectedBank] = useState("");
   const [rows, setRows] = useState<PreviewRow[]>([]);
   const [valid, setValid] = useState(0);
   const [invalid, setInvalid] = useState(0);
@@ -153,6 +154,7 @@ export default function CSVTools({
       }
       setHeaders(data.headers || []);
       setFormat(detectedFormat);
+      setDetectedBank(data.bank || "");
       setMapping(suggested);
       const requiredFieldsReady = fields.every((field) => !field.required || Boolean(suggested[field.key]));
       const accountReady = Boolean(suggested.accountId || (suggested.accountName && suggested.currency));
@@ -339,7 +341,7 @@ export default function CSVTools({
             <Columns3 size={17} />
             <div>
               <strong>{file.name}</strong>
-              <small>{format === "tinkoff" ? "Формат Tinkoff распознан" : "Файл готов к сопоставлению"}</small>
+              <small>{detectedBank ? detectedBank + " · формат распознан" : format === "tinkoff" ? "Т-Банк · формат распознан" : "Формат CSV определён по колонкам"}</small>
             </div>
           </div>
           <button className="pure-button secondary" type="button" onClick={() => setMappingOpen(true)}>
