@@ -167,7 +167,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 				http.Error(w, `{"error":"Выберите российский банк для иностранного счёта"}`, http.StatusBadRequest)
 				return
 			}
-			switch input.Currency { case "USD", "EUR", "JPY", "CNY": default: http.Error(w, `{"error":"Неподдерживаемая валюта иностранного счёта"}`, http.StatusBadRequest); return }
+			switch input.Currency { case "USD", "EUR", "CNY": default: http.Error(w, `{"error":"Неподдерживаемая валюта иностранного счёта"}`, http.StatusBadRequest); return }
 		} else if input.Currency != "RUB" {
 			http.Error(w, `{"error":"Обычные и накопительные счета должны быть в RUB"}`, http.StatusBadRequest); return
 		}
