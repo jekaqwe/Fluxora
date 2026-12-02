@@ -140,7 +140,7 @@ func lockTransactionAccountsInOrder(ctx context.Context, tx pgx.Tx, userID int64
 			continue
 		}
 		var lockedID int64
-		if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&lockedID); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE", accountID, userID).Scan(&lockedID); err != nil {
 			return err
 		}
 		previous = accountID
@@ -160,7 +160,7 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	// deadlock while acquiring their account rows.
 	lockAccount := func(accountID int64) (string, string, error) {
 		var structure, currency string
-		err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", accountID, userID).Scan(&structure, &currency)
+		err := tx.QueryRow(ctx, "SELECT structure_type, currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL FOR UPDATE", accountID, userID).Scan(&structure, &currency)
 		return structure, currency, err
 	}
 	var sourceStructure, sourceCurrency string
@@ -231,14 +231,14 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 
 func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, amount, additionalFee string, excludeTransactionID int64) error {
 	var structureType string
-	if err := tx.QueryRow(ctx, "SELECT structure_type FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE", accountID, userID).Scan(&structureType); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT structure_type FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL FOR UPDATE", accountID, userID).Scan(&structureType); err != nil {
 		return fmt.Errorf("исходный счёт не найден")
 	}
 	var available bool
 	if structureType == "ordinary" {
 		if productID == nil { return fmt.Errorf("выберите продукт списания") }
 		var lockedProductID int64
-		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 FOR UPDATE", *productID, accountID, userID).Scan(&lockedProductID); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL FOR UPDATE", *productID, accountID, userID).Scan(&lockedProductID); err != nil {
 			return fmt.Errorf("исходный продукт не найден")
 		}
 		err := tx.QueryRow(ctx, `
@@ -317,12 +317,12 @@ func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID
 	}
 	if sourceProductID != nil {
 		var lockedSourceProductID int64
-		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 FOR UPDATE", *sourceProductID, sourceAccountID, userID).Scan(&lockedSourceProductID); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL FOR UPDATE", *sourceProductID, sourceAccountID, userID).Scan(&lockedSourceProductID); err != nil {
 			return fmt.Errorf("исходный продукт не найден")
 		}
 	}
 	var lockedTargetProductID int64
-	if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND user_id=$2 AND product_type='credit_card' FOR UPDATE", destinationProductID, userID).Scan(&lockedTargetProductID); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND user_id=$2 AND product_type='credit_card' AND deleted_at IS NULL FOR UPDATE", destinationProductID, userID).Scan(&lockedTargetProductID); err != nil {
 		return fmt.Errorf("кредитная карта не найдена")
 	}
 	var valid bool
@@ -377,7 +377,7 @@ func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID
 
 func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, amount string, excludeTransactionID int64) error {
 	var lockedProductID int64
-	if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND user_id=$2 AND product_type='credit_card' FOR UPDATE", productID, userID).Scan(&lockedProductID); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND user_id=$2 AND product_type='credit_card' AND deleted_at IS NULL FOR UPDATE", productID, userID).Scan(&lockedProductID); err != nil {
 		return fmt.Errorf("кредитная карта не найдена")
 	}
 	var exceeds bool
@@ -400,12 +400,12 @@ func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, 
 
 func incomingBalanceReplacementSafe(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, transactionID int64, replacementAmount string) error {
 	var lockedAccountID int64
-	if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&lockedAccountID); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE", accountID, userID).Scan(&lockedAccountID); err != nil {
 		return fmt.Errorf("исходный счёт операции не найден")
 	}
 	if productID != nil {
 		var lockedProductID int64
-		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND product_type='debit_card' FOR UPDATE", *productID, accountID, userID).Scan(&lockedProductID); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND product_type='debit_card' AND deleted_at IS NULL FOR UPDATE", *productID, accountID, userID).Scan(&lockedProductID); err != nil {
 			return fmt.Errorf("исходная дебетовая карта операции не найдена")
 		}
 		var safe bool
@@ -481,7 +481,7 @@ func incomingBalanceReplacementSafe(ctx context.Context, tx pgx.Tx, userID, acco
 func validateDeletionBalance(ctx context.Context, tx pgx.Tx, userID, accountID int64, productID *int64, excludeTransactionID int64) error {
 	if productID != nil {
 		var isCreditCard bool
-		if err := tx.QueryRow(ctx, "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL", *productID, userID).Scan(&isCreditCard); err != nil {
 			return fmt.Errorf("банковский продукт не найден")
 		}
 		if isCreditCard {
@@ -554,23 +554,23 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		defer tx.Rollback(r.Context())
 		var exists bool
-		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2 AND status='active')", input.AccountID, userID).Scan(&exists); err != nil || !exists {
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2 AND status='active' AND deleted_at IS NULL)", input.AccountID, userID).Scan(&exists); err != nil || !exists {
 			http.Error(w, `{"error":"Исходный счёт не найден"}`, http.StatusBadRequest)
 			return
 		}
 		if transferID != nil {
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2)", *transferID, userID).Scan(&exists); err != nil || !exists {
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL)", *transferID, userID).Scan(&exists); err != nil || !exists {
 				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest); return
 			}
 		}
 		var productID, transferProductID *int64
 		if input.ProductID > 0 {
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest); return }
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest); return }
 			productID = &input.ProductID
 		}
 		if input.TransferProductID > 0 {
 			if transferID == nil { http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest); return }
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return }
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return }
 			transferProductID = &input.TransferProductID
 		}
 		var destinationAccountID *int64
@@ -633,7 +633,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			if input.Type == "expense" {
 				isCreditCard := false
 				if productID != nil {
-					if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+					if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL", *productID, userID).Scan(&isCreditCard); err != nil {
 						http.Error(w, `{"error":"Не удалось проверить банковский продукт"}`, http.StatusInternalServerError)
 						return
 					}
@@ -656,7 +656,7 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			}
 			if input.Type == "expense" && productID != nil {
 				var isCreditCard bool
-				if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+				if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL", *productID, userID).Scan(&isCreditCard); err != nil {
 					http.Error(w, `{"error":"Не удалось проверить банковский продукт"}`, http.StatusInternalServerError)
 					return
 				}
@@ -870,25 +870,25 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			return
 		}
 		var exists bool
-		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2)", input.AccountID, userID).Scan(&exists); err != nil || !exists {
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL)", input.AccountID, userID).Scan(&exists); err != nil || !exists {
 			http.Error(w, `{"error":"Исходный счёт не найден"}`, http.StatusBadRequest)
 			return
 		}
 		if transferID != nil {
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2)", *transferID, userID).Scan(&exists); err != nil || !exists {
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL)", *transferID, userID).Scan(&exists); err != nil || !exists {
 				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest); return
 			}
 		}
 		var productID, transferProductID *int64
 		if input.ProductID > 0 {
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists {
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists {
 				http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest); return
 			}
 			productID = &input.ProductID
 		}
 		if input.TransferProductID > 0 {
 			if transferID == nil { http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest); return }
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists {
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists {
 				http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return
 			}
 			transferProductID = &input.TransferProductID
@@ -910,7 +910,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		if input.Type == "expense" {
 			isCreditCard := false
 			if productID != nil {
-				if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+				if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL", *productID, userID).Scan(&isCreditCard); err != nil {
 					http.Error(w, `{"error":"Не удалось проверить банковский продукт"}`, http.StatusInternalServerError)
 					return
 				}
@@ -933,7 +933,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		if input.Type == "expense" && productID != nil {
 			var isCreditCard bool
-			if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+			if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL", *productID, userID).Scan(&isCreditCard); err != nil {
 				http.Error(w, `{"error":"Не удалось проверить банковский продукт"}`, http.StatusInternalServerError)
 				return
 			}
