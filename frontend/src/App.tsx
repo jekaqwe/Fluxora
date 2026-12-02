@@ -271,7 +271,6 @@ function App() {
             <button
               key={id}
               type="button"
-              title={label}
               aria-label={label}
               aria-current={currentPage === id ? "page" : undefined}
               className={`sidebar-link ${currentPage === id ? "sidebar-link--active" : ""} ${id === "notifications" && unreadNotifications > 0 ? "sidebar-link--unread" : ""}`}
@@ -285,7 +284,6 @@ function App() {
         <div className="sidebar-bottom">
           <button
             type="button"
-            title="Репорт"
             aria-label="Репорт"
             aria-current={currentPage === "report" ? "page" : undefined}
             className={`sidebar-link ${currentPage === "report" ? "sidebar-link--active" : ""}`}
@@ -297,7 +295,6 @@ function App() {
           <button
             type="button"
             className="sidebar-link sidebar-logout"
-            title="Выход"
             aria-label="Выход"
             onClick={() => setShowLogoutConfirmation(true)}
           >
