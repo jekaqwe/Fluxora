@@ -64,7 +64,7 @@ func debtsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool
 	}
 	switch r.Method {
 	case http.MethodGet:
-		rows, err := database.Query(r.Context(), `SELECT d.id,d.name,d.direction,d.initial_amount::text,(d.initial_amount-COALESCE(SUM(p.amount),0))::text,d.due_date::text,d.comment,d.status,d.created_at FROM debts d LEFT JOIN debt_payments p ON p.debt_id=d.id AND p.user_id=d.user_id WHERE d.user_id=$1 GROUP BY d.id ORDER BY d.created_at DESC,d.id DESC`, userID)
+		rows, err := database.Query(r.Context(), `SELECT d.id,d.name,d.direction,d.initial_amount::text,(d.initial_amount-COALESCE(SUM(p.amount),0))::text,d.due_date::text,d.comment,d.status,d.created_at FROM debts d LEFT JOIN debt_payments p ON p.debt_id=d.id AND p.user_id=d.user_id WHERE d.user_id=$1 AND (NOT EXISTS(SELECT 1 FROM credit_products cp WHERE cp.debt_id=d.id AND cp.user_id=d.user_id) OR EXISTS(SELECT 1 FROM credit_products cp JOIN accounts a ON a.id=cp.account_id AND a.user_id=cp.user_id WHERE cp.debt_id=d.id AND cp.user_id=d.user_id AND a.deleted_at IS NULL)) GROUP BY d.id ORDER BY d.created_at DESC,d.id DESC`, userID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось загрузить долги"}`, 500)
 			return
@@ -370,6 +370,7 @@ func debtPaymentsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		if err:=tx.QueryRow(r.Context(), `SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id WHERE w.user_id=$1 GROUP BY w.user_id,w.initial_balance`,userID).Scan(&walletBalance);err!=nil { http.Error(w, `{"error":"Не удалось проверить баланс наличных"}`,500);return }
 		var enough bool
 		if err:=tx.QueryRow(r.Context(),"SELECT $1::numeric >= $2::numeric",walletBalance,in.Amount).Scan(&enough);err!=nil||!enough { http.Error(w, `{"error":"В кошельке недостаточно наличных для погашения"}`,409);return }
+		if err:=tx.QueryRow(r.Context(), `SELECT d.initial_amount-COALESCE((SELECT SUM(amount) FROM debt_payments WHERE debt_id=d.id AND user_id=d.user_id),0)>=$2::numeric FROM debts d WHERE d.id=$1 AND d.user_id=$3`,debtID,in.Amount,userID).Scan(&enough);err!=nil||!enough { http.Error(w, `{"error":"Платёж превышает остаток задолженности"}`,409);return }
 		if _,err:=tx.Exec(r.Context(), `INSERT INTO cash_wallet_movements(user_id,account_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,'deposit',$3::numeric,$4,'Погашение задолженности ATM (Пополнение наличными)',$5)`,userID,creditAccountID,in.Amount,date,"credit-atm:"+strconv.FormatInt(userID,10)+":"+in.IdempotencyKey);err!=nil { http.Error(w, `{"error":"Не удалось записать пополнение кредита через ATM"}`,500);return }
 		var payment debtPaymentResponse
 		var nullAccount,nullTx pgtype.Int8
