@@ -242,9 +242,9 @@ export default function CSVTools({
   const exportURL =
     "/api/export.csv?" +
     new URLSearchParams({ from, to, accountId, category }).toString();
-  const mappingReady = fields.every(
-    (field) => !field.required || Boolean(mapping[field.key]),
-  );
+  const mappingReady =
+    fields.every((field) => !field.required || Boolean(mapping[field.key])) &&
+    Boolean(mapping.accountId || (mapping.accountName && mapping.currency));
 
   return (
     <Panel
