@@ -96,7 +96,7 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 	_,err=tx.Exec(r.Context(),"INSERT INTO cash_wallets(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",userID)
 	if err!=nil { http.Error(w,`{"error":"Не удалось открыть кошелёк наличных"}`,http.StatusInternalServerError); return }
 	var currency,structure string
-	if err:=tx.QueryRow(r.Context(),"SELECT currency,structure_type FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE",input.AccountID,userID).Scan(&currency,&structure); err!=nil {
+	if err:=tx.QueryRow(r.Context(),"SELECT currency,structure_type FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL FOR UPDATE",input.AccountID,userID).Scan(&currency,&structure); err!=nil {
 		http.Error(w,`{"error":"Счёт не найден"}`,http.StatusBadRequest); return
 	}
 	if currency!="RUB" { http.Error(w,`{"error":"Кошелёк наличных работает только с рублёвыми счетами"}`,http.StatusBadRequest); return }
@@ -105,7 +105,7 @@ func cashWalletHandler(w http.ResponseWriter, r *http.Request, database *pgxpool
 	if structure=="ordinary" {
 		if input.ProductID<=0 { http.Error(w,`{"error":"Выберите дебетовую карту"}`,http.StatusBadRequest); return }
 		var lockedProductID int64
-		if err:=tx.QueryRow(r.Context(),"SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND product_type='debit_card' FOR UPDATE",input.ProductID,input.AccountID,userID).Scan(&lockedProductID); err!=nil {
+		if err:=tx.QueryRow(r.Context(),"SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND product_type='debit_card' AND deleted_at IS NULL FOR UPDATE",input.ProductID,input.AccountID,userID).Scan(&lockedProductID); err!=nil {
 			http.Error(w,`{"error":"Для наличных выберите дебетовый продукт этого счёта"}`,http.StatusBadRequest); return
 		}
 	} else if input.ProductID!=0 { http.Error(w,`{"error":"У накопительного счёта нет продуктов"}`,http.StatusBadRequest); return }
