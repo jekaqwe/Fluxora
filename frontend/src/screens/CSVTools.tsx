@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent } from "react";
 import { Panel } from "./ui";
-import { Download, FileUp, Check, AlertTriangle, Columns3 } from "lucide-react";
+import { Download, FileUp, Check, AlertTriangle, Columns3, X, Settings2 } from "lucide-react";
 
 type Product = { id: number; name: string; type: "debit_card" | "credit_card" };
 type Account = { id: number; name: string; structureType?: "ordinary" | "savings" | "foreign" | "credit"; products?: Product[] };
@@ -116,6 +116,7 @@ export default function CSVTools({
   const [accountId, setAccountId] = useState("");
   const [category, setCategory] = useState("");
   const [previewed, setPreviewed] = useState(false);
+  const [mappingOpen, setMappingOpen] = useState(false);
   const [page, setPage] = useState(0);
 
   const updatePreviewRow = (index: number, key: keyof PreviewRow, value: string) => {
@@ -150,6 +151,7 @@ export default function CSVTools({
       setHeaders(data.headers || []);
       setFormat(detectedFormat);
       setMapping(suggested);
+      setMappingOpen(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка чтения файла");
       setFile(null);
@@ -182,6 +184,7 @@ export default function CSVTools({
       setInvalid(data.invalid || 0);
       setSkipped(data.skipped || 0);
       setPreviewed(true);
+      setMappingOpen(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка проверки");
       setRows([]);
@@ -211,6 +214,7 @@ export default function CSVTools({
       setRows([]);
       setPage(0);
       setPreviewed(false);
+      setMappingOpen(false);
       onImported();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка импорта");
@@ -318,93 +322,105 @@ export default function CSVTools({
       </div>
 
       {file && headers.length > 0 && (
-        <div className="empty-note" style={{ marginTop: 14 }}>
-          <div className="form-row" style={{ marginBottom: 10 }}>
-            <Columns3 size={16} />
-            <strong>Сопоставление колонок</strong>
-            <small className="muted">{file.name}</small>
+        <div className="csv-mapping-summary">
+          <div className="csv-mapping-file">
+            <Columns3 size={17} />
+            <div>
+              <strong>{file.name}</strong>
+              <small>{format === "tinkoff" ? "Формат Tinkoff распознан" : "Файл готов к сопоставлению"}</small>
+            </div>
           </div>
-          {format === "tinkoff" && (
-            <p className="muted" style={{ fontSize: 12 }}>
-              Формат Tinkoff распознан. По имени счёта и валюте выписки Fluxora
-              создаст или найдёт банковский счёт, а для обычного счёта подготовит
-              основную дебетовую карту. Можно выбрать уже существующий счёт ниже.
-              Для суммы используется «Сумма в валюте счёта». Неуспешные операции
-              и строки без учёта в аналитике пропускаются. Тип определяется по
-              знаку суммы. Переводы без реквизитов второго счёта импортируются
-              как доход или расход.
-            </p>
-          )}
-          <div className="pure-grid two">
-            {fields.map((field) => (
-              <label className="form-label" key={field.key}>
-                {field.label}
-                {field.required ? " *" : " (необязательно)"}
-                <select
-                  className="pure-select"
-                  value={mapping[field.key] || ""}
-                  onChange={(event) => {
-                    setMapping((old) => ({
-                      ...old,
-                      [field.key]: event.target.value,
-                    }));
-                    setRows([]);
-                    setPage(0);
-                    setPreviewed(false);
-                  }}
-                >
-                  <option value="">
-                    {field.required ? "Выберите значение" : "Не использовать"}
-                  </option>
-                  {field.key === "type" && format === "tinkoff" && (
-                    <option value={tinkoffTypeValue}>
-                      Определять по знаку суммы
-                    </option>
-                  )}
-                  {field.key === "accountId" && format === "tinkoff" && (
-                    <option value={tinkoffAccountAuto}>Создать или найти счёт из выписки</option>
-                  )}
-                  {field.key === "accountId" &&
-                    format === "tinkoff" &&
-                    accounts.map((account) => (
-                      <option
-                        key={account.id}
-                        value={tinkoffAccountPrefix + account.id}
-                      >
-                        {account.name}
-                      </option>
-                    ))}
-                  {field.key === "productId" && accounts.flatMap((account) =>
-                    (account.products || []).map((product) => (
-                      <option key={product.id} value={productPrefix + product.id}>
-                        {account.name} · {product.name}{product.type === "credit_card" ? " · кредитная" : " · дебетовая"}
-                      </option>
-                    )),
-                  )}
-                  {field.key === "transferProductId" && accounts.flatMap((account) =>
-                    (account.products || []).map((product) => (
-                      <option key={product.id} value={transferProductPrefix + product.id}>
-                        {account.name} · {product.name}
-                      </option>
-                    )),
-                  )}
-                  {headers.map((header) => (
-                    <option key={header} value={header}>
-                      {header}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          <button
-            className="pure-button"
-            disabled={busy || !mappingReady}
-            style={{ marginTop: 12 }}
-            onClick={() => void preview()}
-          >
-            {busy ? "Проверка…" : rows.length > 0 ? "Сохранить правки и перепроверить" : "Проверить файл"}
+          <button className="pure-button secondary" type="button" onClick={() => setMappingOpen(true)}>
+            <Settings2 size={15} />
+            {mappingOpen ? "Сопоставление открыто" : "Сопоставить колонки"}
           </button>
+        </div>
+      )}
+
+      {mappingOpen && file && headers.length > 0 && (
+        <div
+          className="csv-mapping-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setMappingOpen(false);
+          }}
+        >
+          <section className="csv-mapping-dialog" role="dialog" aria-modal="true" aria-labelledby="csv-mapping-title">
+            <header className="csv-mapping-header">
+              <div className="csv-mapping-heading">
+                <span className="csv-mapping-icon"><Columns3 size={19} /></span>
+                <div>
+                  <h3 id="csv-mapping-title">Сопоставление колонок</h3>
+                  <p>{file.name}</p>
+                </div>
+              </div>
+              <button className="csv-mapping-close" type="button" aria-label="Закрыть" onClick={() => setMappingOpen(false)}>
+                <X size={19} />
+              </button>
+            </header>
+            {format === "tinkoff" && (
+              <p className="csv-mapping-hint">
+                Формат Tinkoff распознан. Fluxora создаст или найдёт банковский счёт по имени и валюте выписки. Для суммы используется «Сумма в валюте счёта», тип определяется по знаку суммы. Неуспешные операции и строки без учёта в аналитике пропускаются.
+              </p>
+            )}
+            <div className="csv-mapping-fields">
+              {fields.map((field) => (
+                <label className="form-label" key={field.key}>
+                  <span>{field.label}{field.required ? " *" : ""}</span>
+                  <select
+                    className="pure-select"
+                    value={mapping[field.key] || ""}
+                    onChange={(event) => {
+                      setMapping((old) => ({ ...old, [field.key]: event.target.value }));
+                      setRows([]);
+                      setPage(0);
+                      setPreviewed(false);
+                    }}
+                  >
+                    <option value="">{field.required ? "Выберите колонку" : "Не использовать"}</option>
+                    {field.key === "type" && format === "tinkoff" && (
+                      <option value={tinkoffTypeValue}>Определять по знаку суммы</option>
+                    )}
+                    {field.key === "accountId" && format === "tinkoff" && (
+                      <option value={tinkoffAccountAuto}>Создать или найти счёт из выписки</option>
+                    )}
+                    {field.key === "accountId" && format === "tinkoff" && accounts.map((account) => (
+                      <option key={account.id} value={tinkoffAccountPrefix + account.id}>{account.name}</option>
+                    ))}
+                    {field.key === "productId" && accounts.flatMap((account) =>
+                      (account.products || []).map((product) => (
+                        <option key={product.id} value={productPrefix + product.id}>
+                          {account.name} · {product.name}{product.type === "credit_card" ? " · кредитная" : " · дебетовая"}
+                        </option>
+                      )),
+                    )}
+                    {field.key === "transferProductId" && accounts.flatMap((account) =>
+                      (account.products || []).map((product) => (
+                        <option key={product.id} value={transferProductPrefix + product.id}>
+                          {account.name} · {product.name}
+                        </option>
+                      )),
+                    )}
+                    {headers.map((header) => <option key={header} value={header}>{header}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <footer className="csv-mapping-footer">
+              <span>{fields.filter((field) => field.required && mapping[field.key]).length} из {fields.filter((field) => field.required).length} обязательных полей заполнено</span>
+              <div>
+                <button className="pure-button ghost" type="button" onClick={() => setMappingOpen(false)}>Закрыть</button>
+                <button
+                  className="pure-button"
+                  type="button"
+                  disabled={busy || !mappingReady}
+                  onClick={() => void preview()}
+                >
+                  {busy ? "Проверка…" : "Проверить файл"}
+                </button>
+              </div>
+            </footer>
+          </section>
         </div>
       )}
 
