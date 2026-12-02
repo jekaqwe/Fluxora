@@ -58,7 +58,7 @@ const navigation = [
 function App() {
   const [currentPage, setCurrentPage] = useState<PageKey>(() => {
     const saved = localStorage.getItem("fluxora_current_page");
-    return navigation.some((item) => item.id === saved)
+    return navigation.some((item) => item.id === saved) || saved === "report"
       ? (saved as PageKey)
       : "home";
   });
