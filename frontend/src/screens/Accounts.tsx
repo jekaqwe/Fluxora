@@ -456,7 +456,7 @@ function Accounts() {
                   <div className="transaction-row account-main-row" style={{ border: 0 }}>
                     <span className="transaction-icon mint"><WalletCards size={16} /></span>
                     <span className="transaction-copy"><strong>{account.name}</strong><small>{[account.bankName, structureLabels[account.structureType], account.currency].filter(Boolean).join(" · ")}</small></span>
-                    <strong className="transaction-amount" style={{ fontSize: 18 }}>{account.structureType === "ordinary" ? formatCents(productTotal, account.currency) : formatMoney(account.currentBalance, account.currency)}</strong>
+                    <strong className="transaction-amount" style={{ fontSize: 18 }}>{account.structureType === "ordinary" ? formatCents(productTotal, account.currency) : account.structureType === "credit" ? "−" + formatMoney(account.currentBalance, account.currency) : formatMoney(account.currentBalance, account.currency)}</strong>
                     {account.structureType !== "credit" && <button type="button" className="pure-button ghost" aria-label="Изменить счёт" onClick={() => beginEditAccount(account)}><Pencil size={14} /></button>}
                     <button type="button" className="pure-button ghost" aria-label="Удалить счёт вместе с продуктами" onClick={() => setConfirmDeleteAccountId(account.id)}><Trash2 size={14} /></button>
                   </div>
