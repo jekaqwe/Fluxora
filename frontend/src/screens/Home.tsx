@@ -32,6 +32,7 @@ type Dashboard = {
   totalBalance: string;
   currencyBalances: Record<string, string>;
   cashBalance: string;
+  cashBalances?: Record<string,string>;
   monthIncome: string;
   monthExpense: string;
   monthNet: string;
@@ -104,15 +105,11 @@ function Home() {
       fetch("/api/analytics?period=month&currency=RUB"),
       fetch("/api/goals"),
       fetch("/api/cash-wallet"),
+      fetch("/api/cash-wallet/currency"),
     ])
-      .then(async ([a, b, c, d]) => {
-        const [summary, stats, goals, cash] = await Promise.all([
-          a.json(),
-          b.json(),
-          c.json(),
-          d.json(),
-        ]);
-        if (!a.ok || !b.ok || !c.ok || !d.ok)
+      .then(async ([a, b, c, d, e]) => {
+        const [summary, stats, goals, cash, foreignCash] = await Promise.all([a.json(),b.json(),c.json(),d.json(),e.json()]);
+        if (!a.ok || !b.ok || !c.ok || !d.ok || !e.ok)
           throw new Error(
             summary.error ||
               stats.error ||
@@ -121,7 +118,7 @@ function Home() {
               "Не удалось загрузить главную страницу",
           );
         if (!cancelled) {
-          setDashboard({ ...summary, cashBalance: cash.balance || "0" });
+          setDashboard({ ...summary, cashBalance: cash.balance || "0", cashBalances: {RUB:cash.balance||"0",...(foreignCash.balances||{})} });
           setAnalytics(stats);
           setActiveGoals(
             (goals as Goal[])
@@ -199,8 +196,7 @@ function Home() {
             />
             <div className="stat-card compact-summary-card" aria-label="Наличные">
               <div className="stat-top"><span>Наличные</span><span className="stat-icon tone-mint"><Banknote size={17} /></span></div>
-              <div className="compact-summary-line"><strong>{money(dashboard.cashBalance || "0")}</strong></div>
-              <small className="muted">Кошелёк наличных · RUB</small>
+              <div className="compact-summary-lines">{Object.entries(dashboard.cashBalances || {RUB:dashboard.cashBalance||"0"}).sort(([x],[y])=>x.localeCompare(y)).map(([currency,value])=><div className="compact-summary-line" key={currency}><span>{currency}</span><strong>{moneyInCurrency(value,currency)}</strong></div>)}</div>
             </div>
             <div className="stat-card compact-summary-card" aria-label="Иностранные счета">
               <div className="stat-top"><span>Иностранные счета</span><span className="stat-icon tone-violet"><ArrowLeftRight size={17} /></span></div>
