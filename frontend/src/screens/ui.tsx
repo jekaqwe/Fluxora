@@ -363,6 +363,7 @@ export function ConfirmPopover({
   message,
   warning,
   confirmLabel = "Удалить",
+  actionsClassName = "",
   onConfirm,
   onCancel,
 }: {
@@ -370,6 +371,7 @@ export function ConfirmPopover({
   message: string;
   warning?: string;
   confirmLabel?: string;
+  actionsClassName?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -389,7 +391,7 @@ export function ConfirmPopover({
         <strong id="confirm-popover-title">{title}</strong>
         <p>{message}</p>
         {warning && <p className="confirm-popover-warning">{warning}</p>}
-        <div className="confirm-popover-actions">
+        <div className={`confirm-popover-actions ${actionsClassName}`}>
           <button
             type="button"
             className="pure-button ghost"
