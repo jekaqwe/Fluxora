@@ -280,7 +280,7 @@ function Accounts() {
     }
   };
 
-  const moveCash = async () => {
+  const moveCash = async (): Promise<boolean> => {
     setError("");
     setSaving(true);
     try {
@@ -302,8 +302,10 @@ function Accounts() {
       setCashAmount("");
       setCashTitle("");
       await load();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка движения наличных");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -412,7 +414,7 @@ function Accounts() {
             <label className="form-label">Дебетовая карта<select className="pure-select" value={cashProductId} onChange={(e) => setCashProductId(e.target.value)}>{(products[Number(cashAccountId)] || []).filter((product) => product.type === "debit_card").map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>
             <label className="form-label accounts-form-full">Название операции<input className="pure-input" value={cashTitle} onChange={(e) => setCashTitle(e.target.value)} placeholder={cashType === "withdrawal" ? "Снятие наличных" : "Внесение наличных"} /></label>
           </div>
-          <div className="debt-modal-actions"><button type="button" className="pure-button" disabled={saving || !cashAccountId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(cashAmount) || Number(cashAmount.replace(",", ".")) <= 0 || !cashProductId} onClick={async () => { await moveCash(); setCashMenuOpen(false); }}>{saving ? "Сохранение…" : cashType === "withdrawal" ? "Снять наличные" : "Внести наличные"}</button><button type="button" className="pure-button ghost" onClick={() => setCashMenuOpen(false)}>Закрыть</button></div>
+          <div className="debt-modal-actions"><button type="button" className="pure-button" disabled={saving || !cashAccountId || !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(cashAmount) || Number(cashAmount.replace(",", ".")) <= 0 || !cashProductId} onClick={async () => { if (await moveCash()) setCashMenuOpen(false); }}>{saving ? "Сохранение…" : cashType === "withdrawal" ? "Снять наличные" : "Внести наличные"}</button><button type="button" className="pure-button ghost" onClick={() => setCashMenuOpen(false)}>Закрыть</button></div>
         </div>
       </div>}
       {cashHistoryOpen && <div className="debt-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setCashHistoryOpen(false); }}>
@@ -430,7 +432,7 @@ function Accounts() {
                 const accountProducts = products[account.id] || [];
                 const productTotal = accountProducts.reduce((sum, product) => sum + parseCents(product.currentBalance), 0n);
                 return <div key={account.id} style={{ padding: "14px 0", borderBottom: "1px solid var(--border, rgba(148,163,184,.16))" }}>
-                  <div className="transaction-row" style={{ border: 0 }}>
+                  <div className="transaction-row account-main-row" style={{ border: 0 }}>
                     <span className="transaction-icon mint"><WalletCards size={16} /></span>
                     <span className="transaction-copy"><strong>{account.name}</strong><small>{[account.bankName, structureLabels[account.structureType], account.currency].filter(Boolean).join(" · ")}</small></span>
                     <strong className="transaction-amount" style={{ fontSize: 18 }}>{account.structureType === "ordinary" ? formatCents(productTotal, account.currency) : formatMoney(account.currentBalance, account.currency)}</strong>
