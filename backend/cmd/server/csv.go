@@ -574,6 +574,9 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			accountStructure = inferTinkoffAccountStructure(accountName, currency)
 		} else if special["accountStructure"] == csvDefaultStructureValue {
 			accountStructure = "ordinary"
+			if currency != "" && currency != "RUB" {
+				accountStructure = "foreign"
+			}
 		} else if accountStructure != "" || currency != "" {
 			accountStructure = normalizeImportedAccountStructure(accountStructure, currency)
 		}
