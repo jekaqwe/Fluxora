@@ -34,6 +34,7 @@ type notificationResponse struct {
 	RelatedID   *int64     `json:"relatedId,omitempty"`
 	ReadAt      *time.Time `json:"readAt,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
+	ActionCompleted bool   `json:"actionCompleted"`
 }
 type achievementDefinition struct {
 	key, title, description string
@@ -191,13 +192,78 @@ func notificationsHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 		http.Error(w, `{"error":"Пользователь не авторизован"}`, 401)
 		return
 	}
+	if strings.HasSuffix(r.URL.Path, "/accept") && r.Method == http.MethodPost {
+		raw := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/notifications/"), "/accept")
+		notificationID, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || notificationID <= 0 {
+			http.Error(w, `{"error":"Некорректное уведомление"}`, 400)
+			return
+		}
+		tx, err := database.Begin(r.Context())
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось принять приглашение"}`, 500)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		var familyID int64
+		var inviteEmail string
+		err = tx.QueryRow(r.Context(), `SELECT fi.family_id,fi.email
+			FROM notifications n
+			JOIN family_invitations fi ON fi.id=n.related_id
+			WHERE n.id=$1 AND n.user_id=$2 AND n.notification_type='family_invite'
+			  AND n.related_type='family_invitation' AND fi.accepted_at IS NULL AND fi.expires_at>NOW()
+			FOR UPDATE OF fi`, notificationID, userID).Scan(&familyID, &inviteEmail)
+		if err != nil {
+			if err == pgx.ErrNoRows {
+				http.Error(w, `{"error":"Приглашение недействительно, уже принято или истекло"}`, 404)
+				return
+			}
+			http.Error(w, `{"error":"Не удалось проверить приглашение"}`, 500)
+			return
+		}
+		var userEmail string
+		if err := tx.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1`, userID).Scan(&userEmail); err != nil {
+			http.Error(w, `{"error":"Пользователь не найден"}`, 404)
+			return
+		}
+		if !strings.EqualFold(inviteEmail, userEmail) {
+			http.Error(w, `{"error":"Приглашение предназначено для другого email"}`, 403)
+			return
+		}
+		_, err = tx.Exec(r.Context(), `INSERT INTO family_members(family_id,user_id,role) VALUES($1,$2,'member')`, familyID, userID)
+		if err != nil {
+			http.Error(w, `{"error":"Вы уже состоите в семейной группе или приглашение недоступно"}`, 409)
+			return
+		}
+		_, err = tx.Exec(r.Context(), `UPDATE family_invitations SET accepted_at=NOW() WHERE id=(SELECT related_id FROM notifications WHERE id=$1 AND user_id=$2)`, notificationID, userID)
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось подтвердить приглашение"}`, 500)
+			return
+		}
+		_, err = tx.Exec(r.Context(), `UPDATE notifications SET read_at=COALESCE(read_at,NOW()) WHERE id=$1 AND user_id=$2`, notificationID, userID)
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось обновить уведомление"}`, 500)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, `{"error":"Не удалось завершить принятие приглашения"}`, 500)
+			return
+		}
+		family, _ := loadFamily(database, userID)
+		_ = json.NewEncoder(w).Encode(family)
+		return
+	}
 	if r.URL.Path == "/api/notifications" {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET")
 			http.Error(w, `{"error":"Метод не поддерживается"}`, 405)
 			return
 		}
-		rows, err := database.Query(r.Context(), `SELECT id,notification_type,title,message,related_type,related_id,read_at,created_at FROM notifications WHERE user_id=$1
+		rows, err := database.Query(r.Context(), `SELECT n.id,n.notification_type,n.title,n.message,n.related_type,n.related_id,n.read_at,n.created_at,
+   CASE WHEN n.notification_type='family_invite' AND n.related_type='family_invitation'
+     THEN EXISTS(SELECT 1 FROM family_invitations fi WHERE fi.id=n.related_id AND fi.accepted_at IS NOT NULL)
+     ELSE false END
+   FROM notifications n WHERE n.user_id=$1
    AND CASE
     WHEN notification_type IN ('family_goal','family_transaction','family_invitation','family_invite','family_activity') THEN COALESCE((SELECT (preferences->'notifications'->>'family')::boolean FROM user_preferences WHERE user_id=$1),true)
     WHEN notification_type IN ('goal','goal_entry','goal_completed','achievement','savings_goal') THEN COALESCE((SELECT (preferences->'notifications'->>'goals')::boolean FROM user_preferences WHERE user_id=$1),true)
@@ -212,7 +278,7 @@ func notificationsHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 		items := make([]notificationResponse, 0)
 		for rows.Next() {
 			var x notificationResponse
-			if err := rows.Scan(&x.ID, &x.Type, &x.Title, &x.Message, &x.RelatedType, &x.RelatedID, &x.ReadAt, &x.CreatedAt); err != nil {
+			if err := rows.Scan(&x.ID, &x.Type, &x.Title, &x.Message, &x.RelatedType, &x.RelatedID, &x.ReadAt, &x.CreatedAt, &x.ActionCompleted); err != nil {
 				http.Error(w, `{"error":"Ошибка чтения уведомлений"}`, 500)
 				return
 			}
