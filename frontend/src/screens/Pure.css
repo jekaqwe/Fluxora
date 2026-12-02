@@ -1582,3 +1582,189 @@
 }
 .credit-account-details, .credit-debt-details { display: grid; gap: 4px; padding: 9px 11px; border-left: 2px solid rgba(248,113,113,.65); background: rgba(248,113,113,.06); border-radius: 0 8px 8px 0; }
 .credit-account-details small, .credit-debt-details small { color: var(--muted); font-size: 11px; }
+
+
+.csv-mapping-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--pure-border, #e5ebf5);
+  border-radius: 14px;
+  background: var(--pure-card, rgba(255,255,255,.82));
+}
+.csv-mapping-file,
+.csv-mapping-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.csv-mapping-file > svg {
+  flex: 0 0 auto;
+  color: #4389ff;
+}
+.csv-mapping-file strong {
+  display: block;
+  overflow: hidden;
+  color: var(--text-primary, #20385f);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csv-mapping-file small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted, #8797b1);
+  font-size: 10px;
+}
+.csv-mapping-backdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background: rgba(8, 18, 38, .58);
+  backdrop-filter: blur(7px);
+}
+.csv-mapping-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(940px, 100%);
+  max-height: min(88vh, 900px);
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 20px;
+  background: var(--surface, #fff);
+  box-shadow: 0 24px 80px rgba(5, 16, 40, .32);
+}
+.csv-mapping-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border, #e9eef6);
+}
+.csv-mapping-heading {
+  min-width: 0;
+}
+.csv-mapping-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 12px;
+  color: #3478f6;
+  background: #eaf1ff;
+}
+.csv-mapping-heading h3 {
+  margin: 0;
+  color: var(--text-primary, #20385f);
+  font-size: 16px;
+  font-weight: 750;
+}
+.csv-mapping-heading p {
+  overflow: hidden;
+  margin: 5px 0 0;
+  color: var(--text-muted, #8797b1);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csv-mapping-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text-muted, #7d8ca5);
+  background: var(--surface-muted, #f3f6fb);
+  cursor: pointer;
+}
+.csv-mapping-close:hover {
+  color: var(--text-primary, #20385f);
+  background: #e9eff9;
+}
+.csv-mapping-hint {
+  margin: 16px 24px 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(52,120,246,.14);
+  border-radius: 12px;
+  color: var(--text-secondary, #657895);
+  background: rgba(52,120,246,.06);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.csv-mapping-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+.csv-mapping-fields .form-label {
+  min-width: 0;
+  color: var(--text-secondary, #71839f);
+}
+.csv-mapping-fields .pure-select {
+  color: var(--text-primary, #20385f);
+  background: var(--input-bg, #fbfcff);
+}
+.csv-mapping-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border, #e9eef6);
+  background: var(--surface, #fff);
+}
+.csv-mapping-footer > span {
+  color: var(--text-muted, #8797b1);
+  font-size: 11px;
+}
+.csv-mapping-footer > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+@media (max-width: 640px) {
+  .csv-mapping-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .csv-mapping-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .csv-mapping-dialog {
+    width: 100%;
+    max-height: 94dvh;
+    border-radius: 20px 20px 0 0;
+  }
+  .csv-mapping-header,
+  .csv-mapping-fields,
+  .csv-mapping-footer {
+    padding-right: 17px;
+    padding-left: 17px;
+  }
+  .csv-mapping-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .csv-mapping-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .csv-mapping-footer > div {
+    justify-content: flex-end;
+  }
+}
