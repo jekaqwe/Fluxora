@@ -170,6 +170,8 @@ function Operations() {
     rate: string; rateDate: string; sourceCurrency: string; destinationCurrency: string;
     sourceRateRUB: string; destinationRateRUB: string;
   } | null>(null);
+  const [exchangeRateLoading, setExchangeRateLoading] = useState(false);
+  const [exchangeRateError, setExchangeRateError] = useState("");
   const [category, setCategory] = useState("Покупки");
   const [date, setDate] = useState(localDate());
   const [accountId, setAccountId] = useState("");
@@ -238,10 +240,10 @@ function Operations() {
   }, []);
 
   useEffect(() => {
-    if (kind !== "exchange") { setExchangeRateInfo(null); return; }
+    if (kind !== "exchange") { setExchangeRateInfo(null); setExchangeRateError(""); setExchangeRateLoading(false); return; }
     const source = accounts.find((a) => String(a.id) === accountId);
     const destination = accounts.find((a) => String(a.id) === transferAccountId);
-    if (!source || !destination || source.currency === destination.currency) { setExchangeRateInfo(null); return; }
+    if (!source || !destination || source.currency === destination.currency) { setExchangeRateInfo(null); setExchangeRateError(""); setExchangeRateLoading(false); return; }
     const editedItem = editingId === null ? undefined : items.find((item) => item.id === editingId);
     if (editedItem?.type === "exchange" && editedItem.exchangeRate &&
         editedItem.exchangeSourceRateRUB && editedItem.exchangeDestinationRateRUB &&
@@ -252,19 +254,35 @@ function Operations() {
         sourceRateRUB: editedItem.exchangeSourceRateRUB,
         destinationRateRUB: editedItem.exchangeDestinationRateRUB,
       });
+      setExchangeRateError("");
+      setExchangeRateLoading(false);
       return;
     }
     setExchangeRateInfo(null);
+    setExchangeRateError("");
+    setExchangeRateLoading(true);
     let cancelled = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
     const params = new URLSearchParams({ sourceCurrency: source.currency, destinationCurrency: destination.currency });
-    fetch(`/api/exchange-rate?${params.toString()}`)
+    fetch(`/api/exchange-rate?${params.toString()}`, { signal: controller.signal })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Не удалось получить курс");
         if (!cancelled) setExchangeRateInfo(data);
       })
-      .catch(() => { if (!cancelled) setExchangeRateInfo(null); });
-    return () => { cancelled = true; };
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        setExchangeRateInfo(null);
+        setExchangeRateError(cause instanceof Error && cause.name === "AbortError"
+          ? "Банк России не ответил за 12 секунд. Попробуйте ещё раз."
+          : cause instanceof Error ? cause.message : "Не удалось загрузить курс Банка России.");
+      })
+      .finally(() => {
+        window.clearTimeout(timeout);
+        if (!cancelled) setExchangeRateLoading(false);
+      });
+    return () => { cancelled = true; window.clearTimeout(timeout); controller.abort(); };
   }, [kind, accountId, transferAccountId, accounts, editingId, items]);
 
   const visible = useMemo(
@@ -545,7 +563,7 @@ function Operations() {
                     <div className="empty-note" style={{ gridColumn: "1 / -1" }}>
                       {exchangeRateInfo
                         ? `Курс ЦБ: 1 ${exchangeRateInfo.sourceCurrency} = ${exchangeRateInfo.rate} ${exchangeRateInfo.destinationCurrency} · дата курса ${exchangeRateInfo.rateDate}. Комиссия учитывается в рублях.`
-                        : "Загружаем официальный курс Банка России…"}
+                        : exchangeRateError || (exchangeRateLoading ? "Загружаем официальный курс Банка России…" : "Выберите счета в разных валютах для загрузки курса.")}
                       {exchangePreview && <strong style={{ display: "block", marginTop: 6 }}>Ожидаемое зачисление: {exchangePreview.amount} {exchangePreview.currency}</strong>}
                     </div>
                   )}
