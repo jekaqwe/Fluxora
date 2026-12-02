@@ -105,7 +105,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			           WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)
 			           + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)) END::text,
 			       a.currency, a.structure_type, a.icon, a.color, a.status, a.created_at
-			FROM accounts a WHERE a.user_id = $1 ORDER BY a.created_at, a.id
+			FROM accounts a WHERE a.user_id = $1 AND a.deleted_at IS NULL ORDER BY a.created_at, a.id
 		`, userID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось загрузить счета"}`, http.StatusInternalServerError)
@@ -363,8 +363,7 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		}
 		defer tx.Rollback(r.Context())
 
-		// Recurring workers lock the schedule before the account. Keep the
-		// same order here to avoid a schedule/account lock cycle.
+		// Keep account, products, and ledger links as hidden records so all history remains intact.
 		recurringRows, err := tx.Query(r.Context(), "SELECT id FROM recurring_operations WHERE account_id=$1 AND user_id=$2 ORDER BY id FOR UPDATE", accountID, userID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось заблокировать регулярные операции счёта"}`, http.StatusInternalServerError)
@@ -384,61 +383,20 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 			return
 		}
 
-		// Lock the account so a concurrent transaction cannot attach to it
-		// between the history check and the delete.
 		var lockedAccountID int64
-		if err := tx.QueryRow(r.Context(), "SELECT id FROM accounts WHERE id = $1 AND user_id = $2 FOR UPDATE", accountID, userID).Scan(&lockedAccountID); err != nil {
+		if err := tx.QueryRow(r.Context(), "SELECT id FROM accounts WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE", accountID, userID).Scan(&lockedAccountID); err != nil {
 			http.Error(w, `{"error":"Счёт не найден"}`, http.StatusNotFound)
 			return
 		}
-
-		var hasTransactions bool
-		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM transactions WHERE user_id = $1 AND (account_id = $2 OR transfer_account_id = $2)) OR EXISTS (SELECT 1 FROM cash_wallet_movements WHERE user_id = $1 AND account_id = $2)", userID, accountID).Scan(&hasTransactions); err != nil {
-			http.Error(w, `{"error":"Не удалось проверить историю операций счёта"}`, http.StatusInternalServerError)
+		if _, err := tx.Exec(r.Context(), "UPDATE recurring_operations SET status='paused', updated_at=NOW() WHERE user_id=$1 AND account_id=$2 AND status<>'deleted'", userID, accountID); err != nil {
+			http.Error(w, `{"error":"Не удалось приостановить регулярные операции счёта"}`, http.StatusInternalServerError)
 			return
 		}
-		if hasTransactions {
-			http.Error(w, `{"error":"Нельзя удалить счёт, пока с ним связана история операций или движения наличных."}`, http.StatusConflict)
+		if _, err := tx.Exec(r.Context(), "UPDATE account_products SET deleted_at=NOW(), updated_at=NOW() WHERE account_id=$1 AND user_id=$2 AND deleted_at IS NULL", accountID, userID); err != nil {
+			http.Error(w, `{"error":"Не удалось удалить продукты счёта"}`, http.StatusInternalServerError)
 			return
 		}
-		var hasOpeningBalance bool
-		if err := tx.QueryRow(r.Context(), "SELECT initial_balance <> 0 FROM accounts WHERE id=$1 AND user_id=$2", accountID, userID).Scan(&hasOpeningBalance); err != nil {
-			http.Error(w, `{"error":"Не удалось проверить начальный баланс счёта"}`, http.StatusInternalServerError)
-			return
-		}
-		if hasOpeningBalance {
-			http.Error(w, `{"error":"Нельзя удалить счёт с ненулевым начальным балансом."}`, http.StatusConflict)
-			return
-		}
-		var hasProductBalances bool
-		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE account_id=$1 AND user_id=$2 AND (initial_balance <> 0 OR credit_debt <> 0))", accountID, userID).Scan(&hasProductBalances); err != nil {
-			http.Error(w, `{"error":"Не удалось проверить балансы продуктов счёта"}`, http.StatusInternalServerError)
-			return
-		}
-		if hasProductBalances {
-			http.Error(w, `{"error":"Нельзя удалить счёт: у одного из продуктов есть начальный баланс или задолженность."}`, http.StatusConflict)
-			return
-		}
-		var hasProductSchedules bool
-		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM recurring_operations WHERE user_id=$1 AND account_id=$2 AND product_id IS NOT NULL AND status <> 'deleted')", userID, accountID).Scan(&hasProductSchedules); err != nil {
-			http.Error(w, `{"error":"Не удалось проверить регулярные операции продуктов"}`, http.StatusInternalServerError)
-			return
-		}
-		if hasProductSchedules {
-			http.Error(w, `{"error":"Сначала удалите регулярные операции, связанные с продуктами этого счёта."}`, http.StatusConflict)
-			return
-		}
-		if _, err := tx.Exec(r.Context(), "DELETE FROM account_products WHERE account_id=$1 AND user_id=$2", accountID, userID); err != nil {
-			http.Error(w, `{"error":"Не удалось удалить продукты счёта"}`, http.StatusConflict)
-			return
-		}
-
-		_, err = tx.Exec(r.Context(), "UPDATE recurring_operations SET status = 'paused', account_id = NULL, updated_at = NOW() WHERE account_id = $1 AND user_id = $2 AND status = 'active'", accountID, userID)
-		if err != nil {
-			http.Error(w, `{"error":"Не удалось приостановить регулярные операции"}`, http.StatusInternalServerError)
-			return
-		}
-		tag, err := tx.Exec(r.Context(), "DELETE FROM accounts WHERE id = $1 AND user_id = $2", accountID, userID)
+		tag, err := tx.Exec(r.Context(), "UPDATE accounts SET deleted_at=NOW(), updated_at=NOW() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL", accountID, userID)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось удалить счёт"}`, http.StatusInternalServerError)
 			return
