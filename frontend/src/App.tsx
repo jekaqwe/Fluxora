@@ -13,6 +13,7 @@ import {
   WalletCards,
   HandCoins,
   Bell,
+  FileText,
 } from "lucide-react";
 import HomeScreen from "./screens/Home";
 import Debts from "./screens/Debts";
@@ -24,6 +25,7 @@ import Goals from "./screens/Goals";
 import Family from "./screens/Family";
 import Profile from "./screens/Profile";
 import Settings from "./screens/Settings";
+import CSVTools from "./screens/CSVTools";
 import Auth from "./screens/Auth";
 import logo from "./assets/fluxora-logo.png";
 import "./App.css";
@@ -38,17 +40,18 @@ type PageKey =
   | "notifications"
   | "family"
   | "profile"
-  | "settings";
+  | "settings"
+  | "report";
 const navigation = [
   { id: "home", label: "Главная", icon: Home },
   { id: "operations", label: "Операции", icon: ArrowLeftRight },
   { id: "accounts", label: "Счета", icon: WalletCards },
   { id: "analytics", label: "Аналитика", icon: ChartNoAxesCombined },
+  { id: "debts", label: "Долги и кредиты", icon: HandCoins },
   { id: "goals", label: "Цели", icon: Target },
-  { id: "debts", label: "Долги", icon: HandCoins },
-  { id: "notifications", label: "Уведомления", icon: Bell },
   { id: "family", label: "Семья", icon: Users },
   { id: "profile", label: "Профиль", icon: UserRound },
+  { id: "notifications", label: "Уведомления", icon: Bell },
   { id: "settings", label: "Настройки", icon: SettingsIcon },
 ] as const;
 
@@ -164,6 +167,9 @@ function App() {
     case "settings":
       page = <Settings />;
       break;
+    case "report":
+      page = <CSVTools />;
+      break;
   }
 
   return (
@@ -211,13 +217,24 @@ function App() {
         <div className="sidebar-bottom">
           <button
             type="button"
+            title="Репорт"
+            aria-label="Репорт"
+            aria-current={currentPage === "report" ? "page" : undefined}
+            className={`sidebar-link ${currentPage === "report" ? "sidebar-link--active" : ""}`}
+            onClick={() => selectPage("report")}
+          >
+            <FileText size={19} />
+            <span>Репорт</span>
+          </button>
+          <button
+            type="button"
             className="sidebar-link sidebar-logout"
-            title="Выйти"
-            aria-label="Выйти"
+            title="Выход"
+            aria-label="Выход"
             onClick={handleLogout}
           >
             <LogOut size={19} />
-            <span>Выйти</span>
+            <span>Выход</span>
           </button>
         </div>
       </aside>
