@@ -384,7 +384,7 @@ function Accounts() {
           <label className="form-label">Название<input className="pure-input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Например, СберБанк" /></label>
           <label className="form-label" style={{ marginTop: 12 }}>Банк<input className="pure-input" value={bankName} maxLength={80} onChange={(e) => setBankName(e.target.value)} placeholder="Например, Т-Банк" /></label>
           <label className="form-label" style={{ marginTop: 12 }}>Тип счёта
-            <select className="pure-select" value={structureType} disabled={!!editingAccount} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); if (next !== "foreign") setCurrency("RUB"); }}>
+            <select className="pure-select" value={structureType} disabled={!!editingAccount} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); setCurrency(next === "foreign" ? "USD" : "RUB"); setBalance("0"); }}>
               <option value="ordinary">Обычный</option><option value="savings">Накопительный</option><option value="foreign">Иностранный</option>
             </select>
           </label>
@@ -478,8 +478,9 @@ function Accounts() {
           </div>
         </Panel>
       </div>}
-      {productAccountId !== null && <div style={{ marginTop: 16 }}>
-        <Panel title={editingProduct ? "Изменить продукт" : "Новый продукт"} subtitle="Дебетовая карта хранит собственный остаток, кредитная карта отдельно хранит долг и лимит">
+      {productAccountId !== null && <div className="debt-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) resetProductForm(); }}>
+        <div className="debt-modal accounts-form-modal" role="dialog" aria-modal="true" aria-label={editingProduct ? "Изменить продукт" : "Добавить продукт"}>
+          <div className="debt-modal-heading"><div><strong>{editingProduct ? "Изменить продукт" : "Добавить продукт"}</strong><small>Добавьте банковский продукт к выбранному счёту</small></div><button type="button" className="pure-button ghost debt-modal-close" onClick={resetProductForm}>×</button></div>
           <div className="pure-grid two">
             <label className="form-label">Название
               <input className="pure-input" value={productName} maxLength={100} onChange={(e) => setProductName(e.target.value)} placeholder="Например, Карта Platinum" />
@@ -506,7 +507,7 @@ function Accounts() {
             <button type="button" className="pure-button" disabled={saving || !productName.trim()} onClick={() => void saveProduct()}>{saving ? "Сохранение…" : "Сохранить продукт"}</button>
             <button type="button" className="pure-button ghost" onClick={resetProductForm}>Отмена</button>
           </div>
-        </Panel>
+        </div>
       </div>}
       {confirmDeleteAccountId !== null && <ConfirmPopover title="Удалить счёт вместе с продуктами?" message="Счёт и все его продукты будут удалены. История операций и записи о наличных останутся неизменными." warning="Все продукты, связанные с этим счётом, также будут удалены." onCancel={() => setConfirmDeleteAccountId(null)} onConfirm={() => void deleteAccount(confirmDeleteAccountId)} />}
       {confirmDeleteId !== null && <ConfirmPopover title="Удалить продукт?" message="Продукт будет удалён из списка этого счёта. История операций и записи о наличных останутся неизменными." warning="Будет удалён только выбранный продукт. Остальные продукты и счета не изменятся." onCancel={() => setConfirmDeleteId(null)} onConfirm={() => void deleteProduct(confirmDeleteId)} />}
