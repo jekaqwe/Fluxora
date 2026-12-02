@@ -36,6 +36,11 @@ const (
 	csvTinkoffExternalKeyValue = "__tinkoff_external_key__"
 	csvDefaultProductNameValue = "__default_product_name__"
 	csvDefaultDebitTypeValue = "__default_debit_type__"
+	csvAutoBankPrefix = "__csv_auto_bank__:"
+	csvDefaultAccountNameValue = "__csv_default_account_name__"
+	csvDefaultCurrencyValue = "__csv_default_currency__"
+	csvDefaultStructureValue = "__csv_default_structure__"
+	csvDefaultExternalKeyValue = "__csv_default_external_key__"
 )
 
 type importCSVRow struct {
@@ -136,14 +141,54 @@ func isTinkoffCSV(headers []string) bool {
 		found["описание"]
 }
 
-func csvFormat(headers []string) string {
+func detectCSVBank(headers []string, filename string) string {
+	identity := csvHeaderKey(filename)
+	for _, header := range headers {
+		identity += " " + csvHeaderKey(header)
+	}
+	banks := []struct{ name string; markers []string }{
+		{"Сбербанк", []string{"сбербанк", "сбер", "sberbank", "sber"}},
+		{"ВТБ", []string{"втб", "vtb"}},
+		{"Т-Банк", []string{"тбанк", "тинькофф", "tbank", "tinkoff"}},
+		{"Альфа-Банк", []string{"альфабанк", "альфа", "alfabank", "alfa"}},
+		{"Газпромбанк", []string{"газпромбанк", "газпром", "gazprombank", "gazprom"}},
+		{"Россельхозбанк", []string{"россельхозбанк", "россельхоз", "rshb"}},
+		{"Совкомбанк", []string{"совкомбанк", "совком", "sovcombank"}},
+		{"Почта Банк", []string{"почтабанк", "почта", "postbank"}},
+		{"Московский кредитный банк", []string{"московскийкредитныйбанк", "мкб", "mkb"}},
+		{"Промсвязьбанк", []string{"промсвязьбанк", "промсвязь", "psb"}},
+		{"Банк Санкт-Петербург", []string{"банксанктпетербург", "санктпетербург", "bankspb"}},
+		{"Райффайзенбанк", []string{"райффайзенбанк", "райффайзен", "raiffeisen"}},
+		{"ОТП Банк", []string{"отпбанк", "отп", "otpbank"}},
+		{"Уралсиб", []string{"уралсиб", "uralsib"}},
+		{"Ак Барс Банк", []string{"акбарсбанк", "акбарс", "akbars"}},
+		{"Банк ДОМ.РФ", []string{"банкдомрф", "домрф", "domrf"}},
+		{"Ренессанс Банк", []string{"ренессансбанк", "ренессанс", "renaissance"}},
+		{"Яндекс Банк", []string{"яндексбанк", "яндекс", "yandexbank"}},
+	}
+	for _, bank := range banks {
+		for _, marker := range bank.markers {
+			if strings.Contains(identity, csvHeaderKey(marker)) {
+				return bank.name
+			}
+		}
+	}
+	return ""
+}
+
+func csvFormat(headers []string, filename ...string) string {
 	if isTinkoffCSV(headers) {
 		return "tinkoff"
+	}
+	name := ""
+	if len(filename) > 0 { name = filename[0] }
+	if bank := detectCSVBank(headers, name); bank != "" {
+		return "bank"
 	}
 	return "generic"
 }
 
-func csvSuggestedMapping(headers []string) map[string]string {
+func csvSuggestedMapping(headers []string, filename ...string) map[string]string {
 	if isTinkoffCSV(headers) {
 		return map[string]string{
 			"date": "Дата операции",
@@ -227,6 +272,17 @@ func csvSuggestedMapping(headers []string) map[string]string {
 	}
 	if result["category"] == "" && result["amount"] != "" {
 		result["category"] = csvDefaultCategoryValue
+	}
+	filenameValue := ""
+	if len(filename) > 0 { filenameValue = filename[0] }
+	if bank := detectCSVBank(headers, filenameValue); bank != "" {
+		if result["bankName"] == "" { result["bankName"] = csvAutoBankPrefix + bank }
+		if result["accountName"] == "" { result["accountName"] = csvDefaultAccountNameValue }
+		if result["accountStructure"] == "" { result["accountStructure"] = csvDefaultStructureValue }
+		if result["currency"] == "" { result["currency"] = csvDefaultCurrencyValue }
+		if result["externalAccountKey"] == "" { result["externalAccountKey"] = csvDefaultExternalKeyValue }
+		if result["productName"] == "" { result["productName"] = csvDefaultProductNameValue }
+		if result["productType"] == "" { result["productType"] = csvDefaultDebitTypeValue }
 	}
 	return result
 }
@@ -340,23 +396,31 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			special[field] = source
 			continue
 		}
-		if field == "bankName" && tinkoff && source == csvTinkoffBankValue {
+		if field == "bankName" && ((tinkoff && source == csvTinkoffBankValue) || strings.HasPrefix(source, csvAutoBankPrefix)) {
 			special[field] = source
 			continue
 		}
-		if field == "accountStructure" && tinkoff && source == csvTinkoffStructureValue {
+		if field == "accountName" && source == csvDefaultAccountNameValue {
 			special[field] = source
 			continue
 		}
-		if field == "externalAccountKey" && tinkoff && source == csvTinkoffExternalKeyValue {
+		if field == "currency" && source == csvDefaultCurrencyValue {
 			special[field] = source
 			continue
 		}
-		if field == "productName" && tinkoff && source == csvDefaultProductNameValue {
+		if field == "accountStructure" && ((tinkoff && source == csvTinkoffStructureValue) || source == csvDefaultStructureValue) {
 			special[field] = source
 			continue
 		}
-		if field == "productType" && tinkoff && source == csvDefaultDebitTypeValue {
+		if field == "externalAccountKey" && ((tinkoff && source == csvTinkoffExternalKeyValue) || source == csvDefaultExternalKeyValue) {
+			special[field] = source
+			continue
+		}
+		if field == "productName" && source == csvDefaultProductNameValue {
+			special[field] = source
+			continue
+		}
+		if field == "productType" && source == csvDefaultDebitTypeValue {
 			special[field] = source
 			continue
 		}
@@ -498,17 +562,24 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 
 		bankName := value("bankName")
 		if special["bankName"] == csvTinkoffBankValue { bankName = "Т-Банк" }
+		if strings.HasPrefix(special["bankName"], csvAutoBankPrefix) {
+			bankName = strings.TrimPrefix(special["bankName"], csvAutoBankPrefix)
+		}
 		accountName := value("accountName")
+		if special["accountName"] == csvDefaultAccountNameValue { accountName = "Основной счёт" }
 		currency := strings.ToUpper(strings.TrimSpace(value("currency")))
+		if special["currency"] == csvDefaultCurrencyValue { currency = "RUB" }
 		accountStructure := value("accountStructure")
 		if special["accountStructure"] == csvTinkoffStructureValue {
 			accountStructure = inferTinkoffAccountStructure(accountName, currency)
+		} else if special["accountStructure"] == csvDefaultStructureValue {
+			accountStructure = "ordinary"
 		} else if accountStructure != "" || currency != "" {
 			accountStructure = normalizeImportedAccountStructure(accountStructure, currency)
 		}
 		externalAccountKey := value("externalAccountKey")
-		if special["externalAccountKey"] == csvTinkoffExternalKeyValue {
-			externalAccountKey = strings.TrimSpace(accountName) + "|" + currency
+		if special["externalAccountKey"] == csvTinkoffExternalKeyValue || special["externalAccountKey"] == csvDefaultExternalKeyValue {
+			externalAccountKey = strings.TrimSpace(bankName) + "|" + strings.TrimSpace(accountName) + "|" + currency
 		}
 		productName := value("productName")
 		if special["productName"] == csvDefaultProductNameValue { productName = "Основная карта" }
@@ -1211,7 +1282,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		}
 		if r.URL.Path == "/api/import/headers" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"headers": headers, "suggestedMapping": csvSuggestedMapping(headers), "format": csvFormat(headers),
+				"headers": headers, "suggestedMapping": csvSuggestedMapping(headers, header.Filename), "format": csvFormat(headers, header.Filename), "bank": detectCSVBank(headers, header.Filename),
 			})
 			return
 		}
