@@ -25,7 +25,7 @@ import Goals from "./screens/Goals";
 import Family from "./screens/Family";
 import Profile from "./screens/Profile";
 import Settings from "./screens/Settings";
-import CSVTools from "./screens/CSVTools";
+import Report from "./screens/Report";
 import Auth from "./screens/Auth";
 import logo from "./assets/fluxora-logo.png";
 import "./App.css";
@@ -168,7 +168,7 @@ function App() {
       page = <Settings />;
       break;
     case "report":
-      page = <CSVTools />;
+      page = <Report />;
       break;
   }
 
