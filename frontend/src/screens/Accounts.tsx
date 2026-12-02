@@ -508,8 +508,8 @@ function Accounts() {
           </div>
         </Panel>
       </div>}
-      {confirmDeleteAccountId !== null && <ConfirmPopover title="Удалить счёт вместе с продуктами?" message="Счёт и все его продукты будут удалены. Счёт с историей операций, ненулевыми остатками или задолженностью удалить нельзя." onCancel={() => setConfirmDeleteAccountId(null)} onConfirm={() => void deleteAccount(confirmDeleteAccountId)} />}
-      {confirmDeleteId !== null && <ConfirmPopover title="Удалить продукт?" message="Если у продукта есть история операций, удалить его не получится." onCancel={() => setConfirmDeleteId(null)} onConfirm={() => void deleteProduct(confirmDeleteId)} />}
+      {confirmDeleteAccountId !== null && <ConfirmPopover title="Удалить счёт вместе с продуктами?" message="Счёт и все его продукты будут удалены. История операций и записи о наличных останутся неизменными." warning="Все продукты, связанные с этим счётом, также будут удалены." onCancel={() => setConfirmDeleteAccountId(null)} onConfirm={() => void deleteAccount(confirmDeleteAccountId)} />}
+      {confirmDeleteId !== null && <ConfirmPopover title="Удалить продукт?" message="Продукт будет удалён из списка этого счёта. История операций и записи о наличных останутся неизменными." warning="Будет удалён только выбранный продукт. Остальные продукты и счета не изменятся." onCancel={() => setConfirmDeleteId(null)} onConfirm={() => void deleteProduct(confirmDeleteId)} />}
       {error && <p role="alert" style={{ color: "#f87171", fontSize: 12 }}>{error}</p>}
     </div>
   );
