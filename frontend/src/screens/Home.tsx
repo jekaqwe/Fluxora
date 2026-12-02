@@ -197,22 +197,18 @@ function Home() {
               value={moneyInCurrency(dashboard.currencyBalances.RUB || "0", "RUB")}
               icon={<Wallet size={17} />}
             />
-            <Stat
-              label="Наличные"
-              value={money(dashboard.cashBalance || "0")}
-              tone="mint"
-              icon={<Banknote size={17} />}
-            />
-            <Stat
-              label="Иностранные счета"
-              value={
-                Object.keys(foreignBalances).length
-                  ? moneyByCurrency(foreignBalances)
-                  : "Нет счетов"
-              }
-              tone="violet"
-              icon={<ArrowLeftRight size={17} />}
-            />
+            <div className="stat-card compact-summary-card" aria-label="Наличные">
+              <div className="stat-top"><span>Наличные</span><span className="stat-icon tone-mint"><Banknote size={17} /></span></div>
+              <div className="compact-summary-line"><strong>{money(dashboard.cashBalance || "0")}</strong></div>
+              <small className="muted">Кошелёк наличных · RUB</small>
+            </div>
+            <div className="stat-card compact-summary-card" aria-label="Иностранные счета">
+              <div className="stat-top"><span>Иностранные счета</span><span className="stat-icon tone-violet"><ArrowLeftRight size={17} /></span></div>
+              <div className="compact-summary-lines">
+                {Object.entries(foreignBalances).sort(([a],[b])=>a.localeCompare(b)).map(([currency,value])=><div className="compact-summary-line" key={currency}><span>{currency}</span><strong>{moneyInCurrency(value,currency)}</strong></div>)}
+                {Object.keys(foreignBalances).length===0 && <small className="muted">Нет счетов</small>}
+              </div>
+            </div>
             <div className="stat-card" aria-label="Результат за месяц">
               <div className="stat-top">
                 <span>Результат за месяц</span>
