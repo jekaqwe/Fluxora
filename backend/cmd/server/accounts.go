@@ -93,7 +93,8 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			               ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
 			               + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))
 			           FROM account_products p WHERE p.account_id=a.id AND p.user_id=a.user_id AND p.product_type='debit_card' AND p.deleted_at IS NULL),0)
-			       ELSE (a.initial_balance + COALESCE((SELECT SUM(CASE
+			       WHEN a.structure_type='credit' THEN COALESCE((SELECT d.initial_amount-COALESCE(SUM(dp.amount),0) FROM credit_products cp JOIN debts d ON d.id=cp.debt_id AND d.user_id=cp.user_id LEFT JOIN debt_payments dp ON dp.debt_id=d.id AND dp.user_id=d.user_id WHERE cp.account_id=a.id AND cp.user_id=a.user_id GROUP BY d.id),0)
+		       ELSE (a.initial_balance + COALESCE((SELECT SUM(CASE
 			           WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
 			           WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount
 			           WHEN t.operation_type='debt_payment' AND t.account_id=a.id THEN -t.amount
