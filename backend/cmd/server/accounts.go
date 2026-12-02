@@ -92,7 +92,7 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			               WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount
 			               ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)
 			               + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))
-			           FROM account_products p WHERE p.account_id=a.id AND p.user_id=a.user_id AND p.product_type='debit_card'),0)
+			           FROM account_products p WHERE p.account_id=a.id AND p.user_id=a.user_id AND p.product_type='debit_card' AND p.deleted_at IS NULL),0)
 			       ELSE (a.initial_balance + COALESCE((SELECT SUM(CASE
 			           WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount
 			           WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount
@@ -187,14 +187,14 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		limits := accountLimitsForTier(subscriptionTier)
 		var totalCount, ordinaryCount, savingsCount, foreignCount int
-		err = tx.QueryRow(r.Context(), "SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'), COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign') FROM accounts WHERE user_id=$1 AND status='active'", userID).Scan(&totalCount,&ordinaryCount,&savingsCount,&foreignCount)
+		err = tx.QueryRow(r.Context(), "SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'), COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign') FROM accounts WHERE user_id=$1 AND status='active' AND deleted_at IS NULL", userID).Scan(&totalCount,&ordinaryCount,&savingsCount,&foreignCount)
 		if err != nil { http.Error(w, `{"error":"Не удалось проверить лимиты счетов"}`, http.StatusInternalServerError); return }
 		if totalCount >= limits.Total || (input.StructureType == "ordinary" && ordinaryCount >= limits.Ordinary) || (input.StructureType == "savings" && savingsCount >= limits.Savings) || (input.StructureType == "foreign" && foreignCount >= limits.Foreign) {
 			http.Error(w, `{"error":"Достигнут лимит счетов этого типа"}`, http.StatusConflict); return
 		}
 		if input.StructureType == "foreign" {
 			var currencyExists bool
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND structure_type='foreign' AND currency=$2 AND status='active')", userID, input.Currency).Scan(&currencyExists); err != nil {
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND structure_type='foreign' AND currency=$2 AND status='active' AND deleted_at IS NULL)", userID, input.Currency).Scan(&currencyExists); err != nil {
 				http.Error(w, `{"error":"Не удалось проверить валюту счёта"}`, http.StatusInternalServerError); return
 			}
 			if currencyExists {
@@ -286,7 +286,7 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		defer tx.Rollback(r.Context())
 
 		var existingStructure, existingCurrency string
-		if err := tx.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 FOR UPDATE", accountID, userID).Scan(&existingStructure, &existingCurrency); err != nil {
+		if err := tx.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE", accountID, userID).Scan(&existingStructure, &existingCurrency); err != nil {
 			http.Error(w, `{"error":"Счёт не найден"}`, http.StatusNotFound)
 			return
 		}
@@ -314,7 +314,7 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 					+ COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END)
 						FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)
 				)::text
-				FROM accounts a WHERE a.id=$1 AND a.user_id=$2
+				FROM accounts a WHERE a.id=$1 AND a.user_id=$2 AND a.deleted_at IS NULL
 			`, accountID, userID).Scan(&ledgerDelta)
 			if err != nil {
 				http.Error(w, `{"error":"Не удалось проверить текущий остаток счёта"}`, http.StatusInternalServerError)
