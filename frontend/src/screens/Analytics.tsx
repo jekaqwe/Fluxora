@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Wallet, Lightbulb, PiggyBank, Target, TrendingUp, TrendingDown, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { PageHeading, Panel, Stat, Donut, LineChart } from "./ui";
+import { PageHeading, Panel, Stat, Donut } from "./ui";
 import "./Pure.css";
 
 type Period = "week" | "month" | "year" | "custom";
@@ -107,6 +107,49 @@ function AnalyticsExpenseChart({ points, currency }: { points: Point[]; currency
  {points.map((p,i)=><g key={p.date} className="analytics-expense-point" role="button" tabIndex={0} aria-label={new Date(p.date+"T00:00:00").toLocaleDateString("ru-RU")+": "+fmt(values[i])} onClick={()=>setActive(i)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setActive(i)}}}><circle cx={x(i)} cy={y(values[i])} r={active===i?6:3.2} fill={active===i?"#fff":"#32b7a3"} stroke="#169b8b" strokeWidth={active===i?3:1.4}/><circle cx={x(i)} cy={y(values[i])} r="9" fill="transparent"/>{points.length<=35&&<text x={x(i)} y={H-B+17} transform={"rotate(-48 "+x(i)+" "+(H-B+17)+")"} textAnchor="end" className="analytics-expense-date">{new Date(p.date+"T00:00:00").toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit"})}</text>}</g>)}
  </svg><div className="analytics-expense-hint">Нажмите на точку, чтобы посмотреть данные за день</div></div>
  <aside className="analytics-expense-summary"><span className="analytics-expense-summary-title"><i/> Расходы</span><div><small>Всего за период</small><strong>{fmt(total)}</strong></div><div><small>В среднем за день</small><strong>{fmt(values.length?total/values.length:0)}</strong></div><div><small>Максимум за день</small><strong>{fmt(Math.max(0,...values))}</strong></div><div><small>Дней с расходами</small><strong>{values.filter(v=>v>0).length} из {points.length}</strong></div></aside></div>;
+}
+
+
+function BalanceTrendChart({ values, labels, valueLabels, tickLabels, currency }: {
+  values: number[]; labels: string[]; valueLabels: string[]; tickLabels: string[]; currency: string;
+}) {
+  const [active, setActive] = useState<number | null>(null);
+  if (!values.length) return null;
+  const first=values[0], current=values[values.length-1], change=current-first;
+  const changePercent=first!==0?change/Math.abs(first)*100:null;
+  const minValue=Math.min(...values), maxValue=Math.max(...values);
+  const spread=Math.max(maxValue-minValue,Math.abs(maxValue)*.04,1);
+  const low=minValue-spread*.16, high=maxValue+spread*.16, range=Math.max(high-low,1);
+  const left=58,right=884,top=18,bottom=164;
+  const coords=values.map((value,index)=>({x:values.length===1?471:left+index*(right-left)/(values.length-1),y:bottom-(value-low)/range*(bottom-top)}));
+  const line=coords.map(point=>point.x+","+point.y).join(" ");
+  const axis=(value:number)=>new Intl.NumberFormat("ru-RU",{notation:"compact",maximumFractionDigits:1}).format(value);
+  const changeText=(change>0?"+":"")+formatAmount(change.toFixed(currency==="JPY"?0:2),currency);
+  const tone=change>0?"positive":change<0?"negative":"neutral";
+  const indexes=tickLabels.map((label,index)=>label?index:-1).filter(index=>index>=0);
+  const activePoint=active===null?null:coords[active];
+  return <div className="balance-trend">
+    <div className="balance-trend-summary">
+      <div className="balance-trend-current"><span>Текущий общий баланс</span><strong>{valueLabels[valueLabels.length-1]}</strong></div>
+      <div><span>Изменение за период</span><strong className={tone}>{changeText}</strong>{changePercent!==null&&<small className={tone}>{changePercent>0?"+":""}{changePercent.toFixed(1).replace(".",",")}%</small>}</div>
+      <div className="balance-trend-range"><span>Диапазон баланса</span><strong>{axis(minValue)} – {axis(maxValue)}</strong></div>
+    </div>
+    <div className="balance-trend-plot">
+      {activePoint&&active!==null&&<div className="balance-trend-tooltip" style={{left:(activePoint.x/9)+"%",top:Math.max(0,activePoint.y-52)+"px"}}><strong>{valueLabels[active]}</strong><span>{labels[active]}</span></div>}
+      <svg viewBox="0 0 900 190" preserveAspectRatio="none" role="group" aria-label="Динамика общего баланса счетов">
+        <defs>
+          <linearGradient id="balance-area-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#4d91ff" stopOpacity=".24"/><stop offset="100%" stopColor="#4d91ff" stopOpacity=".015"/></linearGradient>
+          <linearGradient id="balance-line-stroke" x1="0" x2="1" y1="0" y2="0"><stop offset="0%" stopColor="#36b8b0"/><stop offset="100%" stopColor="#568fff"/></linearGradient>
+        </defs>
+        {[0,1,2,3].map(index=>{const value=high-index*range/3,y=top+index*(bottom-top)/3;return <g key={index}><line x1={left} x2={right} y1={y} y2={y} className="balance-trend-gridline"/><text x="0" y={y+4} className="balance-trend-axis">{axis(value)}</text></g>;})}
+        <polygon points={left+","+bottom+" "+line+" "+right+","+bottom} fill="url(#balance-area-fill)"/>
+        <polyline points={line} fill="none" stroke="url(#balance-line-stroke)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+        {coords.map((point,index)=>{const stride=Math.max(1,Math.ceil(coords.length/48));if(index!==0&&index!==coords.length-1&&index%stride!==0&&active!==index)return null;return <g key={index} className="balance-trend-point" tabIndex={0} role="button" aria-label={labels[index]+": "+valueLabels[index]} onMouseEnter={()=>setActive(index)} onMouseLeave={()=>setActive(null)} onFocus={()=>setActive(index)} onBlur={()=>setActive(null)}><circle cx={point.x} cy={point.y} r="10" fill="transparent"/><circle cx={point.x} cy={point.y} r={active===index?5.5:3.5} className="balance-trend-dot"/></g>;})}
+      </svg>
+      <div className="balance-trend-dates">{indexes.map(index=><span key={index}>{tickLabels[index]}</span>)}</div>
+    </div>
+    <div className="balance-trend-hint"><i/> Наведите на точку графика, чтобы посмотреть баланс на выбранную дату</div>
+  </div>;
 }
 
 function Analytics() {
@@ -481,7 +524,7 @@ function Analytics() {
               className="analytics-balance-panel"
             >
               {balanceValues.length ? (
-                <LineChart values={balanceValues} labels={balanceLabels} valueLabels={balanceValueLabels} tickLabels={balanceTickLabels} metricLabel="Баланс" currency={currency} />
+                <BalanceTrendChart values={balanceValues} labels={balanceLabels} valueLabels={balanceValueLabels} tickLabels={balanceTickLabels} currency={currency} />
               ) : (
                 <div className="empty-note">
                   Нет данных для динамики баланса.

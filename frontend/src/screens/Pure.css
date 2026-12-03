@@ -2847,3 +2847,33 @@
 :root[data-theme="dark"] .analytics-table-category{color:#dbe6f8}
 :root[data-theme="dark"] .analytics-table-expand{background:rgba(100,145,220,.1);border-color:rgba(140,160,200,.2);color:#b6c8e4}
 :root[data-theme="dark"] .analytics-table-expand:hover{background:rgba(100,145,220,.18);border-color:rgba(140,170,220,.35);color:#e2edff}
+
+
+/* Полностью обновлённая динамика общего баланса, высота панели сохранена */
+.analytics-balance-panel .balance-trend{min-height:244px;display:flex;flex-direction:column;gap:10px}
+.analytics-balance-panel .balance-trend-summary{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center;padding:0 2px 9px;border-bottom:1px solid var(--chart-border,rgba(135,157,190,.2))}
+.analytics-balance-panel .balance-trend-summary>div{display:grid;gap:4px;min-width:0}
+.analytics-balance-panel .balance-trend-summary span{color:var(--text-secondary,#8797af);font-size:10px;font-weight:600}
+.analytics-balance-panel .balance-trend-summary strong{color:var(--text-primary,#263b5f);font-size:14px;font-weight:760;letter-spacing:-.25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.analytics-balance-panel .balance-trend-summary .balance-trend-current strong{font-size:19px}
+.analytics-balance-panel .balance-trend-summary strong.positive,.analytics-balance-panel .balance-trend-summary small.positive{color:#20a783}
+.analytics-balance-panel .balance-trend-summary strong.negative,.analytics-balance-panel .balance-trend-summary small.negative{color:#e06470}
+.analytics-balance-panel .balance-trend-summary small{font-size:10px;font-weight:650}
+.analytics-balance-panel .balance-trend-summary strong.neutral{color:var(--text-secondary,#8797af)}
+.analytics-balance-panel .balance-trend-plot{position:relative;min-width:0;flex:1;min-height:164px;padding-top:2px}
+.analytics-balance-panel .balance-trend-plot svg{display:block;width:100%;height:158px;overflow:visible}
+.analytics-balance-panel .balance-trend-gridline{stroke:var(--chart-grid,#e9eef7);stroke-width:1;stroke-dasharray:4 7;vector-effect:non-scaling-stroke}
+.analytics-balance-panel .balance-trend-axis{fill:var(--text-secondary,#91a0b7);font-size:11px}
+.analytics-balance-panel .balance-trend-point{cursor:crosshair;outline:none}
+.analytics-balance-panel .balance-trend-dot{fill:#fff;stroke:#438bfa;stroke-width:2;vector-effect:non-scaling-stroke;transition:r .14s ease,fill .14s ease}
+.analytics-balance-panel .balance-trend-point:hover .balance-trend-dot,.analytics-balance-panel .balance-trend-point:focus .balance-trend-dot{r:6;fill:#438bfa;stroke:#fff;filter:drop-shadow(0 0 5px rgba(67,139,250,.45))}
+.analytics-balance-panel .balance-trend-dates{display:flex;justify-content:space-between;gap:8px;margin:0 1px 0 58px;color:var(--text-secondary,#91a0b7);font-size:10px;font-variant-numeric:tabular-nums}
+.analytics-balance-panel .balance-trend-hint{display:flex;align-items:center;gap:7px;color:var(--text-secondary,#91a0b7);font-size:10px;padding-top:1px}
+.analytics-balance-panel .balance-trend-hint i{width:7px;height:7px;border-radius:50%;background:#438bfa;box-shadow:0 0 0 3px rgba(67,139,250,.12);flex:0 0 7px}
+.analytics-balance-panel .balance-trend-tooltip{position:absolute;z-index:3;transform:translateX(-50%);display:grid;gap:3px;padding:7px 10px;border:1px solid var(--chart-border,#dce5f2);border-radius:9px;background:var(--chart-tooltip,#fff);box-shadow:0 7px 20px rgba(25,48,88,.13);pointer-events:none;white-space:nowrap}
+.analytics-balance-panel .balance-trend-tooltip strong{font-size:12px;color:var(--chart-ink,#263f67)}
+.analytics-balance-panel .balance-trend-tooltip span{font-size:10px;color:var(--text-secondary,#91a0b7)}
+:root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary strong{color:#e7eefc}
+:root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary strong.positive,:root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary small.positive{color:#69d8b5}
+:root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary strong.negative,:root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary small.negative{color:#ff818b}
+@media(max-width:650px){.analytics-balance-panel .balance-trend{min-height:244px;gap:9px}.analytics-balance-panel .balance-trend-summary{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px}.analytics-balance-panel .balance-trend-range{display:none!important}.analytics-balance-panel .balance-trend-summary .balance-trend-current strong{font-size:16px}.analytics-balance-panel .balance-trend-summary strong{font-size:12px}.analytics-balance-panel .balance-trend-plot svg{height:164px}.analytics-balance-panel .balance-trend-dates{margin-left:43px;font-size:9px}.analytics-balance-panel .balance-trend-axis{font-size:10px}.analytics-balance-panel .balance-trend-hint{font-size:9px}}
