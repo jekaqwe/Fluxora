@@ -2808,3 +2808,6 @@
 .expense-structure-pagination button:disabled{opacity:.28}
 .expense-structure-pagination strong{min-width:27px;text-align:center}
 @media(max-width:760px){.expense-structure-item{column-gap:5px}.expense-structure-amount,.expense-structure-share{font-size:9px}.expense-structure-operations{font-size:8px}.expense-structure-footer{padding-right:7px}}
+
+/* Balance pagination controls vertically inside the expense structure card */
+.expense-structure-pagination{transform:translateY(-3px)}
