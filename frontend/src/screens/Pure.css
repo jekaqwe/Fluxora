@@ -2794,3 +2794,17 @@
 :root[data-theme="dark"] .expense-structure-name{color:#bdcbe0}
 :root[data-theme="dark"] .expense-structure-track{background:rgba(180,200,230,.12)}
 @media(max-width:760px){.analytics-structure-panel{height:auto;min-height:340px;max-height:none}.expense-structure{height:258px}.expense-structure-content{grid-template-columns:112px minmax(0,1fr);gap:10px}.expense-structure-donut .donut-wrap,.expense-structure-donut .donut-wrap svg{width:108px;height:108px}.expense-structure-donut .donut-center strong{font-size:17px}.expense-structure-name{font-size:9px}.expense-structure-meta{font-size:8px}}
+
+/* Compact single-line category rows and inset pagination controls */
+.expense-structure-list{grid-template-rows:repeat(5,minmax(0,1fr));gap:2px;padding:2px 0 7px;box-sizing:border-box}
+.expense-structure-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;column-gap:9px;min-width:0;padding:2px 0;white-space:nowrap}
+.expense-structure-name{min-width:0;display:flex;align-items:center;gap:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.expense-structure-amount,.expense-structure-share{font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-primary,#526784)}
+.expense-structure-operations{font-size:9px;color:var(--text-secondary,#91a0b7);font-variant-numeric:tabular-nums}
+.expense-structure-footer{padding:7px 9px 0 0;margin-top:3px;flex:none;min-height:31px;box-sizing:border-box}
+.expense-structure-pagination{gap:6px;padding-right:2px}
+.expense-structure-pagination button{width:22px;height:22px;min-width:22px;padding:0;border-radius:7px;border:1px solid color-mix(in srgb,var(--text-primary,#526784) 22%,transparent);background:color-mix(in srgb,var(--text-primary,#526784) 9%,transparent);color:var(--text-primary,#526784);transition:background .15s ease,border-color .15s ease,transform .15s ease}
+.expense-structure-pagination button:not(:disabled):hover{background:color-mix(in srgb,var(--text-primary,#526784) 17%,transparent);border-color:color-mix(in srgb,var(--text-primary,#526784) 38%,transparent);transform:translateY(-1px)}
+.expense-structure-pagination button:disabled{opacity:.28}
+.expense-structure-pagination strong{min-width:27px;text-align:center}
+@media(max-width:760px){.expense-structure-item{column-gap:5px}.expense-structure-amount,.expense-structure-share{font-size:9px}.expense-structure-operations{font-size:8px}.expense-structure-footer{padding-right:7px}}

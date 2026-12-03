@@ -410,12 +410,10 @@ function Analytics() {
                       const share = categoryShares[index] ?? 0;
                       const color = palette[index % palette.length];
                       return <div className="expense-structure-item" key={item.name}>
-                        <div className="expense-structure-item-top">
-                          <span className="expense-structure-name"><i style={{ background: color }} />{item.name}</span>
-                          <strong>{share.toFixed(1).replace(".", ",")}%</strong>
-                        </div>
-                        <div className="expense-structure-track"><i style={{ width: Math.max(share, 0.6) + "%", background: color }} /></div>
-                        <div className="expense-structure-meta"><span>{formatAmount(item.amount, currency)}</span><span>{item.count} оп.</span></div>
+                        <span className="expense-structure-name"><i style={{ background: color }} />{item.name}</span>
+                        <strong className="expense-structure-amount">{formatAmount(item.amount, currency)}</strong>
+                        <strong className="expense-structure-share">{share.toFixed(1).replace(".", ",")}%</strong>
+                        <span className="expense-structure-operations">{item.count} оп.</span>
                       </div>;
                     })}
                   </div>
