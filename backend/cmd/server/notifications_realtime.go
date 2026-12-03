@@ -18,9 +18,13 @@ var notificationSubscribers = struct {
 	byUser map[int64]map[chan struct{}]struct{}
 }{byUser: make(map[int64]map[chan struct{}]struct{})}
 
-func subscribeToNotifications(userID int64) (chan struct{}, func()) {
+func subscribeToNotifications(userID int64) (chan struct{}, func(), bool) {
 	ch := make(chan struct{}, 1)
 	notificationSubscribers.Lock()
+	if len(notificationSubscribers.byUser[userID]) >= 5 {
+		notificationSubscribers.Unlock()
+		return nil, func() {}, false
+	}
 	if notificationSubscribers.byUser[userID] == nil {
 		notificationSubscribers.byUser[userID] = make(map[chan struct{}]struct{})
 	}
@@ -35,7 +39,7 @@ func subscribeToNotifications(userID int64) (chan struct{}, func()) {
 		}
 		notificationSubscribers.Unlock()
 	}
-	return ch, unsubscribe
+	return ch, unsubscribe, true
 }
 
 func publishNotificationUpdate(userID int64) {
@@ -111,7 +115,11 @@ func notificationsEventsHandler(w http.ResponseWriter, r *http.Request, database
 		http.Error(w, "streaming is not supported", http.StatusInternalServerError)
 		return
 	}
-	updates, unsubscribe := subscribeToNotifications(userID)
+	updates, unsubscribe, subscribed := subscribeToNotifications(userID)
+	if !subscribed {
+		http.Error(w, "too many notification streams", http.StatusTooManyRequests)
+		return
+	}
 	defer unsubscribe()
 
 	w.Header().Set("Content-Type", "text/event-stream")
