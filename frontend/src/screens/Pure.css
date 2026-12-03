@@ -2193,3 +2193,100 @@
     width: 100%;
   }
 }
+
+
+/* Responsive layout foundation: phones and small tablets */
+@media (max-width: 760px) {
+  html, body, #root {
+    width: 100%;
+    min-width: 320px;
+    overflow-x: clip;
+  }
+  .app-main {
+    width: 100%;
+    min-width: 0;
+    padding: 18px 14px calc(34px + env(safe-area-inset-bottom));
+  }
+  .mobile-top-spacer { height: 38px; }
+  .page-heading { gap: 12px; }
+  .page-heading h1 {
+    font-size: clamp(23px, 6vw, 29px);
+    letter-spacing: -.7px;
+    overflow-wrap: anywhere;
+  }
+  .page-heading p { line-height: 1.5; }
+  .page-heading-action { flex-wrap: wrap; }
+  .pure-panel, .stat-card, .profile-card, .account-card, .achievements-card { min-width: 0; }
+  .pure-grid, .operations-tools-grid { gap: 12px; }
+  .panel-heading { align-items: flex-start; flex-wrap: wrap; }
+  .panel-heading > * { min-width: 0; }
+  .line-chart {
+    margin-right: 0;
+    margin-left: 0;
+    padding: 10px;
+    overflow-x: auto;
+  }
+  .line-chart svg, .pure-panel svg, .pure-panel canvas,
+  .pure-panel .recharts-wrapper, .pure-panel .recharts-surface { max-width: 100%; }
+  .pure-panel table, .debt-modal table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pure-button { min-height: 42px; }
+  .compact-tool-button, .recurring-pagination .pure-button,
+  .operations-pagination .pure-button { min-height: 36px; }
+  .operation-modal-backdrop, .debt-modal-backdrop, .recurring-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .operation-modal, .debt-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: max(17px, env(safe-area-inset-bottom));
+  }
+  .operation-modal { padding: 18px 16px max(18px, env(safe-area-inset-bottom)); }
+  .debt-modal { padding: 18px 16px max(18px, env(safe-area-inset-bottom)); }
+  .recurring-modal {
+    max-height: 94dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .quick-entry-backdrop { align-items: flex-end; padding: 0; }
+}
+
+@media (max-width: 520px) {
+  .app-main { padding-right: 12px; padding-left: 12px; }
+  .pure-panel { padding: 14px; border-radius: 13px; }
+  .stat-card { padding: 14px; }
+  .stat-card strong {
+    font-size: clamp(19px, 5.5vw, 24px);
+    overflow-wrap: anywhere;
+  }
+  .page-heading-action > .pure-button, .page-heading-action > button { flex: 1 1 auto; }
+  .panel-heading { gap: 8px; margin-bottom: 13px; }
+  .panel-heading h2 { font-size: 14px; }
+  .form-row { min-width: 0; }
+  .pure-input, .pure-select, input, select, textarea { min-width: 0; max-width: 100%; }
+  .csv-mapping-footer > div, .debt-modal-actions, .confirm-popover-actions { flex-wrap: wrap; }
+  .csv-mapping-footer .pure-button, .debt-modal-actions .pure-button,
+  .confirm-popover-actions .pure-button { flex: 1 1 auto; }
+  .operations-pagination { flex-wrap: wrap; gap: 8px; }
+  .recurring-tools .recurring-fixed-panel {
+    height: auto;
+    min-height: 260px;
+    max-height: 390px;
+  }
+}
+
+@media (max-width: 380px) {
+  .app-main { padding-right: 10px; padding-left: 10px; }
+  .pure-panel { padding: 12px; }
+  .page-heading h1 { font-size: 23px; }
+  .stat-top { align-items: flex-start; font-size: 11px; }
+}
