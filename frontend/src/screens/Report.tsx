@@ -9,6 +9,7 @@ const categories = [
 ] as const;
 
 const maxImages = 5;
+const maxDescriptionLength = 500;
 const maxImageSize = 5 * 1024 * 1024;
 
 function Report() {
@@ -35,6 +36,12 @@ function Report() {
       range = document.createRange();
       range.selectNodeContents(editor);
       range.collapse(false);
+    }
+    const markerLength = Array.from('[Скриншот: ' + name + ']').length + 1;
+    const nextLength = Array.from(editor.innerText).length - Array.from(selection.toString()).length + markerLength;
+    if (nextLength > maxDescriptionLength) {
+      setError("Описание слишком длинное. Максимум 500 символов.");
+      return;
     }
     range.deleteContents();
     const marker = document.createTextNode(`[Скриншот: ${name}]\n`);
@@ -77,7 +84,28 @@ function Report() {
         });
       }
     }
-    setError(rejected.join(" "));
+    if (rejected.length > 0) setError(rejected.join(" "));
+  };
+
+  const handleDescriptionInput = (event: FormEvent<HTMLDivElement>) => {
+    const editor = event.currentTarget;
+    const value = editor.innerText;
+    const characters = Array.from(value);
+    if (characters.length > maxDescriptionLength) {
+      const truncated = characters.slice(0, maxDescriptionLength).join("");
+      editor.innerText = truncated;
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      setError("Описание слишком длинное. Максимум 500 символов.");
+      setDescription(truncated);
+      return;
+    }
+    setDescription(value);
+    if (error === "Описание слишком длинное. Максимум 500 символов.") setError("");
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
@@ -123,6 +151,10 @@ function Report() {
     const currentDescription = editorRef.current?.innerText.trim() || description.trim();
     if (!currentDescription) {
       setError("Опишите найденную проблему.");
+      return;
+    }
+    if (Array.from(currentDescription).length > maxDescriptionLength) {
+      setError("Описание слишком длинное. Максимум 500 символов.");
       return;
     }
 
@@ -202,10 +234,13 @@ function Report() {
           aria-label="Описание проблемы"
           aria-multiline="true"
           data-placeholder="Опишите, где возникла проблема, что произошло и как её повторить..."
-          onInput={(event) => setDescription(event.currentTarget.innerText)}
+          onInput={handleDescriptionInput}
           onPaste={handlePaste}
           suppressContentEditableWarning
         />
+        <div className="report-description-counter" aria-live="polite">
+          {Array.from(description).length}/{maxDescriptionLength} символов
+        </div>
 
         <div className="report-attachment-toolbar">
           <div>

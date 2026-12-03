@@ -1996,6 +1996,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.report-description-counter{margin-top:6px;text-align:right;font-size:11px;color:var(--text-secondary,#8292ad)}
 .report-editor:focus {
   border-color: #8ab5ff;
   box-shadow: 0 0 0 3px rgba(52,120,246,.09);

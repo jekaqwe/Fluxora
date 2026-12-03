@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -15,13 +16,17 @@ const (
 	reportMaxRequestSize = 26 << 20
 	reportMaxImageSize   = 5 << 20
 	reportMaxImages      = 5
-	reportMaxDescription = 20 << 10
+	reportMaxDescription = 500
 )
 
 var reportCategories = map[string]struct{}{
 	"Визуальная неисправность":  {},
 	"Техническая неисправность": {},
-	"Другое":                    {},
+	"Другое": {},
+}
+
+func validReportDescription(description string) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(description)) <= reportMaxDescription
 }
 
 func validReportCategory(category string) bool {
@@ -86,8 +91,8 @@ func reportHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Poo
 		reportJSONError(w, http.StatusBadRequest, "Опишите найденную проблему")
 		return
 	}
-	if len([]byte(description)) > reportMaxDescription {
-		reportJSONError(w, http.StatusBadRequest, "Описание слишком длинное")
+	if !validReportDescription(description) {
+		reportJSONError(w, http.StatusBadRequest, "Описание слишком длинное. Максимум 500 символов.")
 		return
 	}
 
@@ -181,4 +186,3 @@ func reportHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Poo
 	w.WriteHeader(http.StatusCreated)
 	_, _ = fmt.Fprintf(w, "{\"success\":true,\"ticketNumber\":%q}", ticketNumber)
 }
-

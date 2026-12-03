@@ -23,6 +23,21 @@ func TestValidReportCategory(t *testing.T) {
 	}
 }
 
+func TestValidReportDescriptionLimit(t *testing.T) {
+	if !validReportDescription(strings.Repeat("а", 500)) {
+		t.Fatal("500 characters should be valid")
+	}
+	if validReportDescription(strings.Repeat("а", 501)) {
+		t.Fatal("501 characters should be invalid")
+	}
+	if !validReportDescription(strings.Repeat("🙂", 500)) {
+		t.Fatal("500 Unicode code points should be valid")
+	}
+	if validReportDescription(strings.Repeat("🙂", 501)) {
+		t.Fatal("501 Unicode code points should be invalid")
+	}
+}
+
 func TestFormatReportTicketNumber(t *testing.T) {
 	if got, want := formatReportTicketNumber(11), "000000000011"; got != want {
 		t.Fatalf("formatReportTicketNumber(11) = %q, want %q", got, want)
