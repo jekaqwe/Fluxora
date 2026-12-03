@@ -91,6 +91,24 @@ function AnalyticsDatePicker({ label, value, onChange, min, max }: { label: stri
  <footer className="analytics-calendar-footer"><button type="button" onClick={()=>setOpen(false)}>Закрыть</button></footer></div>}</div>;
 }
 
+
+function AnalyticsExpenseChart({ points, currency }: { points: Point[]; currency: string }) {
+ const [active,setActive]=useState<number|null>(null);
+ const W=720,H=220,L=48,R=12,T=14,B=54, values=points.map(p=>Number(p.expense)), max=Math.max(1,...values);
+ const x=(i:number)=>L+i*(points.length>1?(W-L-R)/(points.length-1):0), y=(v:number)=>T+(1-v/max)*(H-T-B);
+ const fmt=(v:number)=>new Intl.NumberFormat("ru-RU",{style:"currency",currency,maximumFractionDigits:0}).format(v);
+ const total=values.reduce((a,b)=>a+b,0), selected=active===null?null:points[active], amount=selected?Number(selected.expense):0;
+ const line=values.map((v,i)=>x(i)+","+y(v)).join(" ");
+ return <div className="analytics-expense-chart-layout"><div className="analytics-expense-chart">
+ {selected&&<div className="analytics-expense-detail" role="status"><button type="button" className="analytics-expense-detail-close" onClick={()=>setActive(null)}>?</button><span className="analytics-expense-detail-date">{new Date(selected.date+"T00:00:00").toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"})}</span><strong>{fmt(amount)}</strong><div><span>??????</span><b>{fmt(Number(selected.income))}</b></div><div><span>?????? ???</span><b className={Number(selected.income)-amount>=0?"is-positive":"is-negative"}>{fmt(Number(selected.income)-amount)}</b></div><div><span>???? ???????? ???????</span><b>{total?(amount/total*100).toFixed(1).replace(".",","):"0,0"}%</b></div></div>}
+ <svg viewBox={"0 0 "+W+" "+H} preserveAspectRatio="none" role="group" aria-label="?????????? ???????? ????????"><defs><linearGradient id="analytics-expense-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#35b6a2" stopOpacity=".28"/><stop offset="100%" stopColor="#35b6a2" stopOpacity=".015"/></linearGradient></defs>
+ {[0,.25,.5,.75,1].map(f=>{const yy=T+f*(H-T-B);return <g key={f}><line x1={L} x2={W-R} y1={yy} y2={yy} className="analytics-expense-gridline"/><text x={L-9} y={yy+3} textAnchor="end" className="analytics-expense-axis">{new Intl.NumberFormat("ru-RU",{notation:"compact",maximumFractionDigits:1}).format(max*(1-f))}</text></g>})}
+ {points.length>1&&<polygon points={L+","+(H-B)+" "+line+" "+x(points.length-1)+","+(H-B)} fill="url(#analytics-expense-fill)"/>}<polyline points={line} fill="none" stroke="#32b7a3" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+ {points.map((p,i)=><g key={p.date} className="analytics-expense-point" role="button" tabIndex={0} aria-label={new Date(p.date+"T00:00:00").toLocaleDateString("ru-RU")+": "+fmt(values[i])} onClick={()=>setActive(i)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setActive(i)}}}><circle cx={x(i)} cy={y(values[i])} r={active===i?6:3.2} fill={active===i?"#fff":"#32b7a3"} stroke="#169b8b" strokeWidth={active===i?3:1.4}/><circle cx={x(i)} cy={y(values[i])} r="9" fill="transparent"/>{points.length<=35&&<text x={x(i)} y={H-B+17} transform={"rotate(-48 "+x(i)+" "+(H-B+17)+")"} textAnchor="end" className="analytics-expense-date">{new Date(p.date+"T00:00:00").toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit"})}</text>}</g>)}
+ </svg><div className="analytics-expense-hint">??????? ?? ?????, ????? ?????????? ?????? ?? ????</div></div>
+ <aside className="analytics-expense-summary"><span className="analytics-expense-summary-title"><i/> ???????</span><div><small>????? ?? ??????</small><strong>{fmt(total)}</strong></div><div><small>? ??????? ?? ????</small><strong>{fmt(values.length?total/values.length:0)}</strong></div><div><small>???????? ?? ????</small><strong>{fmt(Math.max(0,...values))}</strong></div><div><small>???? ? ?????????</small><strong>{values.filter(v=>v>0).length} ?? {points.length}</strong></div></aside></div>;
+}
+
 function Analytics() {
   const [period, setPeriod] = useState<Period>("month");
   const [currency, setCurrency] = useState<"RUB" | "USD" | "EUR" | "CNY">("RUB");
@@ -213,33 +231,6 @@ function Analytics() {
         ) / 100,
     );
   }, [data, totalExpenses]);
-  const trendValues = useMemo(
-    () => data?.trend.map((item) => Number(item.expense)) ?? [],
-    [data],
-  );
-  const trendValueLabels = useMemo(
-    () => data?.trend.map((item) => formatAmount(item.expense, currency)) ?? [],
-    [data, currency],
-  );
-  const trendLabels = useMemo(
-    () =>
-      data?.trend.map((item) => {
-        const date = new Date(item.date + "T00:00:00");
-        return period === "year"
-          ? date.toLocaleDateString("ru-RU", { month: "short" })
-          : date.toLocaleDateString("ru-RU", {
-              day: "2-digit",
-              month: "2-digit",
-            });
-      }) ?? [],
-    [data, period],
-  );
-  const trendTickLabels = useMemo(
-    () => trendLabels.map((label, index) =>
-      trendLabels.length <= 10 || index === 0 || index === trendLabels.length - 1 || index % 5 === 0 ? label : "",
-    ),
-    [trendLabels],
-  );
   const balanceValues = useMemo(
     () => data?.balanceTrend.map((item) => Number(item.balance)) ?? [],
     [data],
@@ -389,7 +380,7 @@ function Analytics() {
               className="analytics-chart-panel"
             >
               {data.trend.length ? (
-                <LineChart values={trendValues} labels={trendLabels} valueLabels={trendValueLabels} tickLabels={trendTickLabels} metricLabel="Расходы" currency={currency} showSummary />
+                <AnalyticsExpenseChart points={data.trend} currency={currency} />
               ) : (
                 <div className="empty-note">
                   За этот период операций пока нет.
