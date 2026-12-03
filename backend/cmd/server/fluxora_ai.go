@@ -157,4 +157,3 @@ func envOrDefault(k, d string) string {
 	}
 	return strings.TrimRight(v, "/")
 }
-

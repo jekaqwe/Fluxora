@@ -7,10 +7,14 @@ func TestNotificationUpdatesAreScopedToUser(t *testing.T) {
 	const secondUserID int64 = 987654322
 
 	first, unsubscribeFirst, ok := subscribeToNotifications(firstUserID)
-	if !ok { t.Fatal("first subscription should be allowed") }
+	if !ok {
+		t.Fatal("first subscription should be allowed")
+	}
 	defer unsubscribeFirst()
 	second, unsubscribeSecond, ok := subscribeToNotifications(secondUserID)
-	if !ok { t.Fatal("second user's subscription should be allowed") }
+	if !ok {
+		t.Fatal("second user's subscription should be allowed")
+	}
 	defer unsubscribeSecond()
 
 	publishNotificationUpdate(firstUserID)
