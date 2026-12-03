@@ -77,7 +77,7 @@ function App() {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [premiumPromoOpen, setPremiumPromoOpen] = useState(false);
-  const [showPremiumPromo] = useState(() => { const now = new Date(); return now >= new Date(2026, 11, 7) && now < new Date(2026, 11, 15); });
+  const [showPremiumPromo] = useState(() => { const now = new Date(); return now >= new Date(2026, 11, 3) && now < new Date(2026, 11, 15); });
 
   useEffect(() => {
     localStorage.setItem("fluxora_current_page", currentPage);
