@@ -2731,3 +2731,11 @@
 :root[data-theme="dark"] .analytics-calendar-header button,:root[data-theme="dark"] .analytics-calendar-footer button{color:#a9bddb;background:rgba(255,255,255,.06)}
 :root[data-theme="dark"] .analytics-calendar-grid:not(.analytics-calendar-weekdays) button{color:#c5d4eb}
 :root[data-theme="dark"] .analytics-calendar-weekdays span{color:#8fa4c3}
+
+/* Match the custom analytics date-range surface to the active dark theme. */
+:root[data-theme=dark] .analytics-custom-range {
+ color: #e1eafa;
+ background: #17243a;
+ border-color: rgba(140,160,200,.16);
+ box-shadow: 0 8px 25px rgba(0,0,0,.12);
+}
