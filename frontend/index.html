@@ -4,6 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101a2b" />
+    <script>
+      (() => {
+        try {
+          const savedTheme = localStorage.getItem("fluxora_theme") || "auto";
+          const resolvedTheme = savedTheme === "auto"
+            ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+            : savedTheme;
+          document.documentElement.dataset.theme = resolvedTheme;
+        } catch {
+          document.documentElement.dataset.theme = "dark";
+        }
+      })();
+    </script>
     <link rel="icon" type="image/png" href="/FluxOra-logo.png" />
     <link rel="shortcut icon" type="image/png" href="/FluxOra-logo.png" />
     <title>Fluxora</title>
