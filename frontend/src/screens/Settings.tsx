@@ -337,10 +337,7 @@ function Settings() {
         title="Настройки"
         subtitle="Управляйте аккаунтом и параметрами Fluxora"
       />
-      <div
-        className="pure-grid two"
-        style={{ gridTemplateColumns: "292.16px minmax(0,1fr)" }}
-      >
+      <div className="pure-grid settings-layout">
         <Panel title="Разделы настроек" className="settings-sections-panel">
           <nav className="setting-nav">
             {sections.map(({ id, label, Icon }) => (
@@ -415,7 +412,7 @@ function Settings() {
                 )}
                 <div
                   className="setting-field"
-                  style={{ gridColumn: "2", gap: 5 }}
+                  style={{ gap: 5 }}
                 >
                   <span className="muted" style={{ fontSize: 11 }}>
                     Текущий email

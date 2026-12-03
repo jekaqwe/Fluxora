@@ -9,7 +9,6 @@ import {
   Settings as SettingsIcon,
   LogOut,
   Menu,
-  X,
   WalletCards,
   HandCoins,
   Bell,
@@ -276,15 +275,6 @@ function App() {
 
   return (
     <div className={`app-shell ${isSidebarExpanded ? "app-shell--sidebar-expanded" : ""}`}>
-      <button
-        className="mobile-menu-toggle"
-        type="button"
-        aria-label={isMobileMenuOpen ? "Закрыть меню" : "Открыть меню"}
-        aria-expanded={isMobileMenuOpen}
-        onClick={() => setIsMobileMenuOpen((open) => !open)}
-      >
-        {isMobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
-      </button>
       {isMobileMenuOpen && (
         <button
           className="sidebar-backdrop"
@@ -361,9 +351,6 @@ function App() {
             <span>{currentPage === 'report' ? 'Репорт' : navigation.find((item) => item.id === currentPage)?.label ?? 'Главная'}</span>
           </div>
         </div>
-        <button type='button' className='mobile-header-menu' aria-label='Открыть меню разделов' aria-expanded={isMobileMenuOpen} onClick={() => setIsMobileMenuOpen((open) => !open)}>
-          <Menu size={21} />
-        </button>
       </header>
         {page}
       </main>
