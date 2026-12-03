@@ -2814,3 +2814,24 @@
 
 /* Savings rate color follows its actual sign, including the overview banner override */
 .analytics-overview-metric>strong.negative{color:#ff737d!important}.analytics-overview-metric>strong.positive{color:#79e0bd!important}
+
+
+/* Refined detailed expense table and expandable category list */
+.analytics-table-panel-inner .panel-heading{margin-bottom:14px}
+.analytics-table-wrap{border:1px solid var(--border,rgba(135,157,190,.16));border-radius:13px;overflow-x:auto;background:color-mix(in srgb,var(--surface,#fff) 96%,var(--text-primary,#263b5f) 4%)}
+.analytics-table{font-size:11px;white-space:nowrap}
+.analytics-table th{padding:12px 14px;font-size:10px;font-weight:700;letter-spacing:.25px;background:rgba(125,145,180,.055)}
+.analytics-table th:not(:first-child),.analytics-table td:not(:first-child){text-align:right}
+.analytics-table td{padding:12px 14px;line-height:1.4}
+.analytics-table tbody tr:last-child td{border-bottom:0}
+.analytics-table-category{gap:9px;font-size:11px}
+.analytics-table-category i{width:9px;height:9px}
+.analytics-share-cell{justify-content:flex-end;gap:9px}
+.analytics-share-cell>span{width:43px;text-align:right;font-variant-numeric:tabular-nums;font-weight:650}
+.analytics-share-cell>i{width:58px;height:5px}
+.analytics-table tfoot td{padding-top:13px;padding-bottom:13px;font-size:11px}
+.analytics-table-expand{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:12px;padding:10px 14px;border:1px solid var(--border,rgba(135,157,190,.18));border-radius:12px;background:color-mix(in srgb,var(--text-primary,#263b5f) 4%,transparent);color:var(--text-secondary,#71839f);font-size:11px;font-weight:700;cursor:pointer;transition:background .18s ease,border-color .18s ease,color .18s ease}
+.analytics-table-expand:hover{background:color-mix(in srgb,var(--text-primary,#263b5f) 8%,transparent);border-color:color-mix(in srgb,var(--text-primary,#263b5f) 25%,transparent);color:var(--text-primary,#263b5f)}
+.analytics-table-expand svg{color:#438bfa;transform:rotate(90deg);transition:transform .2s ease}
+.analytics-table-expand[aria-expanded=true] svg{transform:rotate(-90deg)}
+@media(max-width:760px){.analytics-table-panel-inner .panel-heading{margin-bottom:11px}.analytics-table th,.analytics-table td{padding:11px 10px}.analytics-table-expand{margin-top:10px}}

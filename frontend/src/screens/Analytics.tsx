@@ -125,6 +125,8 @@ function Analytics() {
   const [budgetError, setBudgetError] = useState("");
   const [budgetBusy, setBudgetBusy] = useState(false);
   const [categoryPage, setCategoryPage] = useState(0);
+  const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+  useEffect(() => { setCategoriesExpanded(false); }, [period, from, to, currency]);
 
   useEffect(() => {
     let cancelled = false;
@@ -444,7 +446,32 @@ function Analytics() {
           </div>
           <div className="analytics-table-panel" style={{ marginTop: 16 }}>
             <Panel title="Подробная структура расходов" subtitle="Сумма, количество операций и доля каждой категории" className="analytics-table-panel-inner">
-              {data.categories.length ? <div className="analytics-table-wrap"><table className="analytics-table"><thead><tr><th>Категория</th><th>Операций</th><th>Сумма</th><th>Доля</th></tr></thead><tbody>{data.categories.map((item,index)=><tr key={item.name}><td><span className="analytics-table-category"><i style={{background:palette[index%palette.length]}}/>{item.name}</span></td><td>{item.count}</td><td className="amount-cell">{formatAmount(item.amount,currency)}</td><td><div className="analytics-share-cell"><span>{categoryShares[index].toFixed(1).replace(".",",")}%</span><i><b style={{width:categoryShares[index]+"%",background:palette[index%palette.length]}}/></i></div></td></tr>)}</tbody><tfoot><tr><td>Всего</td><td>{data.categories.reduce((sum,item)=>sum+item.count,0)}</td><td>{formatAmount(data.expense,currency)}</td><td>100%</td></tr></tfoot></table></div> : <div className="empty-note">Нет данных для таблицы.</div>}
+              {data.categories.length ? (
+                <>
+                  <div className="analytics-table-wrap">
+                    <table className="analytics-table">
+                      <thead><tr><th>{"\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f"}</th><th>{"\u041e\u043f\u0435\u0440\u0430\u0446\u0438\u0439"}</th><th>{"\u0421\u0443\u043c\u043c\u0430"}</th><th>{"\u0414\u043e\u043b\u044f"}</th></tr></thead>
+                      <tbody>
+                        {data.categories.slice(0, categoriesExpanded ? undefined : 10).map((item, index) => (
+                          <tr key={item.name}>
+                            <td><span className="analytics-table-category"><i style={{ background: palette[index % palette.length] }} />{item.name}</span></td>
+                            <td>{item.count}</td>
+                            <td className="amount-cell">{formatAmount(item.amount, currency)}</td>
+                            <td><div className="analytics-share-cell"><span>{categoryShares[index].toFixed(1).replace(".", ",")}%</span><i><b style={{ width: categoryShares[index] + "%", background: palette[index % palette.length] }} /></i></div></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot><tr><td>{"\u0412\u0441\u0435\u0433\u043e"}</td><td>{data.categories.reduce((sum, item) => sum + item.count, 0)}</td><td>{formatAmount(data.expense, currency)}</td><td>100%</td></tr></tfoot>
+                    </table>
+                  </div>
+                  {data.categories.length > 10 && (
+                    <button type="button" className="analytics-table-expand" aria-expanded={categoriesExpanded} onClick={() => setCategoriesExpanded(value => !value)}>
+                      <span>{categoriesExpanded ? "\u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c" : `\u041f\u043e\u043a\u0430\u0437\u0430\u0442\u044c \u0432\u0441\u0435 \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u0438 \u00b7 ${data.categories.length}`}</span>
+                      <ChevronRight size={16} />
+                    </button>
+                  )}
+                </>
+              ) : <div className="empty-note">{"\u041d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445 \u0434\u043b\u044f \u0442\u0430\u0431\u043b\u0438\u0446\u044b."}</div>}
             </Panel>
           </div>
           <div style={{ marginTop: 16 }}>
