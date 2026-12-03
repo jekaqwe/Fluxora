@@ -2818,7 +2818,7 @@
 
 /* Refined detailed expense table and expandable category list */
 .analytics-table-panel-inner .panel-heading{margin-bottom:14px}
-.analytics-table-wrap{border:1px solid var(--border,rgba(135,157,190,.16));border-radius:13px;overflow-x:auto;background:color-mix(in srgb,var(--surface,#fff) 96%,var(--text-primary,#263b5f) 4%)}
+.analytics-table-wrap{border:1px solid var(--border,rgba(135,157,190,.16));border-radius:13px;overflow-x:auto;background:var(--pure-surface,rgba(255,255,255,.88))}
 .analytics-table{font-size:11px;white-space:nowrap}
 .analytics-table th{padding:12px 14px;font-size:10px;font-weight:700;letter-spacing:.25px;background:rgba(125,145,180,.055)}
 .analytics-table th:not(:first-child),.analytics-table td:not(:first-child){text-align:right}
@@ -2835,3 +2835,14 @@
 .analytics-table-expand svg{color:#438bfa;transform:rotate(90deg);transition:transform .2s ease}
 .analytics-table-expand[aria-expanded=true] svg{transform:rotate(-90deg)}
 @media(max-width:760px){.analytics-table-panel-inner .panel-heading{margin-bottom:11px}.analytics-table th,.analytics-table td{padding:11px 10px}.analytics-table-expand{margin-top:10px}}
+
+
+/* Keep the detailed expense table aligned with the active color theme */
+:root[data-theme="dark"] .analytics-table-wrap{background:#121f33;border-color:rgba(140,160,200,.2)}
+:root[data-theme="dark"] .analytics-table th{background:#1b2b44;color:#a9bad5;border-bottom-color:rgba(140,160,200,.2)}
+:root[data-theme="dark"] .analytics-table td{color:#c5d3e9;border-bottom-color:rgba(140,160,200,.13)}
+:root[data-theme="dark"] .analytics-table tbody tr:hover{background:rgba(100,155,245,.09)}
+:root[data-theme="dark"] .analytics-table tfoot td{color:#e2ebfa;border-top-color:rgba(140,160,200,.25)}
+:root[data-theme="dark"] .analytics-table-category{color:#dbe6f8}
+:root[data-theme="dark"] .analytics-table-expand{background:rgba(100,145,220,.1);border-color:rgba(140,160,200,.2);color:#b6c8e4}
+:root[data-theme="dark"] .analytics-table-expand:hover{background:rgba(100,145,220,.18);border-color:rgba(140,170,220,.35);color:#e2edff}
