@@ -17,7 +17,7 @@ async function readAIResponse(response: Response): Promise<any> {
 export default function FluxoraAI() {
  const [open,setOpen]=useState(false);
  const [input,setInput]=useState("");
- const [messages,setMessages]=useState<Message[]>([{role:"assistant",text:"Привет! Я Флюкс, твоя финансовая помощница. Я анализирую доходы, расходы, счета, бюджеты, цели и долги. Задай мне вопрос о своих финансах."}]);
+ const [messages,setMessages]=useState<Message[]>([{role:"assistant",text:"Привет! Я Флюксара, твоя финансовая помощница. Я анализирую доходы, расходы, счета, бюджеты, цели и долги. Задай мне вопрос о своих финансах."}]);
  const [pending,setPending]=useState(false);
  const [loaded,setLoaded]=useState(false);
  const [error,setError]=useState("");
@@ -49,16 +49,16 @@ export default function FluxoraAI() {
    const data=await readAIResponse(response);
 
    setMessages(old=>[...old,{role:"assistant",text:data.answer}]);
-  }catch(e){setError(e instanceof Error?e.message:"Не удалось связаться с Флюкс");}
+  }catch(e){setError(e instanceof Error?e.message:"Не удалось связаться с Флюксара");}
   finally{setPending(false);}
  };
  const submit=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();void send(input);};
- return <><button className={"fluxora-ai-launcher"+(open?" is-open":"")} onClick={()=>setOpen(v=>!v)} aria-label="Открыть Флюкс"><span className="ai-orbit"><Sparkles size={20}/></span><span className="ai-launcher-copy"><strong>Флюкс</strong><small>Финансовая помощница Fluxora</small></span>{open?<X size={17}/>:<MessageCircle size={18}/>}</button>
- {open&&<section className="fluxora-ai-window" aria-label="Диалог с финансовым помощником"><header className="fluxora-ai-header"><div className="ai-avatar"><UserRound size={21}/><i/></div><div><strong>Флюкс</strong><small><span/> Qwen 3.5 9B · финансовая помощница</small></div><button onClick={()=>setOpen(false)} aria-label="Закрыть"><X size={18}/></button></header>
- <div className="fluxora-ai-context"><Sparkles size={14}/> Флюкс анализирует твои финансы</div>
- <div className="fluxora-ai-messages" ref={messagesRef}>{messages.map((m,i)=><div key={i} className={"fluxora-ai-message "+m.role}><span>{m.role==="assistant"?<UserRound size={14}/>:"Вы"}</span><p>{m.text}</p></div>)}{pending&&<div className="fluxora-ai-message assistant"><span><UserRound size={14}/></span><p className="fluxora-ai-typing"><span>Анализирую данные</span><span className="fluxora-ai-typing-dots" aria-label="Флюкс думает"><i/><i/><i/></span></p></div>}</div>
+ return <><button className={"fluxora-ai-launcher"+(open?" is-open":"")} onClick={()=>setOpen(v=>!v)} aria-label="Открыть Флюксара"><span className="ai-orbit"><Sparkles size={20}/></span><span className="ai-launcher-copy"><strong>Флюксара</strong><small>Финансовая помощница Fluxora</small></span>{open?<X size={17}/>:<MessageCircle size={18}/>}</button>
+ {open&&<section className="fluxora-ai-window" aria-label="Диалог с финансовым помощником"><header className="fluxora-ai-header"><div className="ai-avatar"><UserRound size={21}/><i/></div><div><strong>Флюксара</strong><small><span/> Qwen 3.5 9B · финансовая помощница</small></div><button onClick={()=>setOpen(false)} aria-label="Закрыть"><X size={18}/></button></header>
+ <div className="fluxora-ai-context"><Sparkles size={14}/> Флюксара анализирует твои финансы</div>
+ <div className="fluxora-ai-messages" ref={messagesRef}>{messages.map((m,i)=><div key={i} className={"fluxora-ai-message "+m.role}><span>{m.role==="assistant"?<UserRound size={14}/>:"Вы"}</span><p>{m.text}</p></div>)}{pending&&<div className="fluxora-ai-message assistant"><span><UserRound size={14}/></span><p className="fluxora-ai-typing"><span>Анализирую данные</span><span className="fluxora-ai-typing-dots" aria-label="Флюксара думает"><i/><i/><i/></span></p></div>}</div>
  {error&&<div className="fluxora-ai-error" role="alert">{error}</div>}
  <div className="fluxora-ai-prompts"><span>Быстрые вопросы</span><div>{["Сколько я потратил в этом месяце?","Какие категории расходов самые большие?","Как изменились мои расходы?"].map(q=><button key={q} disabled={pending} onClick={()=>void send(q)}>{q}</button>)}</div></div>
  <form className="fluxora-ai-input" onSubmit={submit}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Спроси о своих финансах…" aria-label="Сообщение помощнику" disabled={pending}/><button type="submit" disabled={!input.trim()||pending} aria-label="Отправить"><Send size={17}/></button></form>
- <div className="fluxora-ai-disclaimer">Флюкс отвечает на основе данных твоего аккаунта.</div></section>}</>;
+ <div className="fluxora-ai-disclaimer">Флюксара отвечает на основе данных твоего аккаунта.</div></section>}</>;
 }
