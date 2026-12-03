@@ -96,8 +96,18 @@ function Report() {
   };
 
   const removeAttachment = (index: number) => {
-    const fileName = `screenshot-${String(index + 1).padStart(2, "0")}.png`;
-    const nextDescription = description.replace(`[Скриншот: ${fileName}]\n`, "").replace(`[Скриншот: ${fileName}]`, "");
+    let nextDescription = description;
+    attachments.forEach((_, oldIndex) => {
+      const oldName = `screenshot-${String(oldIndex + 1).padStart(2, "0")}.png`;
+      if (oldIndex === index) {
+        nextDescription = nextDescription
+          .replace(`[Скриншот: ${oldName}]\\n`, "")
+          .replace(`[Скриншот: ${oldName}]`, "");
+      } else if (oldIndex > index) {
+        const newName = `screenshot-${String(oldIndex).padStart(2, "0")}.png`;
+        nextDescription = nextDescription.replaceAll(oldName, newName);
+      }
+    });
     setDescription(nextDescription);
     if (editorRef.current) editorRef.current.innerText = nextDescription;
     setAttachments((current) => current.filter((_, currentIndex) => currentIndex !== index));
