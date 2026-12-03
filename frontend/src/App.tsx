@@ -127,12 +127,19 @@ function App() {
         })
         .catch(() => {});
     };
+    const source = new EventSource("/api/notifications/events");
+    const syncNotificationViews = () => {
+      refreshUnread();
+      window.dispatchEvent(new Event("fluxora:notifications-server-updated"));
+    };
+    source.onopen = syncNotificationViews;
+    source.addEventListener("notifications-updated", syncNotificationViews);
     refreshUnread();
-    const interval = window.setInterval(refreshUnread, 20000);
     window.addEventListener("focus", refreshUnread);
     window.addEventListener("fluxora:notifications-updated", refreshUnread);
     return () => {
-      window.clearInterval(interval);
+      source.removeEventListener("notifications-updated", syncNotificationViews);
+      source.close();
       window.removeEventListener("focus", refreshUnread);
       window.removeEventListener("fluxora:notifications-updated", refreshUnread);
     };

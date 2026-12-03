@@ -30,6 +30,13 @@ export default function Notifications() {
   };
   useEffect(() => {
     void load();
+    const handleServerUpdate = () => {
+      void load();
+    };
+    window.addEventListener("fluxora:notifications-server-updated", handleServerUpdate);
+    return () => {
+      window.removeEventListener("fluxora:notifications-server-updated", handleServerUpdate);
+    };
   }, []);
   const read = async (id: number) => {
     try {

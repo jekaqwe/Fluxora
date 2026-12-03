@@ -49,6 +49,8 @@ func main() {
 		return
 	}
 
+	startNotificationListener(databaseURL)
+
 	// Регистрация пользователя
 	http.HandleFunc("/api/register", func(w http.ResponseWriter, r *http.Request) {
 		registrationStartHandler(w, r, db)
@@ -174,6 +176,9 @@ func main() {
 	http.HandleFunc("/api/gamification", func(w http.ResponseWriter, r *http.Request) {
 		gamificationHandler(w, r, db)
 	})
+	http.HandleFunc("/api/notifications/events", func(w http.ResponseWriter, r *http.Request) {
+		notificationsEventsHandler(w, r, db)
+	})
 	http.HandleFunc("/api/notifications", func(w http.ResponseWriter, r *http.Request) {
 		notificationsHandler(w, r, db)
 	})
@@ -232,13 +237,13 @@ func main() {
 		if err := db.Ping(r.Context()); err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_ = json.NewEncoder(w).Encode(map[string]string{
-				"status": "error",
+				"status":  "error",
 				"message": "database unavailable",
 			})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{
-			"status": "ok",
+			"status":  "ok",
 			"message": "Fluxora backend and database are healthy",
 		})
 	})
@@ -252,7 +257,7 @@ func main() {
 		Handler:           http.DefaultServeMux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		WriteTimeout:      0, // SSE-соединения уведомлений должны оставаться открытыми
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
