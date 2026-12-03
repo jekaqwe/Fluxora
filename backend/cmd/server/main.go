@@ -40,6 +40,7 @@ func main() {
 		log.Fatal("Ошибка применения миграций: ", err)
 	}
 	log.Println("Миграции базы данных применены")
+	http.HandleFunc("/api/ai/chat", func(w http.ResponseWriter, r *http.Request) { fluxoraAIHandler(w, r, db) })
 
 	if os.Getenv("APPLY_DELETION_LEDGER") == "1" {
 		if err := applyDeletionLedger(context.Background(), db); err != nil {
