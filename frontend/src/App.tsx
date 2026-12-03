@@ -70,13 +70,16 @@ function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState(() => localStorage.getItem("fluxora_sidebar_expanded") !== "false");
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
 
   useEffect(() => {
     localStorage.setItem("fluxora_current_page", currentPage);
   }, [currentPage]);
+  useEffect(() => {
+    localStorage.setItem("fluxora_sidebar_expanded", String(isSidebarExpanded));
+  }, [isSidebarExpanded]);
   useEffect(() => {
     const checkForUpdates = async () => {
       if (document.hidden) return;
@@ -135,22 +138,6 @@ function App() {
     };
   }, [isAuthenticated]);
   useEffect(() => {
-    if (!isAuthenticated) return;
-    fetch("/api/settings/preferences")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((preferences) => {
-        if (!preferences?.theme) return;
-        document.documentElement.dataset.theme =
-          preferences.theme === "auto"
-            ? window.matchMedia("(prefers-color-scheme: dark)").matches
-              ? "dark"
-              : "light"
-            : preferences.theme;
-        localStorage.setItem("fluxora_theme", preferences.theme);
-      })
-      .catch(() => {});
-  }, [isAuthenticated]);
-  useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const update = () => {
       if (localStorage.getItem("fluxora_theme") === "auto") {
@@ -163,14 +150,43 @@ function App() {
     return () => media.removeEventListener("change", update);
   }, []);
   useEffect(() => {
-    fetch("/api/me")
-      .then((response) => {
+    const applyTheme = (theme: string) => {
+      const resolvedTheme =
+        theme === "auto"
+          ? window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light"
+          : theme;
+      document.documentElement.dataset.theme = resolvedTheme;
+      localStorage.setItem("fluxora_theme", theme);
+    };
+
+    const initialize = async () => {
+      try {
+        const response = await fetch("/api/me");
         if (!response.ok) throw new Error("Unauthorized");
-        return response.json();
-      })
-      .then(() => setIsAuthenticated(true))
-      .catch(() => setIsAuthenticated(false))
-      .finally(() => setIsCheckingAuth(false));
+        await response.json();
+
+        try {
+          const preferencesResponse = await fetch("/api/settings/preferences");
+          if (preferencesResponse.ok) {
+            const preferences = await preferencesResponse.json();
+            applyTheme(preferences?.theme || localStorage.getItem("fluxora_theme") || "auto");
+          } else {
+            applyTheme(localStorage.getItem("fluxora_theme") || "auto");
+          }
+        } catch {
+          applyTheme(localStorage.getItem("fluxora_theme") || "auto");
+        }
+        setIsAuthenticated(true);
+      } catch {
+        setIsAuthenticated(false);
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    };
+
+    void initialize();
   }, []);
 
   const handleLogout = async () => {
