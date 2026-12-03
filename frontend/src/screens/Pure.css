@@ -2877,3 +2877,9 @@
 :root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary strong.positive,:root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary small.positive{color:#69d8b5}
 :root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary strong.negative,:root[data-theme="dark"] .analytics-balance-panel .balance-trend-summary small.negative{color:#ff818b}
 @media(max-width:650px){.analytics-balance-panel .balance-trend{min-height:244px;gap:9px}.analytics-balance-panel .balance-trend-summary{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px}.analytics-balance-panel .balance-trend-range{display:none!important}.analytics-balance-panel .balance-trend-summary .balance-trend-current strong{font-size:16px}.analytics-balance-panel .balance-trend-summary strong{font-size:12px}.analytics-balance-panel .balance-trend-plot svg{height:164px}.analytics-balance-panel .balance-trend-dates{margin-left:43px;font-size:9px}.analytics-balance-panel .balance-trend-axis{font-size:10px}.analytics-balance-panel .balance-trend-hint{font-size:9px}}
+
+/* Flux: personal assistant identity */
+.ai-avatar{background:linear-gradient(145deg,rgba(161,126,255,.96),rgba(69,145,255,.96));border:1px solid rgba(255,255,255,.24);box-shadow:0 5px 16px rgba(102,111,225,.28)}
+.ai-avatar>svg{stroke-width:1.9;color:#fff}
+.fluxora-ai-message.assistant>span{background:linear-gradient(145deg,#8b7bff,#4d9dff);color:#fff;box-shadow:0 3px 9px rgba(94,117,220,.2)}
+.fluxora-ai-message.assistant>span svg{stroke-width:2}
