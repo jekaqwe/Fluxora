@@ -142,6 +142,3 @@ func envOrDefault(k, d string) string {
 	return strings.TrimRight(v, "/")
 }
 
-func init() {
-	http.HandleFunc("/api/ai/chat", func(w http.ResponseWriter, r *http.Request) { fluxoraAIHandler(w, r, db) })
-}
