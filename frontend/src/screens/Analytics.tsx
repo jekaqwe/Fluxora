@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Wallet, Sparkles, X, Send, Bot, Lightbulb, PiggyBank, Target, TrendingUp, TrendingDown, MessageCircle, CalendarDays } from "lucide-react";
 import { PageHeading, Panel, Stat, Donut, LineChart } from "./ui";
 import "./Pure.css";
 
@@ -26,6 +26,12 @@ type AnalyticsData = {
   income: string;
   expense: string;
   net: string;
+  previousIncome: string;
+  previousExpense: string;
+  previousNet: string;
+  averageExpense: string;
+  largest: { title: string; amount: string; date: string }[];
+  insights: string[];
   categories: Category[];
   trend: Point[];
   balanceTrend: BalancePoint[];
@@ -84,6 +90,9 @@ function Analytics() {
   const [budgetAmount, setBudgetAmount] = useState("");
   const [budgetError, setBudgetError] = useState("");
   const [budgetBusy, setBudgetBusy] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const [chatMessages, setChatMessages] = useState<{role:"assistant"|"user";text:string}[]>([{role:"assistant",text:"Привет! Я финансовый помощник Fluxora. Помогу разобраться в цифрах, найти точки роста и объяснить финансовые термины. Спроси о своих расходах или выбери быстрый вопрос."}]);
 
   useEffect(() => {
     let cancelled = false;
@@ -220,6 +229,25 @@ function Analytics() {
         : Math.max(4, Math.min(100, 4 + ((value - min) / (max - min)) * 92)),
     );
   }, [data]);
+  const savingsRate = data && Number(data.income) > 0 ? Number(data.net) / Number(data.income) * 100 : 0;
+  const compareText = (current: string, previous: string) => {
+    const a = Number(current), b = Number(previous);
+    if (!b) return a ? "нет базы для сравнения" : "без изменений";
+    return (a >= b ? "+" : "−") + Math.abs((a-b)/b*100).toFixed(1).replace(".", ",") + "% к прошлому периоду";
+  };
+  const answerAssistant = (question: string) => {
+    if (!data) return;
+    const q = question.toLowerCase();
+    const top = data.categories[0];
+    let answer = "";
+    if (/эконом|сэконом|сократ|сберечь/.test(q)) answer = top ? "Самая затратная категория: «" + top.name + "», " + formatAmount(top.amount, currency) + " (" + (categoryShares[0] || 0).toFixed(1).replace(".", ",") + "% расходов). Начни с проверки повторяющихся необязательных покупок и установи реалистичный лимит на следующий месяц." : "Пока недостаточно расходов для анализа категорий. Продолжай учитывать операции, и мы найдём закономерности.";
+    else if (/накоп|подушк/.test(q)) answer = "Твой результат за период: " + formatAmount(data.net, currency) + ". Финансовую подушку удобно измерять в месяцах обязательных расходов. Начни с резерва на один месяц, затем постепенно увеличивай его до 3–6 месяцев базовых трат.";
+    else if (/бюджет|лимит/.test(q)) answer = budgets.length ? "У тебя настроено бюджетов: " + budgets.length + ". Следи за прогрессом лимитов каждую неделю и пересматривай их, если реальные расходы систематически отличаются от плана." : "Начни с лимитов для двух-трёх самых крупных категорий. Не распределяй весь доход до копейки: оставь резерв на непредвиденные расходы.";
+    else if (/грамот|инфляц|процент/.test(q)) answer = "Три основы устойчивых финансов: регулярно учитывать операции, сначала формировать резерв, затем планировать крупные покупки. Сложный процент работает, когда доход остаётся вложенным и сам начинает приносить доход.";
+    else answer = "Доходы: " + formatAmount(data.income, currency) + ". Расходы: " + formatAmount(data.expense, currency) + ". Итог: " + formatAmount(data.net, currency) + ". " + (top ? "Главная категория расходов: " + top.name + "." : "") + " Можешь спросить, где сэкономить, как планировать бюджет или создать подушку.";
+    setChatMessages(old => [...old, {role:"user",text:question}, {role:"assistant",text:answer}]);
+    setChatInput("");
+  };
   const balanceLabels = useMemo(
     () =>
       data?.balanceTrend.map((item) => {
@@ -406,23 +434,34 @@ function Analytics() {
       )}
       {data && data.currency === currency && (
         <>
-          <div className="pure-grid three" style={{ marginTop: 16 }}>
+          <div className="analytics-period-caption"><CalendarDays size={14}/> {data.from} — {data.to} <span>·</span> сравнение с предыдущим равным периодом</div>
+          <div className="pure-grid four" style={{ marginTop: 16 }}>
             <Stat
               label="Доходы"
               value={formatAmount(data.income, currency)}
+              change={compareText(data.income, data.previousIncome)}
               tone="mint"
               icon={<ArrowDownLeft size={17} />}
             />
             <Stat
               label="Расходы"
               value={formatAmount(data.expense, currency)}
+              change={compareText(data.expense, data.previousExpense)}
               tone="violet"
               icon={<ArrowUpRight size={17} />}
             />
             <Stat
               label="Разница"
               value={formatAmount(data.net, currency)}
+              change={"Прошлый период: " + formatAmount(data.previousNet, currency)}
               icon={<Wallet size={17} />}
+            />
+            <Stat
+              label="Средний расход"
+              value={formatAmount(data.averageExpense, currency)}
+              change="На одну расходную операцию"
+              tone="orange"
+              icon={<TrendingDown size={17} />}
             />
           </div>
           <div className="pure-grid two" style={{ marginTop: 16 }}>
@@ -481,6 +520,24 @@ function Analytics() {
               )}
             </Panel>
           </div>
+          <div className="analytics-extra-grid" style={{ marginTop: 16 }}>
+            <Panel title="Финансовый пульс" subtitle="Ключевые показатели выбранного периода">
+              <div className="analytics-pulse-list">
+                <div><span><PiggyBank size={16}/> Доля сбережений</span><strong className={savingsRate >= 0 ? "positive" : "negative"}>{savingsRate.toFixed(1).replace(".", ",")}%</strong><small>{savingsRate >= 20 ? "Хороший темп накоплений" : savingsRate > 0 ? "Есть потенциал увеличить резерв" : "Расходы съедают доходы"}</small></div>
+                <div><span><TrendingUp size={16}/> Изменение расходов</span><strong>{compareText(data.expense, data.previousExpense)}</strong><small>К предыдущему равному периоду</small></div>
+                <div><span><Target size={16}/> Расходных операций</span><strong>{data.categories.reduce((sum, item) => sum + item.count, 0)}</strong><small>По всем категориям</small></div>
+                <div><span><Wallet size={16}/> Средний расход</span><strong>{formatAmount(data.averageExpense, currency)}</strong><small>На одну расходную операцию</small></div>
+              </div>
+            </Panel>
+            <Panel title="Крупнейшие расходы" subtitle="Пять самых крупных операций периода">
+              {data.largest?.length ? <div className="analytics-largest-list">{data.largest.map((item, index) => <div key={index}><span className="analytics-rank">{String(index+1).padStart(2,"0")}</span><div><strong>{item.title || "Расход"}</strong><small>{item.date}</small></div><b>{formatAmount(item.amount,currency)}</b></div>)}</div> : <div className="empty-note">Крупных расходов за период нет.</div>}
+            </Panel>
+          </div>
+          <div className="analytics-table-panel" style={{ marginTop: 16 }}>
+            <Panel title="Подробная структура расходов" subtitle="Сумма, количество операций и доля каждой категории">
+              {data.categories.length ? <div className="analytics-table-wrap"><table className="analytics-table"><thead><tr><th>Категория</th><th>Операций</th><th>Сумма</th><th>Доля</th></tr></thead><tbody>{data.categories.map((item,index)=><tr key={item.name}><td><span className="analytics-table-category"><i style={{background:palette[index%palette.length]}}/>{item.name}</span></td><td>{item.count}</td><td className="amount-cell">{formatAmount(item.amount,currency)}</td><td><div className="analytics-share-cell"><span>{categoryShares[index].toFixed(1).replace(".",",")}%</span><i><b style={{width:categoryShares[index]+"%",background:palette[index%palette.length]}}/></i></div></td></tr>)}</tbody><tfoot><tr><td>Всего</td><td>{data.categories.reduce((sum,item)=>sum+item.count,0)}</td><td>{formatAmount(data.expense,currency)}</td><td>100%</td></tr></tfoot></table></div> : <div className="empty-note">Нет данных для таблицы.</div>}
+            </Panel>
+          </div>
           <div style={{ marginTop: 16 }}>
             <Panel
               title="Динамика общего баланса"
@@ -495,8 +552,18 @@ function Analytics() {
               )}
             </Panel>
           </div>
+          {data.insights?.length > 0 && <Panel title="Выводы по периоду" subtitle="Автоматические наблюдения по данным учёта"><div className="analytics-observations">{data.insights.map((item,index)=><div key={index}><span><Lightbulb size={16}/></span>{item}</div>)}{data.categories[0] && <div><span><Target size={16}/></span>На категорию «{data.categories[0].name}» приходится {categoryShares[0].toFixed(1).replace(".",",")}% расходов. Это первая точка для анализа бюджета.</div>}</div></Panel>}
         </>
       )}
+      <button className={"fluxora-ai-launcher" + (assistantOpen ? " is-open" : "")} onClick={() => setAssistantOpen(value => !value)} aria-label="Открыть финансового помощника"><span className="ai-orbit"><Sparkles size={20}/></span><span className="ai-launcher-copy"><strong>Fluxora AI</strong><small>Финансовый помощник</small></span>{assistantOpen ? <X size={17}/> : <MessageCircle size={18}/>}</button>
+      {assistantOpen && <section className="fluxora-ai-window" aria-label="Диалог с финансовым помощником">
+        <header className="fluxora-ai-header"><div className="ai-avatar"><Bot size={21}/><i/></div><div><strong>Fluxora AI</strong><small><span/> Помощник по личным финансам</small></div><button onClick={()=>setAssistantOpen(false)} aria-label="Закрыть"><X size={18}/></button></header>
+        <div className="fluxora-ai-context"><Sparkles size={14}/> Подсказки по выбранному периоду и валюте</div>
+        <div className="fluxora-ai-messages">{chatMessages.map((message,index)=><div key={index} className={"fluxora-ai-message "+message.role}><span>{message.role==="assistant"?<Bot size={14}/>:"Вы"}</span><p>{message.text}</p></div>)}</div>
+        <div className="fluxora-ai-prompts"><span>Быстрые вопросы</span><div>{["Где можно сэкономить?","Как создать подушку?","Объясни финансовую грамотность"].map(q=><button key={q} onClick={()=>answerAssistant(q)}>{q}</button>)}</div></div>
+        <form className="fluxora-ai-input" onSubmit={event=>{event.preventDefault();if(chatInput.trim())answerAssistant(chatInput.trim());}}><input value={chatInput} onChange={event=>setChatInput(event.target.value)} placeholder="Спроси о своих финансах…" aria-label="Сообщение помощнику"/><button type="submit" disabled={!chatInput.trim()} aria-label="Отправить"><Send size={17}/></button></form>
+        <div className="fluxora-ai-disclaimer">Подсказки носят информационный характер и не являются индивидуальной инвестиционной рекомендацией.</div>
+      </section>}
     </div>
   );
 }
