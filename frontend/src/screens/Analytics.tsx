@@ -124,6 +124,7 @@ function Analytics() {
   const [budgetAmount, setBudgetAmount] = useState("");
   const [budgetError, setBudgetError] = useState("");
   const [budgetBusy, setBudgetBusy] = useState(false);
+  const [categoryPage, setCategoryPage] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -231,6 +232,11 @@ function Analytics() {
         ) / 100,
     );
   }, [data, totalExpenses]);
+  const categoryPageSize = 5;
+  const categoryPageCount = Math.max(1, Math.ceil((data?.categories.length ?? 0) / categoryPageSize));
+  const visibleCategories = data?.categories.slice(categoryPage * categoryPageSize, (categoryPage + 1) * categoryPageSize) ?? [];
+  useEffect(() => { setCategoryPage(0); }, [period, currency, from, to]);
+  useEffect(() => { if (categoryPage >= categoryPageCount) setCategoryPage(Math.max(0, categoryPageCount - 1)); }, [categoryPage, categoryPageCount]);
   const balanceValues = useMemo(
     () => data?.balanceTrend.map((item) => Number(item.balance)) ?? [],
     [data],
@@ -387,48 +393,42 @@ function Analytics() {
                 </div>
               )}
             </Panel>
-            <Panel
-              title="Структура расходов"
-              subtitle="На что уходит бюджет"
-              className="analytics-chart-panel"
-            >
-              {data.categories.length ? (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-around",
-                    gap: 14,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <Donut
-                    segments={categoryShares}
-                    center="100%"
-                    caption="расходов"
-                  />
-                  <div className="chart-legend">
-                    {data.categories.map((item, index) => (
-                      <div className="legend-row" key={item.name}>
-                        <i
-                          className="legend-dot"
-                          style={{
-                            background: palette[index % palette.length],
-                          }}
-                        />
-                        <span>{item.name}</span>
-                        <strong>
-                          {categoryShares[index].toFixed(1).replace(".", ",")}%
-                        </strong>
-                      </div>
-                    ))}
+            <Panel title="Структура расходов" subtitle="Распределение бюджета по категориям" className="analytics-chart-panel analytics-structure-panel">
+              {data.categories.length ? <div className="expense-structure">
+                <div className="expense-structure-summary">
+                  <div><span>Всего расходов</span><strong>{formatAmount(data.expense, currency)}</strong></div>
+                  <span className="expense-structure-count">{data.categories.length} категорий</span>
+                </div>
+                <div className="expense-structure-content">
+                  <div className="expense-structure-donut">
+                    <Donut segments={categoryShares} center="100%" caption="расходов" />
+                    <span className="expense-structure-donut-caption">по категориям</span>
+                  </div>
+                  <div className="expense-structure-list" aria-live="polite">
+                    {visibleCategories.map((item, localIndex) => {
+                      const index = categoryPage * categoryPageSize + localIndex;
+                      const share = categoryShares[index] ?? 0;
+                      const color = palette[index % palette.length];
+                      return <div className="expense-structure-item" key={item.name}>
+                        <div className="expense-structure-item-top">
+                          <span className="expense-structure-name"><i style={{ background: color }} />{item.name}</span>
+                          <strong>{share.toFixed(1).replace(".", ",")}%</strong>
+                        </div>
+                        <div className="expense-structure-track"><i style={{ width: Math.max(share, 0.6) + "%", background: color }} /></div>
+                        <div className="expense-structure-meta"><span>{formatAmount(item.amount, currency)}</span><span>{item.count} оп.</span></div>
+                      </div>;
+                    })}
                   </div>
                 </div>
-              ) : (
-                <div className="empty-note">
-                  Нет расходов по категориям за выбранный период.
+                <div className="expense-structure-footer">
+                  <span>Категории {categoryPage * categoryPageSize + 1}–{Math.min((categoryPage + 1) * categoryPageSize, data.categories.length)} из {data.categories.length}</span>
+                  <div className="expense-structure-pagination">
+                    <button type="button" aria-label="Предыдущие категории" disabled={categoryPage === 0} onClick={() => setCategoryPage(page => Math.max(0, page - 1))}><ChevronLeft size={16}/></button>
+                    <strong>{categoryPage + 1} / {categoryPageCount}</strong>
+                    <button type="button" aria-label="Следующие категории" disabled={categoryPage + 1 >= categoryPageCount} onClick={() => setCategoryPage(page => Math.min(categoryPageCount - 1, page + 1))}><ChevronRight size={16}/></button>
+                  </div>
                 </div>
-              )}
+              </div> : <div className="empty-note">Нет расходов по категориям за выбранный период.</div>}
             </Panel>
           </div>
           <div className="analytics-extra-grid analytics-detail-grid" style={{ marginTop: 18 }}>

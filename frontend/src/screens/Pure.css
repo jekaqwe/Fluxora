@@ -2761,3 +2761,36 @@
 .analytics-expense-detail-close:hover{background:#e05252;color:#fff;border-color:#e05252}
 :root[data-theme="dark"] .analytics-expense-detail-close{background:rgba(255,102,102,.14);color:#ff7777;border-color:rgba(255,102,102,.3)}
 :root[data-theme="dark"] .analytics-expense-detail-close:hover{background:#e05252;color:#fff}
+
+
+/* Expense structure: fixed-height, paginated category explorer */
+.analytics-structure-panel{height:340px;min-height:340px;max-height:340px;overflow:hidden}
+.expense-structure{height:258px;display:flex;flex-direction:column;min-width:0}
+.expense-structure-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-2px 0 12px}
+.expense-structure-summary>div{display:flex;flex-direction:column;gap:3px}
+.expense-structure-summary span{color:var(--text-secondary,#8797b0);font-size:10px}
+.expense-structure-summary strong{color:var(--text-primary,#243b60);font-size:17px;font-weight:800;letter-spacing:-.3px}
+.expense-structure-count{padding:5px 9px;border:1px solid var(--border,rgba(135,157,190,.18));border-radius:20px;white-space:nowrap}
+.expense-structure-content{display:grid;grid-template-columns:minmax(135px,.82fr) minmax(0,1.35fr);gap:18px;align-items:center;flex:1;min-height:0}
+.expense-structure-donut{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+.expense-structure-donut .donut-wrap,.expense-structure-donut .donut-wrap svg{width:156px;height:156px;flex:none}
+.expense-structure-donut .donut-center strong{font-size:21px}
+.expense-structure-donut-caption{color:var(--text-secondary,#8797b0);font-size:9px;margin-top:-4px}
+.expense-structure-list{display:grid;grid-template-rows:repeat(5,minmax(0,1fr));gap:5px;min-width:0;height:100%;overflow:hidden}
+.expense-structure-item{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:3px 0}
+.expense-structure-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.expense-structure-name{display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-primary,#526784);font-size:10px;font-weight:650}
+.expense-structure-name i{width:8px;height:8px;border-radius:3px;flex:0 0 8px}
+.expense-structure-item-top strong{flex:none;color:var(--text-primary,#31496e);font-size:10px;font-variant-numeric:tabular-nums}
+.expense-structure-track{height:4px;border-radius:10px;background:rgba(130,150,180,.13);overflow:hidden}
+.expense-structure-track i{display:block;height:100%;border-radius:10px;min-width:2px}
+.expense-structure-meta{display:flex;justify-content:space-between;gap:8px;color:var(--text-secondary,#91a0b7);font-size:9px}
+.expense-structure-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;margin-top:7px;border-top:1px solid var(--border,rgba(135,157,190,.15));color:var(--text-secondary,#8797b0);font-size:9px}
+.expense-structure-pagination{display:flex;align-items:center;gap:8px}
+.expense-structure-pagination strong{color:var(--text-primary,#526784);font-size:10px;font-variant-numeric:tabular-nums}
+.expense-structure-pagination button{width:25px;height:25px;display:grid;place-items:center;border:1px solid var(--border,rgba(135,157,190,.2));border-radius:8px;color:var(--text-primary,#526784);background:var(--surface,#fff);cursor:pointer}
+.expense-structure-pagination button:disabled{opacity:.3;cursor:default}
+:root[data-theme="dark"] .expense-structure-summary strong,:root[data-theme="dark"] .expense-structure-item-top strong,:root[data-theme="dark"] .expense-structure-pagination strong{color:#e4edff}
+:root[data-theme="dark"] .expense-structure-name{color:#bdcbe0}
+:root[data-theme="dark"] .expense-structure-track{background:rgba(180,200,230,.12)}
+@media(max-width:760px){.analytics-structure-panel{height:auto;min-height:340px;max-height:none}.expense-structure{height:258px}.expense-structure-content{grid-template-columns:112px minmax(0,1fr);gap:10px}.expense-structure-donut .donut-wrap,.expense-structure-donut .donut-wrap svg{width:108px;height:108px}.expense-structure-donut .donut-center strong{font-size:17px}.expense-structure-name{font-size:9px}.expense-structure-meta{font-size:8px}}
