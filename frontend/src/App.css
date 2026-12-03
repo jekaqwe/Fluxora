@@ -560,3 +560,9 @@ button {
 :root[data-theme=dark] .mobile-nav-unread { border-color: #101a2b; }
 :root[data-theme=dark] .app-sidebar { background: rgba(17,28,46,.97); border-right-color: #293953; }
 :root[data-theme=dark] .sidebar-backdrop { background: rgba(0,0,0,.62); }
+@media (max-width: 760px) {
+  .app-sidebar, .app-sidebar--expanded { z-index: 75; }
+  .sidebar-backdrop { z-index: 70; }
+  .mobile-header { padding-top: max(8px, env(safe-area-inset-top)); }
+  html { scroll-padding-top: 74px; scroll-padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
