@@ -4,6 +4,16 @@ import { Bot, MessageCircle, Send, Sparkles, X, LoaderCircle } from "lucide-reac
 
 type Message = { role: "assistant" | "user"; text: string };
 
+async function readAIResponse(response: Response): Promise<any> {
+ const raw = await response.text();
+ let data: any = null;
+ try { data = raw ? JSON.parse(raw) : null; }
+ catch { throw new Error(response.ok ? "Сервер вернул некорректный ответ. Попробуй ещё раз." : `Ошибка сервера (HTTP ${response.status}).`); }
+ if (!response.ok) throw new Error(data?.error || `Ошибка сервера (HTTP ${response.status}).`);
+ if (!data || typeof data !== "object") throw new Error("Сервер вернул пустой ответ. Попробуй ещё раз.");
+ return data;
+}
+
 export default function FluxoraAI() {
  const [open,setOpen]=useState(false);
  const [input,setInput]=useState("");
@@ -16,7 +26,7 @@ export default function FluxoraAI() {
   if(!open||loaded)return;
   let active=true;
   fetch("/api/ai/chat",{method:"GET",credentials:"include",headers:{Accept:"application/json"}})
-   .then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error||"Не удалось загрузить историю");return data;})
+   .then(async r=>{const data=await readAIResponse(r);return data;})
    .then(data=>{if(active&&Array.isArray(data.messages)&&data.messages.length)setMessages(data.messages.map((m:any)=>({role:m.role,text:m.content})));})
    .catch(e=>{if(active)setError(e.message||"Не удалось загрузить историю");})
    .finally(()=>{if(active)setLoaded(true);});
@@ -28,8 +38,8 @@ export default function FluxoraAI() {
   setInput("");setError("");setMessages(old=>[...old,{role:"user",text}]);setPending(true);
   try{
    const response=await fetch("/api/ai/chat",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({message:text})});
-   const data=await response.json();
-   if(!response.ok)throw new Error(data.error||"Не удалось получить ответ");
+   const data=await readAIResponse(response);
+
    setMessages(old=>[...old,{role:"assistant",text:data.answer}]);
   }catch(e){setError(e instanceof Error?e.message:"Не удалось связаться с Fluxora AI");}
   finally{setPending(false);}
