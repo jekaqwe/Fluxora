@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -40,5 +41,30 @@ func TestRequestClientIPFallsBackToRemoteAddress(t *testing.T) {
 
 	if got := requestClientIP(r); got != "192.0.2.44" {
 		t.Fatalf("requestClientIP() = %q, want remote IP", got)
+	}
+}
+
+func TestAPIRequestGuardLimitsLoginAttempts(t *testing.T) {
+	handler := apiRequestGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for i := 0; i < 10; i++ {
+		r := httptest.NewRequest("POST", "/api/login", nil)
+		r.Header.Set("X-Forwarded-For", "203.0.113.77")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("request %d returned %d, want %d", i+1, w.Code, http.StatusNoContent)
+		}
+	}
+	r := httptest.NewRequest("POST", "/api/login", nil)
+	r.Header.Set("X-Forwarded-For", "203.0.113.77")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("11th login request returned %d, want %d", w.Code, http.StatusTooManyRequests)
+	}
+	if w.Header().Get("Retry-After") == "" {
+		t.Fatal("rate-limit response should include Retry-After")
 	}
 }
