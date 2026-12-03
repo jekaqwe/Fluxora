@@ -247,12 +247,21 @@ function Analytics() {
   );
 
   return (
-    <div className="pure-page" style={{ padding: 16 }}>
-      <PageHeading
-        title="Аналитика"
-        subtitle={`Операции и балансы в ${currency}. Разные валюты не суммируются.`}
-      />
-      <div className="filter-pills" style={{ marginBottom: 10 }}>
+    <div className="pure-page analytics-page">
+      <div className="analytics-heading">
+        <div>
+          <div className="analytics-eyebrow"><span /> ФИНАНСОВАЯ КАРТИНА</div>
+          <PageHeading
+            title="Аналитика"
+            subtitle={`Контролируйте денежный поток, расходы и динамику капитала в ${currency}. Валюты анализируются отдельно.`}
+          />
+        </div>
+        <div className="analytics-heading-mark"><TrendingUp size={23} /><span>Ваши финансы<br/>под контролем</span></div>
+      </div>
+      <div className="analytics-toolbar">
+        <div className="analytics-filter-group">
+          <span className="analytics-filter-label">ВАЛЮТА</span>
+          <div className="filter-pills analytics-currency-pills">
         {(["RUB", "USD", "EUR", "CNY"] as const).map((code) => (
           <button
             key={code}
@@ -261,9 +270,12 @@ function Analytics() {
           >
             {code}
           </button>
-        ))}
-      </div>
-      <div className="filter-pills" style={{ marginBottom: 16 }}>
+          ))}
+          </div>
+        </div>
+        <div className="analytics-filter-group">
+          <span className="analytics-filter-label">ПЕРИОД</span>
+          <div className="filter-pills analytics-period-pills">
         {(
           [
             ["week", "Неделя"],
@@ -279,10 +291,12 @@ function Analytics() {
           >
             {label}
           </button>
-        ))}
+          ))}
+          </div>
+        </div>
       </div>
       {period === "custom" && (
-        <div className="form-row" style={{ marginBottom: 16 }}>
+        <div className="form-row analytics-custom-range" style={{ marginBottom: 16 }}>
           <label className="form-label">
             С даты
             <input
@@ -311,10 +325,151 @@ function Analytics() {
           {error}
         </p>
       )}
+      {data && data.currency === currency && (
+        <>
+          <div className="analytics-period-caption"><CalendarDays size={14}/> {data.from} — {data.to} <span>·</span> сравнение с предыдущим равным периодом</div>
+          <div className="analytics-overview-banner">
+            <div className="analytics-overview-copy">
+              <span>ИТОГ ЗА ПЕРИОД</span>
+              <strong className={Number(data.net) >= 0 ? "positive" : "negative"}>{formatAmount(data.net, currency)}</strong>
+              <small>{Number(data.net) >= 0 ? "Доходы превышают расходы" : "Расходы превышают доходы"}</small>
+            </div>
+            <div className="analytics-overview-divider" />
+            <div className="analytics-overview-metric">
+              <span>Доля сбережений</span>
+              <strong className={savingsRate >= 0 ? "positive" : "negative"}>{savingsRate.toFixed(1).replace(".", ",")}%</strong>
+              <small>{savingsRate >= 20 ? "Уверенный темп накоплений" : savingsRate > 0 ? "Есть пространство для роста" : "Стоит пересмотреть расходы"}</small>
+            </div>
+            <div className="analytics-overview-icon"><Wallet size={24}/></div>
+          </div>
+          <div className="pure-grid four analytics-kpi-grid" style={{ marginTop: 14 }}>
+            <Stat
+              label="Доходы"
+              value={formatAmount(data.income, currency)}
+              change={compareText(data.income, data.previousIncome)}
+              tone="mint"
+              icon={<ArrowDownLeft size={17} />}
+            />
+            <Stat
+              label="Расходы"
+              value={formatAmount(data.expense, currency)}
+              change={compareText(data.expense, data.previousExpense)}
+              tone="violet"
+              icon={<ArrowUpRight size={17} />}
+            />
+            <Stat
+              label="Разница"
+              value={formatAmount(data.net, currency)}
+              change={"Прошлый период: " + formatAmount(data.previousNet, currency)}
+              icon={<Wallet size={17} />}
+            />
+            <Stat
+              label="Средний расход"
+              value={formatAmount(data.averageExpense, currency)}
+              change="На одну расходную операцию"
+              tone="orange"
+              icon={<TrendingDown size={17} />}
+            />
+          </div>
+          <div className="pure-grid two analytics-chart-grid" style={{ marginTop: 18 }}>
+            <Panel
+              title="Динамика расходов"
+              subtitle="Как менялись ежедневные траты"
+              className="analytics-chart-panel"
+            >
+              {data.trend.length ? (
+                <LineChart values={trendValues} labels={trendLabels} />
+              ) : (
+                <div className="empty-note">
+                  За этот период операций пока нет.
+                </div>
+              )}
+            </Panel>
+            <Panel
+              title="Структура расходов"
+              subtitle="На что уходит бюджет"
+              className="analytics-chart-panel"
+            >
+              {data.categories.length ? (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-around",
+                    gap: 14,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <Donut
+                    segments={categoryShares}
+                    center="100%"
+                    caption="расходов"
+                  />
+                  <div className="chart-legend">
+                    {data.categories.map((item, index) => (
+                      <div className="legend-row" key={item.name}>
+                        <i
+                          className="legend-dot"
+                          style={{
+                            background: palette[index % palette.length],
+                          }}
+                        />
+                        <span>{item.name}</span>
+                        <strong>
+                          {categoryShares[index].toFixed(1).replace(".", ",")}%
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="empty-note">
+                  Нет расходов по категориям за выбранный период.
+                </div>
+              )}
+            </Panel>
+          </div>
+          <div className="analytics-extra-grid analytics-detail-grid" style={{ marginTop: 18 }}>
+            <Panel title="Финансовый пульс" subtitle="Ключевые показатели выбранного периода" className="analytics-detail-panel">
+              <div className="analytics-pulse-list">
+                <div><span><PiggyBank size={16}/> Доля сбережений</span><strong className={savingsRate >= 0 ? "positive" : "negative"}>{savingsRate.toFixed(1).replace(".", ",")}%</strong><small>{savingsRate >= 20 ? "Хороший темп накоплений" : savingsRate > 0 ? "Есть потенциал увеличить резерв" : "Расходы съедают доходы"}</small></div>
+                <div><span><TrendingUp size={16}/> Изменение расходов</span><strong>{compareText(data.expense, data.previousExpense)}</strong><small>К предыдущему равному периоду</small></div>
+                <div><span><Target size={16}/> Расходных операций</span><strong>{data.categories.reduce((sum, item) => sum + item.count, 0)}</strong><small>По всем категориям</small></div>
+                <div><span><Wallet size={16}/> Средний расход</span><strong>{formatAmount(data.averageExpense, currency)}</strong><small>На одну расходную операцию</small></div>
+              </div>
+            </Panel>
+            <Panel title="Крупнейшие расходы" subtitle="Пять самых крупных операций периода" className="analytics-detail-panel">
+              {data.largest?.length ? <div className="analytics-largest-list">{data.largest.map((item, index) => <div key={index}><span className="analytics-rank">{String(index+1).padStart(2,"0")}</span><div><strong>{item.title || "Расход"}</strong><small>{item.date}</small></div><b>{formatAmount(item.amount,currency)}</b></div>)}</div> : <div className="empty-note">Крупных расходов за период нет.</div>}
+            </Panel>
+          </div>
+          <div className="analytics-table-panel" style={{ marginTop: 16 }}>
+            <Panel title="Подробная структура расходов" subtitle="Сумма, количество операций и доля каждой категории" className="analytics-table-panel-inner">
+              {data.categories.length ? <div className="analytics-table-wrap"><table className="analytics-table"><thead><tr><th>Категория</th><th>Операций</th><th>Сумма</th><th>Доля</th></tr></thead><tbody>{data.categories.map((item,index)=><tr key={item.name}><td><span className="analytics-table-category"><i style={{background:palette[index%palette.length]}}/>{item.name}</span></td><td>{item.count}</td><td className="amount-cell">{formatAmount(item.amount,currency)}</td><td><div className="analytics-share-cell"><span>{categoryShares[index].toFixed(1).replace(".",",")}%</span><i><b style={{width:categoryShares[index]+"%",background:palette[index%palette.length]}}/></i></div></td></tr>)}</tbody><tfoot><tr><td>Всего</td><td>{data.categories.reduce((sum,item)=>sum+item.count,0)}</td><td>{formatAmount(data.expense,currency)}</td><td>100%</td></tr></tfoot></table></div> : <div className="empty-note">Нет данных для таблицы.</div>}
+            </Panel>
+          </div>
+          <div style={{ marginTop: 16 }}>
+            <Panel
+              title="Динамика общего баланса"
+              subtitle="Изменение совокупного баланса личных счетов без внутренних переводов"
+              className="analytics-balance-panel"
+            >
+              {balanceValues.length ? (
+                <LineChart values={balanceValues} labels={balanceLabels} />
+              ) : (
+                <div className="empty-note">
+                  Нет данных для динамики баланса.
+                </div>
+              )}
+            </Panel>
+          </div>
+          {data.insights?.length > 0 && <Panel title="Выводы по периоду" subtitle="Автоматические наблюдения по данным учёта" className="analytics-insights-panel"><div className="analytics-observations">{data.insights.map((item,index)=><div key={index}><span><Lightbulb size={16}/></span>{item}</div>)}{data.categories[0] && <div><span><Target size={16}/></span>На категорию «{data.categories[0].name}» приходится {categoryShares[0].toFixed(1).replace(".",",")}% расходов. Это первая точка для анализа бюджета.</div>}</div></Panel>}
+        </>
+      )}
       {currency === "RUB" && (
       <Panel
         title="Бюджеты категорий"
-        subtitle="Лимиты и суммы в рублях"
+        subtitle="Месячные лимиты и контроль расходов"
+        className="analytics-budget-panel"
       >
         <div className="pure-grid three" style={{ marginBottom: 14 }}>
           <label className="form-label">
@@ -416,129 +571,7 @@ function Analytics() {
         )}
       </Panel>
       )}
-      {data && data.currency === currency && (
-        <>
-          <div className="analytics-period-caption"><CalendarDays size={14}/> {data.from} — {data.to} <span>·</span> сравнение с предыдущим равным периодом</div>
-          <div className="pure-grid four" style={{ marginTop: 16 }}>
-            <Stat
-              label="Доходы"
-              value={formatAmount(data.income, currency)}
-              change={compareText(data.income, data.previousIncome)}
-              tone="mint"
-              icon={<ArrowDownLeft size={17} />}
-            />
-            <Stat
-              label="Расходы"
-              value={formatAmount(data.expense, currency)}
-              change={compareText(data.expense, data.previousExpense)}
-              tone="violet"
-              icon={<ArrowUpRight size={17} />}
-            />
-            <Stat
-              label="Разница"
-              value={formatAmount(data.net, currency)}
-              change={"Прошлый период: " + formatAmount(data.previousNet, currency)}
-              icon={<Wallet size={17} />}
-            />
-            <Stat
-              label="Средний расход"
-              value={formatAmount(data.averageExpense, currency)}
-              change="На одну расходную операцию"
-              tone="orange"
-              icon={<TrendingDown size={17} />}
-            />
-          </div>
-          <div className="pure-grid two" style={{ marginTop: 16 }}>
-            <Panel
-              title="Динамика расходов"
-              subtitle={`Период: ${data.from} – ${data.to}`}
-            >
-              {data.trend.length ? (
-                <LineChart values={trendValues} labels={trendLabels} />
-              ) : (
-                <div className="empty-note">
-                  За этот период операций пока нет.
-                </div>
-              )}
-            </Panel>
-            <Panel
-              title="Структура расходов"
-              subtitle="Распределение по категориям"
-            >
-              {data.categories.length ? (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-around",
-                    gap: 14,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <Donut
-                    segments={categoryShares}
-                    center="100%"
-                    caption="расходов"
-                  />
-                  <div className="chart-legend">
-                    {data.categories.map((item, index) => (
-                      <div className="legend-row" key={item.name}>
-                        <i
-                          className="legend-dot"
-                          style={{
-                            background: palette[index % palette.length],
-                          }}
-                        />
-                        <span>{item.name}</span>
-                        <strong>
-                          {categoryShares[index].toFixed(1).replace(".", ",")}%
-                        </strong>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="empty-note">
-                  Нет расходов по категориям за выбранный период.
-                </div>
-              )}
-            </Panel>
-          </div>
-          <div className="analytics-extra-grid" style={{ marginTop: 16 }}>
-            <Panel title="Финансовый пульс" subtitle="Ключевые показатели выбранного периода">
-              <div className="analytics-pulse-list">
-                <div><span><PiggyBank size={16}/> Доля сбережений</span><strong className={savingsRate >= 0 ? "positive" : "negative"}>{savingsRate.toFixed(1).replace(".", ",")}%</strong><small>{savingsRate >= 20 ? "Хороший темп накоплений" : savingsRate > 0 ? "Есть потенциал увеличить резерв" : "Расходы съедают доходы"}</small></div>
-                <div><span><TrendingUp size={16}/> Изменение расходов</span><strong>{compareText(data.expense, data.previousExpense)}</strong><small>К предыдущему равному периоду</small></div>
-                <div><span><Target size={16}/> Расходных операций</span><strong>{data.categories.reduce((sum, item) => sum + item.count, 0)}</strong><small>По всем категориям</small></div>
-                <div><span><Wallet size={16}/> Средний расход</span><strong>{formatAmount(data.averageExpense, currency)}</strong><small>На одну расходную операцию</small></div>
-              </div>
-            </Panel>
-            <Panel title="Крупнейшие расходы" subtitle="Пять самых крупных операций периода">
-              {data.largest?.length ? <div className="analytics-largest-list">{data.largest.map((item, index) => <div key={index}><span className="analytics-rank">{String(index+1).padStart(2,"0")}</span><div><strong>{item.title || "Расход"}</strong><small>{item.date}</small></div><b>{formatAmount(item.amount,currency)}</b></div>)}</div> : <div className="empty-note">Крупных расходов за период нет.</div>}
-            </Panel>
-          </div>
-          <div className="analytics-table-panel" style={{ marginTop: 16 }}>
-            <Panel title="Подробная структура расходов" subtitle="Сумма, количество операций и доля каждой категории">
-              {data.categories.length ? <div className="analytics-table-wrap"><table className="analytics-table"><thead><tr><th>Категория</th><th>Операций</th><th>Сумма</th><th>Доля</th></tr></thead><tbody>{data.categories.map((item,index)=><tr key={item.name}><td><span className="analytics-table-category"><i style={{background:palette[index%palette.length]}}/>{item.name}</span></td><td>{item.count}</td><td className="amount-cell">{formatAmount(item.amount,currency)}</td><td><div className="analytics-share-cell"><span>{categoryShares[index].toFixed(1).replace(".",",")}%</span><i><b style={{width:categoryShares[index]+"%",background:palette[index%palette.length]}}/></i></div></td></tr>)}</tbody><tfoot><tr><td>Всего</td><td>{data.categories.reduce((sum,item)=>sum+item.count,0)}</td><td>{formatAmount(data.expense,currency)}</td><td>100%</td></tr></tfoot></table></div> : <div className="empty-note">Нет данных для таблицы.</div>}
-            </Panel>
-          </div>
-          <div style={{ marginTop: 16 }}>
-            <Panel
-              title="Динамика общего баланса"
-              subtitle="Баланс личных счетов с учётом доходов и расходов, без внутренних переводов"
-            >
-              {balanceValues.length ? (
-                <LineChart values={balanceValues} labels={balanceLabels} />
-              ) : (
-                <div className="empty-note">
-                  Нет данных для динамики баланса.
-                </div>
-              )}
-            </Panel>
-          </div>
-          {data.insights?.length > 0 && <Panel title="Выводы по периоду" subtitle="Автоматические наблюдения по данным учёта"><div className="analytics-observations">{data.insights.map((item,index)=><div key={index}><span><Lightbulb size={16}/></span>{item}</div>)}{data.categories[0] && <div><span><Target size={16}/></span>На категорию «{data.categories[0].name}» приходится {categoryShares[0].toFixed(1).replace(".",",")}% расходов. Это первая точка для анализа бюджета.</div>}</div></Panel>}
-        </>
-      )}
+
     </div>
   );
 }
