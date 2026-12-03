@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { UserRound, MessageCircle, Send, Sparkles, X, LoaderCircle } from "lucide-react";
+import { UserRound, MessageCircle, Send, Sparkles, X } from "lucide-react";
 
 type Message = { role: "assistant" | "user"; text: string };
 
@@ -21,6 +21,14 @@ export default function FluxoraAI() {
  const [pending,setPending]=useState(false);
  const [loaded,setLoaded]=useState(false);
  const [error,setError]=useState("");
+ const messagesRef=useRef<HTMLDivElement>(null);
+
+ useEffect(()=>{
+  if(!open)return;
+  const container=messagesRef.current;
+  if(!container)return;
+  container.scrollTo({top:container.scrollHeight,behavior:"smooth"});
+ },[open,messages,pending]);
 
  useEffect(()=>{
   if(!open||loaded)return;
@@ -48,7 +56,7 @@ export default function FluxoraAI() {
  return <><button className={"fluxora-ai-launcher"+(open?" is-open":"")} onClick={()=>setOpen(v=>!v)} aria-label="Открыть Флюкс"><span className="ai-orbit"><Sparkles size={20}/></span><span className="ai-launcher-copy"><strong>Флюкс</strong><small>Финансовая помощница Fluxora</small></span>{open?<X size={17}/>:<MessageCircle size={18}/>}</button>
  {open&&<section className="fluxora-ai-window" aria-label="Диалог с финансовым помощником"><header className="fluxora-ai-header"><div className="ai-avatar"><UserRound size={21}/><i/></div><div><strong>Флюкс</strong><small><span/> Qwen 3.5 9B · финансовая помощница</small></div><button onClick={()=>setOpen(false)} aria-label="Закрыть"><X size={18}/></button></header>
  <div className="fluxora-ai-context"><Sparkles size={14}/> Флюкс анализирует твои финансы</div>
- <div className="fluxora-ai-messages">{messages.map((m,i)=><div key={i} className={"fluxora-ai-message "+m.role}><span>{m.role==="assistant"?<UserRound size={14}/>:"Вы"}</span><p>{m.text}</p></div>)}{pending&&<div className="fluxora-ai-message assistant"><span><UserRound size={14}/></span><p className="fluxora-ai-typing"><LoaderCircle size={14}/> Анализирую данные…</p></div>}</div>
+ <div className="fluxora-ai-messages" ref={messagesRef}>{messages.map((m,i)=><div key={i} className={"fluxora-ai-message "+m.role}><span>{m.role==="assistant"?<UserRound size={14}/>:"Вы"}</span><p>{m.text}</p></div>)}{pending&&<div className="fluxora-ai-message assistant"><span><UserRound size={14}/></span><p className="fluxora-ai-typing"><span>Анализирую данные</span><span className="fluxora-ai-typing-dots" aria-label="Флюкс думает"><i/><i/><i/></span></p></div>}</div>
  {error&&<div className="fluxora-ai-error" role="alert">{error}</div>}
  <div className="fluxora-ai-prompts"><span>Быстрые вопросы</span><div>{["Сколько я потратил в этом месяце?","Какие категории расходов самые большие?","Как изменились мои расходы?"].map(q=><button key={q} disabled={pending} onClick={()=>void send(q)}>{q}</button>)}</div></div>
  <form className="fluxora-ai-input" onSubmit={submit}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Спроси о своих финансах…" aria-label="Сообщение помощнику" disabled={pending}/><button type="submit" disabled={!input.trim()||pending} aria-label="Отправить"><Send size={17}/></button></form>
