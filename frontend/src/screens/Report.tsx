@@ -105,7 +105,7 @@ function Report() {
           .replace(`[Скриншот: ${oldName}]`, "");
       } else if (oldIndex > index) {
         const newName = `screenshot-${String(oldIndex).padStart(2, "0")}.png`;
-        nextDescription = nextDescription.replaceAll(oldName, newName);
+        nextDescription = nextDescription.split(oldName).join(newName);
       }
     });
     setDescription(nextDescription);
