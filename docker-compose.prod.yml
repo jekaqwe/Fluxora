@@ -21,6 +21,9 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://fluxora:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}@postgres:5432/fluxora?sslmode=disable
+      POLZA_API_KEY: ${POLZA_API_KEY:-}
+      POLZA_MODEL: ${POLZA_MODEL:-qwen/qwen3.5-9b}
+      POLZA_BASE_URL: ${POLZA_BASE_URL:-https://polza.ai/api/v1}
       COOKIE_SECURE: "true"
       S3_ENDPOINT: ${S3_ENDPOINT:-https://s3.regru.cloud}
       S3_BUCKET: ${S3_BUCKET:-fluxora.su}

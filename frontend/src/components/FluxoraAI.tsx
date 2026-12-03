@@ -1,25 +1,46 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Bot, MessageCircle, Send, Sparkles, X } from "lucide-react";
+import { Bot, MessageCircle, Send, Sparkles, X, LoaderCircle } from "lucide-react";
+
 type Message = { role: "assistant" | "user"; text: string };
+
 export default function FluxoraAI() {
- const [open,setOpen]=useState(false),[input,setInput]=useState("");
- const [messages,setMessages]=useState<Message[]>([{role:"assistant",text:"Привет! Я финансовый помощник Fluxora. Помогу разобраться в личных финансах, планировании бюджета, накоплениях и финансовой грамотности. Выбери тему или задай свой вопрос."}]);
- const answer=(question:string)=>{
-  const q=question.toLowerCase(); let response:string;
-  if(/эконом|сэконом|сократ|сберечь/.test(q)) response="Начни с анализа регулярных расходов: подписок, комиссий и повторяющихся покупок. Раздели траты на обязательные и необязательные, выбери одну категорию для оптимизации и установи комфортный недельный лимит. Не сокращай важные расходы на здоровье и безопасность.";
-  else if(/накоп|подушк|резерв/.test(q)) response="Финансовую подушку обычно формируют постепенно. Сначала поставь цель в размере одного месяца обязательных расходов, затем двигайся к резерву на 3–6 месяцев. Храни резерв в доступном и низкорисковом месте, отдельно от денег на повседневные покупки.";
-  else if(/бюджет|лимит|план/.test(q)) response="Попробуй простой цикл: запланируй обязательные расходы, определи сумму накоплений сразу после получения дохода, а оставшееся распредели на переменные категории. Проверяй план раз в неделю и корректируй лимиты по фактическим данным.";
-  else if(/грамот|инфляц|процент|сложн/.test(q)) response="Базовые навыки финансовой грамотности: вести учёт, понимать полную стоимость кредита, сравнивать эффективные ставки, учитывать инфляцию и иметь резерв. Сложный процент означает, что доход начинает приносить новый доход, если его не изымать.";
-  else response="Хорошая отправная точка: регулярно учитывать операции, сравнивать план с фактом и формировать резерв. Я могу подсказать принципы экономии, планирования бюджета, накоплений и финансовой грамотности. Для персонального анализа конкретных операций понадобится подключить серверную AI-модель и безопасную передачу агрегированных данных.";
-  setMessages(old=>[...old,{role:"user",text:question},{role:"assistant",text:response}]);setInput("");
+ const [open,setOpen]=useState(false);
+ const [input,setInput]=useState("");
+ const [messages,setMessages]=useState<Message[]>([{role:"assistant",text:"Привет! Я Fluxora AI. Теперь я могу анализировать твои финансовые данные, операции, счета, бюджеты, цели и долги. Задай вопрос о своих финансах."}]);
+ const [pending,setPending]=useState(false);
+ const [loaded,setLoaded]=useState(false);
+ const [error,setError]=useState("");
+
+ useEffect(()=>{
+  if(!open||loaded)return;
+  let active=true;
+  fetch("/api/ai/chat",{method:"GET",credentials:"include",headers:{Accept:"application/json"}})
+   .then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error||"Не удалось загрузить историю");return data;})
+   .then(data=>{if(active&&Array.isArray(data.messages)&&data.messages.length)setMessages(data.messages.map((m:any)=>({role:m.role,text:m.content})));})
+   .catch(e=>{if(active)setError(e.message||"Не удалось загрузить историю");})
+   .finally(()=>{if(active)setLoaded(true);});
+  return()=>{active=false;};
+ },[open,loaded]);
+
+ const send=async(question:string)=>{
+  const text=question.trim();if(!text||pending)return;
+  setInput("");setError("");setMessages(old=>[...old,{role:"user",text}]);setPending(true);
+  try{
+   const response=await fetch("/api/ai/chat",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({message:text})});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error||"Не удалось получить ответ");
+   setMessages(old=>[...old,{role:"assistant",text:data.answer}]);
+  }catch(e){setError(e instanceof Error?e.message:"Не удалось связаться с Fluxora AI");}
+  finally{setPending(false);}
  };
- const submit=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();if(input.trim())answer(input.trim());};
+ const submit=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();void send(input);};
  return <><button className={"fluxora-ai-launcher"+(open?" is-open":"")} onClick={()=>setOpen(v=>!v)} aria-label="Открыть финансового помощника"><span className="ai-orbit"><Sparkles size={20}/></span><span className="ai-launcher-copy"><strong>Fluxora AI</strong><small>Финансовый помощник</small></span>{open?<X size={17}/>:<MessageCircle size={18}/>}</button>
- {open&&<section className="fluxora-ai-window" aria-label="Диалог с финансовым помощником"><header className="fluxora-ai-header"><div className="ai-avatar"><Bot size={21}/><i/></div><div><strong>Fluxora AI</strong><small><span/> Помощник по личным финансам</small></div><button onClick={()=>setOpen(false)} aria-label="Закрыть"><X size={18}/></button></header>
- <div className="fluxora-ai-context"><Sparkles size={14}/> Помощь с бюджетом, накоплениями и финансовой грамотностью</div>
- <div className="fluxora-ai-messages">{messages.map((m,i)=><div key={i} className={"fluxora-ai-message "+m.role}><span>{m.role==="assistant"?<Bot size={14}/>:"Вы"}</span><p>{m.text}</p></div>)}</div>
- <div className="fluxora-ai-prompts"><span>Быстрые вопросы</span><div>{["Где можно сэкономить?","Как создать подушку?","Объясни финансовую грамотность"].map(q=><button key={q} onClick={()=>answer(q)}>{q}</button>)}</div></div>
- <form className="fluxora-ai-input" onSubmit={submit}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Спроси о своих финансах…" aria-label="Сообщение помощнику"/><button type="submit" disabled={!input.trim()} aria-label="Отправить"><Send size={17}/></button></form>
- <div className="fluxora-ai-disclaimer">Подсказки носят информационный характер и не являются индивидуальной инвестиционной рекомендацией.</div></section>}</>;
+ {open&&<section className="fluxora-ai-window" aria-label="Диалог с финансовым помощником"><header className="fluxora-ai-header"><div className="ai-avatar"><Bot size={21}/><i/></div><div><strong>Fluxora AI</strong><small><span/> Qwen 3.5 9B · финансовый аналитик</small></div><button onClick={()=>setOpen(false)} aria-label="Закрыть"><X size={18}/></button></header>
+ <div className="fluxora-ai-context"><Sparkles size={14}/> Анализ твоих финансовых данных</div>
+ <div className="fluxora-ai-messages">{messages.map((m,i)=><div key={i} className={"fluxora-ai-message "+m.role}><span>{m.role==="assistant"?<Bot size={14}/>:"Вы"}</span><p>{m.text}</p></div>)}{pending&&<div className="fluxora-ai-message assistant"><span><Bot size={14}/></span><p className="fluxora-ai-typing"><LoaderCircle size={14}/> Анализирую данные…</p></div>}</div>
+ {error&&<div className="fluxora-ai-error" role="alert">{error}</div>}
+ <div className="fluxora-ai-prompts"><span>Быстрые вопросы</span><div>{["Сколько я потратил в этом месяце?","Какие категории расходов самые большие?","Как изменились мои расходы?"].map(q=><button key={q} disabled={pending} onClick={()=>void send(q)}>{q}</button>)}</div></div>
+ <form className="fluxora-ai-input" onSubmit={submit}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Спроси о своих финансах…" aria-label="Сообщение помощнику" disabled={pending}/><button type="submit" disabled={!input.trim()||pending} aria-label="Отправить"><Send size={17}/></button></form>
+ <div className="fluxora-ai-disclaimer">Ответы формируются ИИ на основе данных твоего аккаунта.</div></section>}</>;
 }
