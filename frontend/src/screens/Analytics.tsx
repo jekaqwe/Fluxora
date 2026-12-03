@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Wallet, Sparkles, X, Send, Bot, Lightbulb, PiggyBank, Target, TrendingUp, TrendingDown, MessageCircle, CalendarDays } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Wallet, Lightbulb, PiggyBank, Target, TrendingUp, TrendingDown, CalendarDays } from "lucide-react";
 import { PageHeading, Panel, Stat, Donut, LineChart } from "./ui";
 import "./Pure.css";
 
@@ -90,9 +90,6 @@ function Analytics() {
   const [budgetAmount, setBudgetAmount] = useState("");
   const [budgetError, setBudgetError] = useState("");
   const [budgetBusy, setBudgetBusy] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
-  const [chatInput, setChatInput] = useState("");
-  const [chatMessages, setChatMessages] = useState<{role:"assistant"|"user";text:string}[]>([{role:"assistant",text:"Привет! Я финансовый помощник Fluxora. Помогу разобраться в цифрах, найти точки роста и объяснить финансовые термины. Спроси о своих расходах или выбери быстрый вопрос."}]);
 
   useEffect(() => {
     let cancelled = false;
@@ -234,19 +231,6 @@ function Analytics() {
     const a = Number(current), b = Number(previous);
     if (!b) return a ? "нет базы для сравнения" : "без изменений";
     return (a >= b ? "+" : "−") + Math.abs((a-b)/b*100).toFixed(1).replace(".", ",") + "% к прошлому периоду";
-  };
-  const answerAssistant = (question: string) => {
-    if (!data) return;
-    const q = question.toLowerCase();
-    const top = data.categories[0];
-    let answer = "";
-    if (/эконом|сэконом|сократ|сберечь/.test(q)) answer = top ? "Самая затратная категория: «" + top.name + "», " + formatAmount(top.amount, currency) + " (" + (categoryShares[0] || 0).toFixed(1).replace(".", ",") + "% расходов). Начни с проверки повторяющихся необязательных покупок и установи реалистичный лимит на следующий месяц." : "Пока недостаточно расходов для анализа категорий. Продолжай учитывать операции, и мы найдём закономерности.";
-    else if (/накоп|подушк/.test(q)) answer = "Твой результат за период: " + formatAmount(data.net, currency) + ". Финансовую подушку удобно измерять в месяцах обязательных расходов. Начни с резерва на один месяц, затем постепенно увеличивай его до 3–6 месяцев базовых трат.";
-    else if (/бюджет|лимит/.test(q)) answer = budgets.length ? "У тебя настроено бюджетов: " + budgets.length + ". Следи за прогрессом лимитов каждую неделю и пересматривай их, если реальные расходы систематически отличаются от плана." : "Начни с лимитов для двух-трёх самых крупных категорий. Не распределяй весь доход до копейки: оставь резерв на непредвиденные расходы.";
-    else if (/грамот|инфляц|процент/.test(q)) answer = "Три основы устойчивых финансов: регулярно учитывать операции, сначала формировать резерв, затем планировать крупные покупки. Сложный процент работает, когда доход остаётся вложенным и сам начинает приносить доход.";
-    else answer = "Доходы: " + formatAmount(data.income, currency) + ". Расходы: " + formatAmount(data.expense, currency) + ". Итог: " + formatAmount(data.net, currency) + ". " + (top ? "Главная категория расходов: " + top.name + "." : "") + " Можешь спросить, где сэкономить, как планировать бюджет или создать подушку.";
-    setChatMessages(old => [...old, {role:"user",text:question}, {role:"assistant",text:answer}]);
-    setChatInput("");
   };
   const balanceLabels = useMemo(
     () =>
@@ -555,15 +539,6 @@ function Analytics() {
           {data.insights?.length > 0 && <Panel title="Выводы по периоду" subtitle="Автоматические наблюдения по данным учёта"><div className="analytics-observations">{data.insights.map((item,index)=><div key={index}><span><Lightbulb size={16}/></span>{item}</div>)}{data.categories[0] && <div><span><Target size={16}/></span>На категорию «{data.categories[0].name}» приходится {categoryShares[0].toFixed(1).replace(".",",")}% расходов. Это первая точка для анализа бюджета.</div>}</div></Panel>}
         </>
       )}
-      <button className={"fluxora-ai-launcher" + (assistantOpen ? " is-open" : "")} onClick={() => setAssistantOpen(value => !value)} aria-label="Открыть финансового помощника"><span className="ai-orbit"><Sparkles size={20}/></span><span className="ai-launcher-copy"><strong>Fluxora AI</strong><small>Финансовый помощник</small></span>{assistantOpen ? <X size={17}/> : <MessageCircle size={18}/>}</button>
-      {assistantOpen && <section className="fluxora-ai-window" aria-label="Диалог с финансовым помощником">
-        <header className="fluxora-ai-header"><div className="ai-avatar"><Bot size={21}/><i/></div><div><strong>Fluxora AI</strong><small><span/> Помощник по личным финансам</small></div><button onClick={()=>setAssistantOpen(false)} aria-label="Закрыть"><X size={18}/></button></header>
-        <div className="fluxora-ai-context"><Sparkles size={14}/> Подсказки по выбранному периоду и валюте</div>
-        <div className="fluxora-ai-messages">{chatMessages.map((message,index)=><div key={index} className={"fluxora-ai-message "+message.role}><span>{message.role==="assistant"?<Bot size={14}/>:"Вы"}</span><p>{message.text}</p></div>)}</div>
-        <div className="fluxora-ai-prompts"><span>Быстрые вопросы</span><div>{["Где можно сэкономить?","Как создать подушку?","Объясни финансовую грамотность"].map(q=><button key={q} onClick={()=>answerAssistant(q)}>{q}</button>)}</div></div>
-        <form className="fluxora-ai-input" onSubmit={event=>{event.preventDefault();if(chatInput.trim())answerAssistant(chatInput.trim());}}><input value={chatInput} onChange={event=>setChatInput(event.target.value)} placeholder="Спроси о своих финансах…" aria-label="Сообщение помощнику"/><button type="submit" disabled={!chatInput.trim()} aria-label="Отправить"><Send size={17}/></button></form>
-        <div className="fluxora-ai-disclaimer">Подсказки носят информационный характер и не являются индивидуальной инвестиционной рекомендацией.</div>
-      </section>}
     </div>
   );
 }

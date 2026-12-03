@@ -28,6 +28,7 @@ import Profile from "./screens/Profile";
 import Settings from "./screens/Settings";
 import Report from "./screens/Report";
 import Auth from "./screens/Auth";
+import FluxoraAI from "./components/FluxoraAI";
 import { ConfirmPopover } from "./screens/ui";
 import logo from "./assets/fluxora-logo.png";
 import "./App.css";
@@ -354,6 +355,7 @@ function App() {
       </header>
         {page}
       </main>
+      <FluxoraAI />
       <nav className='mobile-bottom-nav' aria-label='Мобильная навигация'>
         <button type='button' className={`mobile-nav-link ${currentPage === 'home' ? 'active' : ''}`} aria-current={currentPage === 'home' ? 'page' : undefined} onClick={() => selectPage('home')}>
           <Home size={20} /><span>Главная</span>
