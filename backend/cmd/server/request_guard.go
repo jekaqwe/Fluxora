@@ -22,7 +22,7 @@ var requestRateState = struct {
 	calls   uint64
 }{entries: make(map[string]requestRateWindow)}
 
-func allowRequestRate(key string, limit int, window, now time.Time) (bool, time.Duration) {
+func allowRequestRate(key string, limit int, window time.Duration, now time.Time) (bool, time.Duration) {
 	requestRateState.Lock()
 	defer requestRateState.Unlock()
 
