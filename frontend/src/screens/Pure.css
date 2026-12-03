@@ -2755,3 +2755,9 @@
 :root[data-theme="dark"] .analytics-expense-detail{background:#1b2b43;border-color:rgba(50,183,163,.35);color:#e7eefc}:root[data-theme="dark"] .analytics-expense-summary strong{color:#e7eefc}
 @media(max-width:900px){.analytics-expense-chart-layout{grid-template-columns:minmax(0,1fr) 112px;gap:9px}.analytics-expense-summary{padding-left:8px}}
 @media(max-width:650px){.analytics-expense-chart-layout{grid-template-columns:minmax(0,1fr);height:auto}.analytics-expense-chart{height:235px}.analytics-expense-summary{grid-template-columns:repeat(2,minmax(0,1fr));border-left:0;border-top:1px solid var(--chart-border,#e3eaf5);padding:10px 0 0}.analytics-expense-summary-title{grid-column:1/-1}.analytics-expense-detail{width:min(220px,70%)}}
+
+
+.analytics-expense-detail-close{display:grid;place-items:center;background:rgba(224,82,82,.12);color:#e05252;border:1px solid rgba(224,82,82,.28);font-size:20px;font-weight:700;line-height:1}
+.analytics-expense-detail-close:hover{background:#e05252;color:#fff;border-color:#e05252}
+:root[data-theme="dark"] .analytics-expense-detail-close{background:rgba(255,102,102,.14);color:#ff7777;border-color:rgba(255,102,102,.3)}
+:root[data-theme="dark"] .analytics-expense-detail-close:hover{background:#e05252;color:#fff}
