@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { WalletCards, Plus, CreditCard, Pencil, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { WalletCards, Plus, CreditCard, Pencil, Trash2, ChevronDown, Check } from "lucide-react";
 import { ConfirmPopover, PageHeading, Panel } from "./ui";
 import "./Pure.css";
 
@@ -84,6 +84,9 @@ function Accounts() {
   const [repayAmount, setRepayAmount] = useState("");
   const [name, setName] = useState("");
   const [bankName, setBankName] = useState("");
+  const [bankQuery, setBankQuery] = useState("");
+  const [bankMenuOpen, setBankMenuOpen] = useState(false);
+  const bankPickerRef = useRef<HTMLDivElement>(null);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [structureType, setStructureType] = useState<StructureType>("ordinary");
   const [currency, setCurrency] = useState<Currency>("RUB");
@@ -104,6 +107,33 @@ function Accounts() {
   const [cashMenuOpen, setCashMenuOpen] = useState(false);
   const [cashHistoryOpen, setCashHistoryOpen] = useState(false);
   const [cashHistoryPage, setCashHistoryPage] = useState(0);
+  const filteredBanks = useMemo(() => {
+    const query = normalizeBankName(bankQuery);
+    return russianBanks.filter((bank) => !query || normalizeBankName(bank).includes(query));
+  }, [bankQuery]);
+
+  useEffect(() => {
+    if (!bankMenuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!bankPickerRef.current?.contains(event.target as Node)) {
+        setBankMenuOpen(false);
+        setBankQuery("");
+      }
+    };
+    const closeEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setBankMenuOpen(false);
+        setBankQuery("");
+      }
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeEscape);
+    };
+  }, [bankMenuOpen]);
+
 
   const load = async () => {
     try {
@@ -408,7 +438,34 @@ function Accounts() {
         <div className="debt-modal accounts-form-modal" role="dialog" aria-modal="true" aria-label={editingAccount ? "Изменить счёт" : "Создать счёт"}>
           <div className="debt-modal-heading"><div><strong>{editingAccount ? "Изменить счёт" : "Создать счёт"}</strong><small>{editingAccount ? "Измените параметры счёта" : "Выберите структуру нового счёта"}</small></div><button type="button" className="pure-button ghost debt-modal-close" onClick={resetAccountForm}>×</button></div>
           <label className="form-label">Название<input className="pure-input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Необязательно" /></label>
-          <label className="form-label" style={{ marginTop: 12 }}>Банк<input className="pure-input" list="russian-bank-options" value={bankName} maxLength={80} onChange={(e) => setBankName(e.target.value)} placeholder="Выберите банк из списка" /><datalist id="russian-bank-options">{russianBanks.map((bank) => <option key={bank} value={bank} />)}</datalist>{((bankName.trim() && !isSupportedBank(bankName)) || (structureType === "foreign" && !bankName.trim())) && <small className="negative">Для иностранного счёта выберите российский банк из списка.</small>}</label>
+          <label className="form-label" style={{ marginTop: 12 }}>Банк
+            <div className="bank-picker" ref={bankPickerRef}>
+              <div className="bank-picker-control">
+                <input className="pure-input" role="combobox" aria-autocomplete="list" aria-expanded={bankMenuOpen}
+                  aria-controls="fluxora-bank-options" autoComplete="off"
+                  value={bankMenuOpen ? bankQuery : bankName} maxLength={80}
+                  onFocus={() => { setBankQuery(bankName); setBankMenuOpen(true); }}
+                  onChange={(event) => { setBankName(event.target.value); setBankQuery(event.target.value); setBankMenuOpen(true); }}
+                  placeholder="Найдите или выберите банк" />
+                <button type="button" className="bank-picker-toggle" aria-label="Показать список банков" aria-expanded={bankMenuOpen}
+                  onClick={() => { if (!bankMenuOpen) setBankQuery(bankName); setBankMenuOpen((current) => !current); }}>
+                  <ChevronDown size={16} />
+                </button>
+              </div>
+              {bankMenuOpen && (
+                <div className="bank-picker-menu" id="fluxora-bank-options" role="listbox" aria-label="Российские банки">
+                  {filteredBanks.length ? filteredBanks.map((bank) => (
+                    <button type="button" role="option" aria-selected={bankName === bank} className="bank-picker-option" key={bank}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => { setBankName(bank); setBankQuery(""); setBankMenuOpen(false); }}>
+                      <span>{bank}</span>{bankName === bank && <Check size={15} />}
+                    </button>
+                  )) : <div className="bank-picker-empty">Банк не найден. Проверьте название.</div>}
+                </div>
+              )}
+            </div>
+            {((bankName.trim() && !isSupportedBank(bankName)) || (structureType === "foreign" && !bankName.trim())) && <small className="negative">Для иностранного счёта выберите российский банк из списка.</small>}
+          </label>
           <label className="form-label" style={{ marginTop: 12 }}>Тип счёта
             <select className="pure-select" value={structureType} disabled={!!editingAccount} onChange={(e) => { const next = e.target.value as StructureType; setStructureType(next); setCurrency(next === "foreign" ? "USD" : "RUB"); setBalance("0"); }}>
               <option value="ordinary">Обычный</option><option value="savings">Накопительный</option><option value="foreign">Иностранный</option><option value="credit">Кредитный</option>

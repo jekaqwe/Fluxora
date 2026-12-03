@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Wallet, Lightbulb, PiggyBank, Target, TrendingUp, TrendingDown, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { PageHeading, Panel, Stat, Donut } from "./ui";
+import { DatePicker, PageHeading, Panel, Stat, Donut } from "./ui";
 import "./Pure.css";
 
 type Period = "week" | "month" | "year" | "custom";
@@ -74,22 +74,6 @@ const palette = [
   "#08a47f",
   "#ef8b8b",
 ];
-
-
-function AnalyticsDatePicker({ label, value, onChange, min, max }: { label: string; value: string; onChange: (value: string) => void; min?: string; max?: string }) {
- const [open,setOpen]=useState(false);
- const [month,setMonth]=useState(()=>{const d=new Date(value+"T00:00:00");return new Date(d.getFullYear(),d.getMonth(),1)});
- const days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
- const offset=(new Date(month.getFullYear(),month.getMonth(),1).getDay()+6)%7;
- useEffect(()=>{if(!open)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setOpen(false)};document.addEventListener("keydown",close);return()=>document.removeEventListener("keydown",close)},[open]);
- return <div className="analytics-date-picker"><span className="form-label">{label}</span>
- <button type="button" className="analytics-date-trigger" aria-expanded={open} onClick={()=>setOpen(!open)}><CalendarDays size={15}/><span>{new Date(value+"T00:00:00").toLocaleDateString("ru-RU")}</span><ChevronRight size={14}/></button>
- {open&&<div className="analytics-calendar-popover" role="dialog" aria-label="Выбор даты">
- <header className="analytics-calendar-header"><button type="button" aria-label="Предыдущий месяц" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))}><ChevronLeft size={17}/></button><strong>{month.toLocaleDateString("ru-RU",{month:"long",year:"numeric"})}</strong><button type="button" aria-label="Следующий месяц" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))}><ChevronRight size={17}/></button></header>
- <div className="analytics-calendar-grid analytics-calendar-weekdays">{["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(d=><span key={d}>{d}</span>)}</div>
- <div className="analytics-calendar-grid">{Array.from({length:offset},(_,i)=><span key={"e"+i}/>)}{Array.from({length:days},(_,i)=>{const d=i+1,iso=localDate(new Date(month.getFullYear(),month.getMonth(),d));return <button type="button" key={iso} disabled={(!!min&&iso<min)||(!!max&&iso>max)} className={iso===value?"is-selected":""} onClick={()=>{onChange(iso);setOpen(false)}}>{d}</button>})}</div>
- <footer className="analytics-calendar-footer"><button type="button" onClick={()=>setOpen(false)}>Закрыть</button></footer></div>}</div>;
-}
 
 
 function AnalyticsExpenseChart({ points, currency }: { points: Point[]; currency: string }) {
@@ -368,8 +352,8 @@ function Analytics() {
       </div>
       {period === "custom" && (
         <div className="form-row analytics-custom-range" style={{ marginBottom: 16 }}>
-          <AnalyticsDatePicker label="С даты" value={from} max={to} onChange={setFrom} />
-          <AnalyticsDatePicker label="По дату" value={to} min={from} onChange={setTo} />
+          <DatePicker label="С даты" value={from} max={to} onChange={setFrom} />
+          <DatePicker label="По дату" value={to} min={from} onChange={setTo} />
         </div>
       )}
       {loading && <div className="empty-note">Загружаем аналитику…</div>}

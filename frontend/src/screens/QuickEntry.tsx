@@ -1,3 +1,4 @@
+import { DatePicker } from "./ui";
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Panel } from "./ui";
@@ -188,12 +189,7 @@ export default function QuickEntry({ onSaved }: { onSaved: () => void }) {
                   </label>
                   <label className="form-label">
                     Дата
-                    <input
-                      className="pure-input"
-                      type="date"
-                      value={date}
-                      onChange={(event) => setDate(event.target.value)}
-                    />
+                    <DatePicker value={date} onChange={setDate} />
                   </label>
                   <label className="form-label">
                     Счёт

@@ -1,5 +1,116 @@
-import { useState, type ReactNode } from "react";
-import { ArrowUpRight, TrendingUp } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, TrendingUp } from "lucide-react";
+
+
+const toLocalISODate = (date: Date) =>
+  [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+
+export function DatePicker({
+  value,
+  onChange,
+  min,
+  max,
+  label,
+  placeholder = "Выберите дату",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  min?: string;
+  max?: string;
+  label?: string;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [today, setToday] = useState("");
+  const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number } | null>(null);
+  const [month, setMonth] = useState(() => {
+    const initial = value ? new Date(value + "T00:00:00") : new Date();
+    return new Date(initial.getFullYear(), initial.getMonth(), 1);
+  });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const offset = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const closeOnScroll = () => setOpen(false);
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("scroll", closeOnScroll, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("scroll", closeOnScroll, true);
+    };
+  }, [open]);
+
+  const toggle = () => {
+    if (!open) {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (rect) {
+        const width = Math.min(300, window.innerWidth - 28);
+        const height = Math.min(330, window.innerHeight - 28);
+        const left = Math.max(14, Math.min(rect.left, window.innerWidth - width - 14));
+        const below = window.innerHeight - rect.bottom - 12;
+        const top = below >= height ? rect.bottom + 8 : Math.max(14, rect.top - height - 8);
+        setPopoverPosition({ top, left });
+      }
+      setToday(toLocalISODate(new Date()));
+      if (value) {
+        const selected = new Date(value + "T00:00:00");
+        if (!Number.isNaN(selected.getTime())) setMonth(new Date(selected.getFullYear(), selected.getMonth(), 1));
+      }
+    }
+    setOpen((current) => !current);
+  };
+
+  return (
+    <div className="analytics-date-picker" ref={rootRef}>
+      {label && <span className="form-label">{label}</span>}
+      <button ref={triggerRef} type="button" className="analytics-date-trigger" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+        <CalendarDays size={15} />
+        <span>{value ? new Date(value + "T00:00:00").toLocaleDateString("ru-RU") : placeholder}</span>
+        <ChevronRight size={14} />
+      </button>
+      {open && (
+        <div className="analytics-calendar-popover is-fixed" style={popoverPosition ? { position: "fixed", top: popoverPosition.top, left: popoverPosition.left } : undefined} role="dialog" aria-label="Выбор даты">
+          <header className="analytics-calendar-header">
+            <button type="button" aria-label="Предыдущий месяц" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft size={17} /></button>
+            <strong>{month.toLocaleDateString("ru-RU", { month: "long", year: "numeric" })}</strong>
+            <button type="button" aria-label="Следующий месяц" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight size={17} /></button>
+          </header>
+          <div className="analytics-calendar-grid analytics-calendar-weekdays">
+            {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((day) => <span key={day}>{day}</span>)}
+          </div>
+          <div className="analytics-calendar-grid">
+            {Array.from({ length: offset }, (_, index) => <span key={"empty-" + index} />)}
+            {Array.from({ length: days }, (_, index) => {
+              const day = index + 1;
+              const iso = toLocalISODate(new Date(month.getFullYear(), month.getMonth(), day));
+              const selected = iso === value;
+              const isToday = iso === today;
+              const disabled = (!!min && iso < min) || (!!max && iso > max);
+              return <button type="button" key={iso} disabled={disabled} aria-pressed={selected}
+                className={[selected ? "is-selected" : "", isToday ? "is-today" : ""].filter(Boolean).join(" ")}
+                onClick={() => { onChange(iso); setOpen(false); }}>{day}</button>;
+            })}
+          </div>
+          <footer className="analytics-calendar-footer"><button type="button" onClick={() => setOpen(false)}>Закрыть</button></footer>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function PageHeading({
   title,

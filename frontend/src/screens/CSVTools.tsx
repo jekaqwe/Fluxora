@@ -1,3 +1,4 @@
+import { DatePicker } from "./ui";
 import { useState, type ChangeEvent } from "react";
 import { Panel } from "./ui";
 import { Download, FileUp, CheckCircle2, AlertTriangle, LoaderCircle } from "lucide-react";
@@ -102,8 +103,8 @@ export default function CSVTools({ accounts, onImported }: { accounts: Account[]
         <div className="csv-column csv-export-column">
           <strong>Экспорт операций</strong>
           <div className="pure-grid two" style={{ marginTop: 10 }}>
-            <label className="form-label">С даты<input className="pure-input" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="form-label">По дату<input className="pure-input" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+            <label className="form-label">С даты<DatePicker value={from} max={to || undefined} onChange={setFrom} /></label>
+            <label className="form-label">По дату<DatePicker value={to} min={from || undefined} onChange={setTo} /></label>
             <label className="form-label">Счёт<select className="pure-select" value={accountId} onChange={(e) => setAccountId(e.target.value)}><option value="">Все счета</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
             <label className="form-label">Категория<input className="pure-input" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Все категории" /></label>
           </div>

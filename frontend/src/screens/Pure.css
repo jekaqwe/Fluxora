@@ -2894,3 +2894,223 @@
 .fluxora-ai-typing-dots i:nth-child(3){animation-delay:.3s}
 @keyframes fluxora-ai-dot-bounce{0%,60%,100%{transform:translateY(0);opacity:.55}30%{transform:translateY(-5px);opacity:1}}
 @media(prefers-reduced-motion:reduce){.fluxora-ai-typing-dots i{animation:none;opacity:1}}
+
+
+/* Shared interaction and form language */
+.pure-panel,
+.stat-card,
+.debt-modal,
+.operation-modal,
+.recurring-modal,
+.analytics-chart-panel,
+.analytics-detail-panel,
+.analytics-balance-panel,
+.analytics-insights-panel,
+.analytics-budget-panel {
+  min-width: 0;
+}
+.page-heading > div,
+.panel-heading > div {
+  min-width: 0;
+}
+.page-heading h1,
+.panel-heading h2,
+.transaction-copy strong,
+.transaction-copy small {
+  overflow-wrap: anywhere;
+}
+.pure-input,
+.pure-select,
+textarea {
+  min-width: 0;
+  max-width: 100%;
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.pure-input:hover,
+.pure-select:hover,
+textarea:hover {
+  border-color: #c4d4ec;
+}
+.pure-input:focus-visible,
+.pure-select:focus-visible,
+textarea:focus-visible,
+.pure-button:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid rgba(52, 120, 246, .22);
+  outline-offset: 2px;
+}
+.pure-select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237c8eaa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 15px;
+}
+.analytics-date-picker {
+  min-width: 0;
+}
+.analytics-date-trigger {
+  min-width: 0;
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.analytics-date-trigger:hover {
+  border-color: #a9c5ed;
+  box-shadow: 0 3px 10px rgba(52, 120, 246, .07);
+}
+.analytics-calendar-popover {
+  z-index: 1250;
+  width: min(300px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  max-height: min(420px, calc(100dvh - 28px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.analytics-calendar-popover.is-align-right {
+  right: 0;
+  left: auto;
+}
+.analytics-calendar-header button,
+.analytics-calendar-footer button {
+  transition: color .16s ease, background-color .16s ease, transform .16s ease;
+}
+.analytics-calendar-header button:hover,
+.analytics-calendar-footer button:hover {
+  color: #3478f6;
+  background: rgba(67, 139, 250, .13);
+}
+.analytics-calendar-grid:not(.analytics-calendar-weekdays) button {
+  min-width: 0;
+  min-height: 32px;
+  transition: color .14s ease, background-color .14s ease, box-shadow .14s ease;
+}
+.analytics-calendar-grid:not(.analytics-calendar-weekdays) button.is-today:not(.is-selected) {
+  box-shadow: inset 0 0 0 1px rgba(52, 120, 246, .48);
+  color: #3478f6;
+  font-weight: 800;
+}
+.analytics-calendar-grid:not(.analytics-calendar-weekdays) button:focus-visible {
+  outline: 2px solid #3478f6;
+  outline-offset: 1px;
+}
+:root[data-theme="dark"] .pure-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a9bddb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] .pure-input:hover,
+:root[data-theme="dark"] .pure-select:hover,
+:root[data-theme="dark"] textarea:hover {
+  border-color: #52698b;
+}
+:root[data-theme="dark"] .analytics-calendar-grid:not(.analytics-calendar-weekdays) button.is-today:not(.is-selected) {
+  color: #91baff;
+  box-shadow: inset 0 0 0 1px rgba(111, 164, 255, .6);
+}
+
+/* Searchable bank picker, styled like the rest of Fluxora. */
+.bank-picker {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.bank-picker-control {
+  position: relative;
+}
+.bank-picker-control .pure-input {
+  padding-right: 42px;
+}
+.bank-picker-toggle {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 8px;
+  color: #8294b0;
+  background: transparent;
+  cursor: pointer;
+  transition: color .16s ease, background .16s ease;
+}
+.bank-picker-toggle:hover {
+  color: #3478f6;
+  background: rgba(52, 120, 246, .09);
+}
+.bank-picker-menu {
+  position: absolute;
+  z-index: 1300;
+  top: calc(100% + 7px);
+  right: 0;
+  left: 0;
+  max-height: min(260px, 42vh);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid #dce5f2;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 16px 38px rgba(32, 56, 95, .18);
+  overscroll-behavior: contain;
+}
+.bank-picker-option {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: #29466f;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color .14s ease, background .14s ease;
+}
+.bank-picker-option:hover,
+.bank-picker-option:focus-visible {
+  color: #2465dc;
+  background: #edf4ff;
+}
+.bank-picker-option[aria-selected="true"] {
+  color: #2465dc;
+  background: #eaf2ff;
+  font-weight: 700;
+}
+.bank-picker-empty {
+  padding: 12px 10px;
+  color: #8797b1;
+  font-size: 11px;
+  line-height: 1.45;
+}
+:root[data-theme="dark"] .bank-picker-menu {
+  border-color: #344866;
+  background: #17263d;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .4);
+}
+:root[data-theme="dark"] .bank-picker-option {
+  color: #c5d4eb;
+}
+:root[data-theme="dark"] .bank-picker-option:hover,
+:root[data-theme="dark"] .bank-picker-option:focus-visible,
+:root[data-theme="dark"] .bank-picker-option[aria-selected="true"] {
+  color: #a9c8ff;
+  background: rgba(67, 139, 250, .16);
+}
+:root[data-theme="dark"] .bank-picker-empty {
+  color: #93a6c3;
+}
+
+@media (max-width: 760px) {
+  .analytics-calendar-popover {
+    width: min(292px, calc(100vw - 28px));
+  }
+  .analytics-date-trigger {
+    min-height: 42px;
+  }
+}

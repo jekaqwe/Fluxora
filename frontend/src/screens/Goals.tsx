@@ -1,3 +1,4 @@
+import { DatePicker } from "./ui";
 import { useEffect, useState, type ChangeEvent } from "react";
 import {
   Plus,
@@ -491,12 +492,7 @@ function Goals() {
                   </label>
                   <label className="form-label">
                     Срок
-                    <input
-                      className="pure-input"
-                      type="date"
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                    />
+                    <DatePicker value={dueDate} onChange={setDueDate} />
                   </label>
                   <label className="form-label">
                     Приоритет

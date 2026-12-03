@@ -1,3 +1,4 @@
+import { DatePicker } from "./ui";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft,
@@ -578,12 +579,7 @@ function Operations() {
                   </label>
                   <label className="form-label">
                     Дата
-                    <input
-                      className="pure-input"
-                      type="date"
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                    />
+                    <DatePicker value={date} onChange={setDate} />
                   </label>
                   <label className="form-label">
                     {kind === "transfer" || kind === "debt_payment" || kind === "exchange" ? "С какого счёта" : "Счёт"}

@@ -1,3 +1,4 @@
+import { DatePicker } from "./ui";
 import { useEffect, useState } from "react";
 import { ConfirmPopover, PageHeading, Panel, Stat } from "./ui";
 import {
@@ -309,12 +310,7 @@ function Debts() {
               </label>
               <label className="form-label">
                 Срок возврата
-                <input
-                  className="pure-input"
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                />
+                <DatePicker value={dueDate} onChange={setDueDate} />
               </label>
               <label className="form-label debt-modal-comment">
                 Комментарий
@@ -498,12 +494,7 @@ function Debts() {
                   </>}
                   <label className="form-label" style={{ marginTop: 8 }}>
                     Дата
-                    <input
-                      className="pure-input"
-                      type="date"
-                      value={paymentDate}
-                      onChange={(e) => setPaymentDate(e.target.value)}
-                    />
+                    <DatePicker value={paymentDate} onChange={setPaymentDate} />
                   </label>
                   <div className="form-row" style={{ marginTop: 8 }}>
                     <button

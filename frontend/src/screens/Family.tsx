@@ -1,3 +1,4 @@
+import { DatePicker } from "./ui";
 import { useEffect, useState, type ChangeEvent } from "react";
 import {
   Plus,
@@ -959,23 +960,11 @@ function Family() {
                     <div className="family-filter-menu family-period-menu">
                       <label className="form-label">
                         С какого
-                        <input
-                          className="pure-input"
-                          type="date"
-                          value={draftFrom}
-                          max={draftTo || undefined}
-                          onChange={(e) => setDraftFrom(e.target.value)}
-                        />
+                        <DatePicker value={draftFrom} max={draftTo || undefined} onChange={setDraftFrom} />
                       </label>
                       <label className="form-label">
                         По какой
-                        <input
-                          className="pure-input"
-                          type="date"
-                          value={draftTo}
-                          min={draftFrom || undefined}
-                          onChange={(e) => setDraftTo(e.target.value)}
-                        />
+                        <DatePicker value={draftTo} min={draftFrom || undefined} onChange={setDraftTo} />
                       </label>
                       <div className="form-row">
                         <button
@@ -1579,12 +1568,7 @@ function Family() {
               </label>
               <label className="form-label">
                 Дата
-                <input
-                  className="pure-input"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
+                <DatePicker value={date} onChange={setDate} />
               </label>
               <label className="form-label">
                 Комментарий
@@ -1812,12 +1796,7 @@ function Family() {
                   </label>
                   <label className="form-label">
                     Срок
-                    <input
-                      className="pure-input"
-                      type="date"
-                      value={goalDueDate}
-                      onChange={(e) => setGoalDueDate(e.target.value)}
-                    />
+                    <DatePicker value={goalDueDate} onChange={setGoalDueDate} />
                   </label>
                   <label className="form-label">
                     Приоритет
@@ -1875,7 +1854,8 @@ function Family() {
         </div>
       )}
       <style>{`
-   .family-filter-bar .filter-pill,.family-filter-bar .filter-pill.active{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;border-radius:999px;color:#a4b5d0;background:#17263d;border-color:#344866}
+   .family-filter-bar .filter-pill,.family-filter-bar .filter-pill.active{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;border-radius:999px;color:#6e82a3;background:#f5f7fb;border-color:#e3eaf5}
+   :root[data-theme="dark"] .family-filter-bar .filter-pill,:root[data-theme="dark"] .family-filter-bar .filter-pill.active{color:#a4b5d0;background:#17263d;border-color:#344866}
    .family-filter-menu{position:absolute;top:calc(100% + 7px);left:0;z-index:50;display:grid;gap:3px;min-width:190px;max-height:300px;overflow:auto;padding:7px;border:1px solid #293953;border-radius:12px;background:var(--pure-surface,#fff);box-shadow:0 14px 34px rgba(20,43,85,.18)}
    .family-filter-menu button{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 9px;border:0;border-radius:8px;color:var(--pure-ink,#31496e);background:transparent;text-align:left;font-size:11px;white-space:nowrap}
    .family-filter-menu button:hover,.family-filter-menu button.selected{color:#286be9;background:#eaf1ff}

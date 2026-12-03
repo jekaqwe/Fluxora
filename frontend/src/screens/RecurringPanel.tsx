@@ -1,3 +1,4 @@
+import { DatePicker } from "./ui";
 import { useEffect, useState } from "react";
 import { ConfirmPopover, Panel } from "./ui";
 import {
@@ -462,11 +463,11 @@ export default function RecurringPanel({ accounts }: { accounts: Account[] }) {
                   </label>
                   <label className="form-label">
                     Следующая дата
-                    <input className="pure-input" type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} />
+                    <DatePicker value={nextDate} onChange={setNextDate} />
                   </label>
                   <label className="form-label">
                     Последняя дата
-                    <input className="pure-input" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+                    <DatePicker value={endDate} onChange={setEndDate} />
                   </label>
                 </div>
               )}
