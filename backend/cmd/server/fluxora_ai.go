@@ -67,7 +67,7 @@ func fluxoraAIHandler(w http.ResponseWriter, r *http.Request, db *pgxpool.Pool) 
 	}
 	if allowed, retryAfter := allowRequestRate("fluxora-ai-user:"+strconv.FormatInt(uid, 10), 10, time.Minute, time.Now()); !allowed {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Seconds()))))
-		http.Error(w, "{\\"error\\":\\"Слишком много запросов к Флюкс. Попробуйте позже.\\"}", http.StatusTooManyRequests)
+		http.Error(w, "{\"error\":\"Слишком много запросов к Флюкс. Попробуйте позже.\"}", http.StatusTooManyRequests)
 		return
 	}
 	select {
@@ -75,7 +75,7 @@ func fluxoraAIHandler(w http.ResponseWriter, r *http.Request, db *pgxpool.Pool) 
 		defer func() { <-fluxoraAIConcurrency }()
 	default:
 		w.Header().Set("Retry-After", "10")
-		http.Error(w, "{\\"error\\":\\"Флюкс сейчас обрабатывает другие запросы. Попробуйте через несколько секунд.\\"}", http.StatusTooManyRequests)
+		http.Error(w, "{\"error\":\"Флюкс сейчас обрабатывает другие запросы. Попробуйте через несколько секунд.\"}", http.StatusTooManyRequests)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
