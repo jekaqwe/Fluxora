@@ -181,6 +181,11 @@ func main() {
 		notificationsHandler(w, r, db)
 	})
 
+	// Отправка репортов в S3
+	http.HandleFunc("/api/reports", func(w http.ResponseWriter, r *http.Request) {
+		reportHandler(w, r, db)
+	})
+
 	// Импорт и экспорт CSV
 	http.HandleFunc("/api/export.csv", func(w http.ResponseWriter, r *http.Request) {
 		csvHandler(w, r, db)
