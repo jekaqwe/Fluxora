@@ -2811,3 +2811,6 @@
 
 /* Balance pagination controls vertically inside the expense structure card */
 .expense-structure-pagination{transform:translateY(-3px)}
+
+/* Savings rate color follows its actual sign, including the overview banner override */
+.analytics-overview-metric>strong.negative{color:#ff737d!important}.analytics-overview-metric>strong.positive{color:#79e0bd!important}
