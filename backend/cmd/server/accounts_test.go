@@ -1,6 +1,6 @@
 package main
 
-import "testing"
+import ("testing"; "time")
 
 func TestAccountBalanceNonNegative(t *testing.T) {
 	tests := []struct {
@@ -51,4 +51,17 @@ func TestAccountLimitsForTier(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPremiumPromoActiveAt(t *testing.T) {
+	msk := time.FixedZone("MSK", 3*60*60)
+	tests := []struct { name string; at time.Time; want bool }{
+		{"before launch", time.Date(2026, 12, 6, 23, 59, 59, 0, msk), false},
+		{"launch instant", time.Date(2026, 12, 7, 0, 0, 0, 0, msk), true},
+		{"last day", time.Date(2026, 12, 14, 23, 59, 59, 0, msk), true},
+		{"after campaign", time.Date(2026, 12, 15, 0, 0, 0, 0, msk), false},
+	}
+	for _, tt := range tests { t.Run(tt.name, func(t *testing.T) {
+		if got := premiumPromoActiveAt(tt.at); got != tt.want { t.Fatalf("premiumPromoActiveAt()=%v want %v", got, tt.want) }
+	}) }
 }

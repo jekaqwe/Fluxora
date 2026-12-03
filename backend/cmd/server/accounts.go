@@ -22,10 +22,21 @@ type accountLimits struct {
 }
 
 func accountLimitsForTier(tier string) accountLimits {
+	if premiumPromoActiveAt(time.Now()) {
+		return accountLimits{Total: 1000000, Ordinary: 1000000, Savings: 1000000, Foreign: 1000000}
+	}
 	if tier == "premium" {
 		return accountLimits{Total: 7, Ordinary: 2, Savings: 1, Foreign: 4}
 	}
 	return accountLimits{Total: 5, Ordinary: 2, Savings: 1, Foreign: 2}
+}
+
+func premiumPromoActiveAt(now time.Time) bool {
+	msk := time.FixedZone("MSK", 3*60*60)
+	local := now.In(msk)
+	start := time.Date(2026, time.December, 7, 0, 0, 0, 0, msk)
+	end := time.Date(2026, time.December, 15, 0, 0, 0, 0, msk)
+	return !local.Before(start) && local.Before(end)
 }
 
 
