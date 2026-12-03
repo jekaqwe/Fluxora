@@ -255,12 +255,12 @@ func main() {
 
 	server := &http.Server{
 		Addr:              ":8080",
-		Handler:           http.DefaultServeMux,
+		Handler:           apiRequestGuard(http.DefaultServeMux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      0, // SSE-соединения уведомлений должны оставаться открытыми
 		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    1 << 20,
+		MaxHeaderBytes:    32 << 10,
 	}
 	log.Fatal(server.ListenAndServe())
 }
