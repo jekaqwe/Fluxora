@@ -197,11 +197,14 @@ function Analytics() {
         ) / 100,
     );
   }, [data, totalExpenses]);
-  const trendValues = useMemo(() => {
-    const values = data?.trend.map((item) => Number(item.expense)) ?? [];
-    const max = Math.max(1, ...values);
-    return values.map((value) => Math.max(4, Math.round((value / max) * 100)));
-  }, [data]);
+  const trendValues = useMemo(
+    () => data?.trend.map((item) => Number(item.expense)) ?? [],
+    [data],
+  );
+  const trendValueLabels = useMemo(
+    () => data?.trend.map((item) => formatAmount(item.expense, currency)) ?? [],
+    [data, currency],
+  );
   const trendLabels = useMemo(
     () =>
       data?.trend.map((item) => {
@@ -215,17 +218,20 @@ function Analytics() {
       }) ?? [],
     [data, period],
   );
-  const balanceValues = useMemo(() => {
-    const values = data?.balanceTrend.map((item) => Number(item.balance)) ?? [];
-    if (!values.length) return [];
-    const min = Math.min(...values),
-      max = Math.max(...values);
-    return values.map((value) =>
-      max === min
-        ? 50
-        : Math.max(4, Math.min(100, 4 + ((value - min) / (max - min)) * 92)),
-    );
-  }, [data]);
+  const trendTickLabels = useMemo(
+    () => trendLabels.map((label, index) =>
+      trendLabels.length <= 10 || index === 0 || index === trendLabels.length - 1 || index % 5 === 0 ? label : "",
+    ),
+    [trendLabels],
+  );
+  const balanceValues = useMemo(
+    () => data?.balanceTrend.map((item) => Number(item.balance)) ?? [],
+    [data],
+  );
+  const balanceValueLabels = useMemo(
+    () => data?.balanceTrend.map((item) => formatAmount(item.balance, currency)) ?? [],
+    [data, currency],
+  );
   const savingsRate = data && Number(data.income) > 0 ? Number(data.net) / Number(data.income) * 100 : 0;
   const compareText = (current: string, previous: string) => {
     const a = Number(current), b = Number(previous);
@@ -244,6 +250,13 @@ function Analytics() {
             });
       }) ?? [],
     [data, period],
+  );
+
+  const balanceTickLabels = useMemo(
+    () => balanceLabels.map((label, index) =>
+      balanceLabels.length <= 10 || index === 0 || index === balanceLabels.length - 1 || index % 5 === 0 ? label : "",
+    ),
+    [balanceLabels],
   );
 
   return (
@@ -378,7 +391,7 @@ function Analytics() {
               className="analytics-chart-panel"
             >
               {data.trend.length ? (
-                <LineChart values={trendValues} labels={trendLabels} />
+                <LineChart values={trendValues} labels={trendLabels} valueLabels={trendValueLabels} tickLabels={trendTickLabels} metricLabel="Расходы" currency={currency} showSummary />
               ) : (
                 <div className="empty-note">
                   За этот период операций пока нет.
@@ -454,7 +467,7 @@ function Analytics() {
               className="analytics-balance-panel"
             >
               {balanceValues.length ? (
-                <LineChart values={balanceValues} labels={balanceLabels} />
+                <LineChart values={balanceValues} labels={balanceLabels} valueLabels={balanceValueLabels} tickLabels={balanceTickLabels} metricLabel="Баланс" currency={currency} />
               ) : (
                 <div className="empty-note">
                   Нет данных для динамики баланса.

@@ -184,13 +184,21 @@ export function LineChart({
   values = [35, 48, 42, 66, 58, 78, 72],
   labels = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл"],
   valueLabels = [],
+  tickLabels,
+  metricLabel = "Расходы",
+  currency = "RUB",
+  showSummary = false,
 }: {
   values?: number[];
   labels?: string[];
   valueLabels?: string[];
+  tickLabels?: string[];
+  metricLabel?: string;
+  currency?: string;
+  showSummary?: boolean;
 }) {
   const [active, setActive] = useState<number | null>(null);
-  const max = Math.max(1, ...values);
+  const max = Math.max(0, ...values);
   const min = Math.min(0, ...values);
   const span = Math.max(1, max - min);
   const coords = values.map((v, i) => ({
@@ -198,14 +206,22 @@ export function LineChart({
     y: 105 - ((v - min) / span) * 82,
   }));
   const points = coords.map((p) => `${p.x},${p.y}`).join(" ");
-  const ticks = labels;
   const total = values.reduce((sum, value) => sum + value, 0);
   const average = values.length ? total / values.length : 0;
   const peak = values.length ? Math.max(...values) : 0;
   const fmt = (value: number) =>
-    new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value);
+    new Intl.NumberFormat("ru-RU", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(value);
+  const axisFmt = (value: number) =>
+    new Intl.NumberFormat("ru-RU", {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(value);
   return (
-    <div className="line-chart-layout">
+    <div className={`line-chart-layout ${showSummary ? "" : "line-chart-layout-wide"}`}>
       <div className="line-chart">
         {active !== null && (
           <div
@@ -217,7 +233,7 @@ export function LineChart({
             }}
           >
             <strong>
-              {valueLabels[active] || values[active].toLocaleString("ru-RU")}
+              {valueLabels[active] || fmt(values[active])}
             </strong>
             <span>{labels[active]}</span>
           </div>
@@ -226,7 +242,7 @@ export function LineChart({
           viewBox="0 0 300 130"
           preserveAspectRatio="none"
           role="group"
-          aria-label="Интерактивный график расходов"
+          aria-label={`Интерактивный график: ${metricLabel.toLowerCase()}`}
         >
           <defs>
             <linearGradient id="line-fill" x1="0" x2="0" y1="0" y2="1">
@@ -245,7 +261,7 @@ export function LineChart({
                 strokeDasharray="3 5"
               />
               <text x="7" y={y - 3} className="chart-axis-label">
-                {Math.round(max - (i / 3) * span).toLocaleString("ru-RU")}
+                {axisFmt(max - (i / 3) * span)}
               </text>
             </g>
           ))}
@@ -268,49 +284,51 @@ export function LineChart({
               key={i}
               cx={p.x}
               cy={p.y}
-              r={1.75}
+              r={active === i ? 2.8 : 1.75}
               fill={active === i ? "#fff" : "#438bfa"}
               stroke="#3478f6"
               strokeWidth="1"
               className="line-chart-point"
               tabIndex={0}
               role="button"
-              aria-label={`${labels[i]}: ${valueLabels[i] || values[i]}`}
+              aria-label={`${labels[i]}: ${valueLabels[i] || fmt(values[i])}`}
               onMouseEnter={() => setActive(i)}
               onMouseLeave={() => setActive(null)}
               onFocus={() => setActive(i)}
               onBlur={() => setActive(null)}
             >
               <title>
-                {labels[i]}:{" "}
-                {valueLabels[i] || values[i].toLocaleString("ru-RU")}
+                {labels[i]}:{ " "}
+                {valueLabels[i] || fmt(values[i])}
               </title>
             </circle>
           ))}
         </svg>
         <div className="chart-labels">
-          {ticks.map((x, i) => (
-            <span key={i}>{x}</span>
+          {(tickLabels || labels).map((label, i) => (
+            <span key={i}>{label}</span>
           ))}
         </div>
       </div>
-      <aside className="line-chart-legend" aria-label="Сводка расходов">
-        <span className="line-chart-legend-title">
-          <i /> Расходы
-        </span>
-        <div>
-          <small>Всего</small>
-          <strong>{fmt(total)} ₽</strong>
-        </div>
-        <div>
-          <small>В среднем за день</small>
-          <strong>{fmt(average)} ₽</strong>
-        </div>
-        <div>
-          <small>Максимум за день</small>
-          <strong>{fmt(peak)} ₽</strong>
-        </div>
-      </aside>
+      {showSummary && (
+        <aside className="line-chart-legend" aria-label={`Сводка: ${metricLabel.toLowerCase()}`}>
+          <span className="line-chart-legend-title">
+            <i /> {metricLabel}
+          </span>
+          <div>
+            <small>Всего за период</small>
+            <strong>{fmt(total)}</strong>
+          </div>
+          <div>
+            <small>В среднем за день</small>
+            <strong>{fmt(average)}</strong>
+          </div>
+          <div>
+            <small>Максимум за день</small>
+            <strong>{fmt(peak)}</strong>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

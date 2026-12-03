@@ -208,22 +208,33 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 		bucket = "month"
 	}
 	trendRows, err := database.Query(r.Context(), `
-		WITH daily_rows AS (
-			SELECT date_trunc($4, t.operation_date::timestamp) AS bucket,
+		WITH calendar AS (
+			SELECT generate_series(
+				date_trunc($4, $2::timestamp),
+				date_trunc($4, ($3::date - 1)::timestamp),
+				CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END
+			)::date AS bucket
+		), activity AS (
+			SELECT date_trunc($4, t.operation_date::timestamp)::date AS bucket,
 			       COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='income'),0) AS income,
 			       COALESCE(SUM(t.amount) FILTER (WHERE t.operation_type='expense'),0) AS expense
 			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
 			WHERE t.user_id=$1 AND t.operation_date >= $2::date AND t.operation_date < $3::date AND a.currency=$5
-			GROUP BY date_trunc($4, t.operation_date::timestamp)
+			GROUP BY date_trunc($4, t.operation_date::timestamp)::date
 			UNION ALL
-			SELECT date_trunc($4, t.operation_date::timestamp) AS bucket, 0::numeric AS income, SUM(t.bank_fee) AS expense
+			SELECT date_trunc($4, t.operation_date::timestamp)::date AS bucket, 0::numeric AS income, SUM(t.bank_fee) AS expense
 			FROM transactions t
 			WHERE t.user_id=$1 AND $5='RUB' AND t.operation_type IN ('transfer','exchange')
 			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $3::date
-			GROUP BY date_trunc($4, t.operation_date::timestamp)
+			GROUP BY date_trunc($4, t.operation_date::timestamp)::date
+		), totals AS (
+			SELECT bucket, SUM(income) AS income, SUM(expense) AS expense
+			FROM activity GROUP BY bucket
 		)
-		SELECT TO_CHAR(bucket, 'YYYY-MM-DD'), SUM(income)::text, SUM(expense)::text
-		FROM daily_rows GROUP BY bucket ORDER BY bucket
+		SELECT TO_CHAR(c.bucket, 'YYYY-MM-DD'),
+		       COALESCE(t.income,0)::text, COALESCE(t.expense,0)::text
+		FROM calendar c LEFT JOIN totals t ON t.bucket=c.bucket
+		ORDER BY c.bucket
 	`, userID, from, to, bucket, currency)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось рассчитать динамику"}`, http.StatusInternalServerError)

@@ -2703,3 +2703,10 @@
 }
 :root[data-theme="dark"] .analytics-page .stat-card > strong { color: #e1eafa; }
 :root[data-theme="dark"] .analytics-page .panel-heading p { color: #94a5c1; }
+
+/* Analytics charts use real monetary values; wide charts omit the side summary. */
+.line-chart-layout-wide { grid-template-columns: minmax(0, 1fr); }
+.analytics-chart-panel .line-chart-layout-wide .line-chart,
+.analytics-balance-panel .line-chart-layout-wide .line-chart { min-width: 0; }
+.analytics-chart-panel .line-chart-layout-wide .chart-labels,
+.analytics-balance-panel .line-chart-layout-wide .chart-labels { font-variant-numeric: tabular-nums; }
