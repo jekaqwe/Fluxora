@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { PageHeading, Panel, Progress } from "./ui";
 import "./Pure.css";
+import "./Profile.css";
 
 type UserProfile = {
   id: number;

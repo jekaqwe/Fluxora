@@ -214,6 +214,20 @@ function App() {
     setIsMobileMenuOpen(false);
   };
 
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isMobileMenuOpen]);
+
   if (isCheckingAuth)
     return (
       <div className="auth-loading">
@@ -339,9 +353,38 @@ function App() {
         />
       )}
       <main className="app-main">
-        <div className="mobile-top-spacer" />
+        <header className='mobile-header'>
+        <div className='mobile-header-brand'>
+          <img src={logo} alt='Fluxora' />
+          <div>
+            <strong>Fluxora</strong>
+            <span>{currentPage === 'report' ? 'Репорт' : navigation.find((item) => item.id === currentPage)?.label ?? 'Главная'}</span>
+          </div>
+        </div>
+        <button type='button' className='mobile-header-menu' aria-label='Открыть меню разделов' aria-expanded={isMobileMenuOpen} onClick={() => setIsMobileMenuOpen((open) => !open)}>
+          <Menu size={21} />
+        </button>
+      </header>
         {page}
       </main>
+      <nav className='mobile-bottom-nav' aria-label='Мобильная навигация'>
+        <button type='button' className={`mobile-nav-link ${currentPage === 'home' ? 'active' : ''}`} aria-current={currentPage === 'home' ? 'page' : undefined} onClick={() => selectPage('home')}>
+          <Home size={20} /><span>Главная</span>
+        </button>
+        <button type='button' className={`mobile-nav-link ${currentPage === 'operations' ? 'active' : ''}`} aria-current={currentPage === 'operations' ? 'page' : undefined} onClick={() => selectPage('operations')}>
+          <ArrowLeftRight size={20} /><span>Операции</span>
+        </button>
+        <button type='button' className={`mobile-nav-link ${currentPage === 'accounts' ? 'active' : ''}`} aria-current={currentPage === 'accounts' ? 'page' : undefined} onClick={() => selectPage('accounts')}>
+          <WalletCards size={20} /><span>Счета</span>
+        </button>
+        <button type='button' className={`mobile-nav-link ${currentPage === 'analytics' ? 'active' : ''}`} aria-current={currentPage === 'analytics' ? 'page' : undefined} onClick={() => selectPage('analytics')}>
+          <ChartNoAxesCombined size={20} /><span>Аналитика</span>
+        </button>
+        <button type='button' className={`mobile-nav-link ${isMobileMenuOpen || !['home', 'operations', 'accounts', 'analytics'].includes(currentPage) ? 'active' : ''}`} aria-label='Остальные разделы' aria-expanded={isMobileMenuOpen} onClick={() => setIsMobileMenuOpen((open) => !open)}>
+          <Menu size={20} /><span>Ещё</span>
+          {unreadNotifications > 0 && <i className='mobile-nav-unread' />}
+        </button>
+      </nav>
     </div>
   );
 }
