@@ -11,7 +11,7 @@ fluxora.su, www.fluxora.su {
         reverse_proxy backend:8080
     }
 
-    @immutable path /assets/* /FluxOra-logo.png
+    @immutable path /assets/* /FluxOra-logo.png /favicon.svg /favicon.ico /favicon-96x96.png /apple-touch-icon.png /web-app-manifest-192x192.png /web-app-manifest-512x512.png
     header @immutable Cache-Control "public, max-age=31536000, immutable"
 
     handle {
