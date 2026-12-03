@@ -23,6 +23,7 @@ export default function FluxoraAI() {
  const [error,setError]=useState("");
  const [hasUnread,setHasUnread]=useState(false);
  const messagesRef=useRef<HTMLDivElement>(null);
+ const chatOpenRef=useRef(open);
 
  const markFluxaraRead=async()=>{
   try{await fetch("/api/ai/chat/read",{method:"POST",credentials:"include"});setHasUnread(false);window.dispatchEvent(new Event("fluxora:notifications-updated"));}catch{}
@@ -46,6 +47,7 @@ export default function FluxoraAI() {
  },[]);
 
  useEffect(()=>{
+  chatOpenRef.current=open;
   if(open)void markFluxaraRead();
  },[open]);
 
@@ -56,13 +58,13 @@ export default function FluxoraAI() {
     if(!response.ok)return;
     const data=await response.json();
     if(data.created){
-     if(open){setMessages(old=>[...old,{role:"assistant",text:data.message}]);void markFluxaraRead();}
+     if(chatOpenRef.current){setMessages(old=>[...old,{role:"assistant",text:data.message}]);void markFluxaraRead();}
      else{setHasUnread(true);void refreshFluxaraUnread();}
     }
    }catch{}
   },10*60*1000);
   return()=>window.clearInterval(timer);
- },[open]);
+ },[]);
 
  useEffect(()=>{
   if(!open)return;
