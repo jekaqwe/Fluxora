@@ -41,7 +41,7 @@ func foreignCashHandler(w http.ResponseWriter,r *http.Request,database *pgxpool.
  if r.Method==http.MethodGet {
   rows,err:=database.Query(r.Context(),`SELECT cw.currency,(cw.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallet_currency_wallets cw LEFT JOIN cash_wallet_movements m ON m.user_id=cw.user_id AND m.currency=cw.currency WHERE cw.user_id=$1 GROUP BY cw.user_id,cw.currency,cw.initial_balance ORDER BY cw.currency`,userID)
   if err!=nil {http.Error(w,`{"error":"Не удалось загрузить валютные наличные"}`,500);return}
-  balances:=map[string]string{"USD":"0","EUR":"0","CNY":"0"}
+  balances:=map[string]string{}
   for rows.Next(){var code,value string;if err:=rows.Scan(&code,&value);err!=nil{rows.Close();http.Error(w,`{"error":"Не удалось прочитать валютные наличные"}`,500);return};balances[code]=value}
   if rows.Err()!=nil{rows.Close();http.Error(w,`{"error":"Ошибка чтения валютных наличных"}`,500);return};rows.Close()
   movements,err:=database.Query(r.Context(),`SELECT id,movement_type,currency,account_id,amount::text,operation_date,title,created_at FROM cash_wallet_movements WHERE user_id=$1 AND currency<>'RUB' ORDER BY operation_date DESC,id DESC`,userID)

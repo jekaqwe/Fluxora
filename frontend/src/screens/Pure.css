@@ -1572,19 +1572,40 @@
   letter-spacing: -.4px;
   line-height: 1.25;
 }
-.cash-summary-lines {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 14px;
-  row-gap: 8px;
+.cash-summary-lines { gap: 7px; }
+.cash-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  min-width: 0;
 }
-.cash-summary-lines .compact-summary-line {
-  gap: 6px;
-  padding: 1px 0;
+.cash-summary-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.cash-summary-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
   font-size: 11px;
 }
-.cash-summary-lines .compact-summary-line strong {
-  font-size: clamp(20px, 2vw, 25px);
-  text-align: right;
+.cash-summary-item strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(16px, 1.55vw, 20px);
+  letter-spacing: -.3px;
+  line-height: 1.25;
+}
+.cash-summary-dot {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
 }
 .accounts-compact-panel .cash-summary-lines {
   grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));

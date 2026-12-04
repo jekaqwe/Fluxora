@@ -201,6 +201,9 @@ function Home() {
       ([currency]) => currency !== "RUB",
     ),
   );
+  const visibleCashCurrencies = cashCurrencyOrder.filter(
+    (currency) => currency === "RUB" || Object.prototype.hasOwnProperty.call(dashboard?.cashBalances || {}, currency),
+  );
   return (
     <div className="pure-page" style={{ padding: 16 }}>
       <PageHeading
@@ -225,7 +228,7 @@ function Home() {
             />
             <div className="stat-card compact-summary-card" aria-label="Наличные">
               <div className="stat-top"><span>Наличные</span><span className="stat-icon tone-mint"><Banknote size={17} /></span></div>
-              <div className="compact-summary-lines cash-summary-lines">{cashCurrencyOrder.map((currency)=><div className="compact-summary-line" key={currency}><span>{currency}</span><strong>{moneyInCurrency((dashboard.cashBalances || {})[currency] || (currency === "RUB" ? dashboard.cashBalance : "0") || "0",currency)}</strong></div>)}</div>
+              <div className="compact-summary-lines cash-summary-lines">{Array.from({length:Math.ceil(visibleCashCurrencies.length/2)},(_,rowIndex)=>visibleCashCurrencies.slice(rowIndex*2,rowIndex*2+2)).map((row,rowIndex)=><div className="cash-summary-row" key={rowIndex}>{row.map((currency,index)=><div className="cash-summary-pair" key={currency}>{index>0&&<span className="cash-summary-dot">•</span>}<div className="cash-summary-item"><span>{currency}</span><strong>{moneyInCurrency((dashboard.cashBalances || {})[currency] || (currency === "RUB" ? dashboard.cashBalance : "0") || "0",currency)}</strong></div></div>)}</div>)}</div>
             </div>
             <div className="stat-card compact-summary-card" aria-label="Иностранные счета">
               <div className="stat-top"><span>Иностранные счета</span><span className="stat-icon tone-violet"><ArrowLeftRight size={17} /></span></div>
