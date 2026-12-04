@@ -62,7 +62,7 @@ export default function FluxoraAI() {
      else{setHasUnread(true);void refreshFluxaraUnread();}
     }
    }catch{}
-  },10*60*1000);
+  },60*60*1000);
   return()=>window.clearInterval(timer);
  },[]);
 

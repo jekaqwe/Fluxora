@@ -225,7 +225,7 @@ function Home() {
             />
             <div className="stat-card compact-summary-card" aria-label="Наличные">
               <div className="stat-top"><span>Наличные</span><span className="stat-icon tone-mint"><Banknote size={17} /></span></div>
-              <div className="compact-summary-lines cash-summary-lines">{cashCurrencyOrder.filter((currency) => currency === "RUB" || Number((dashboard.cashBalances || {})[currency] || "0") !== 0).map((currency)=><div className="compact-summary-line" key={currency}><span>{currency}</span><strong>{moneyInCurrency((dashboard.cashBalances || {})[currency] || (currency === "RUB" ? dashboard.cashBalance : "0") || "0",currency)}</strong></div>)}</div>
+              <div className="compact-summary-lines cash-summary-lines">{cashCurrencyOrder.map((currency)=><div className="compact-summary-line" key={currency}><span>{currency}</span><strong>{moneyInCurrency((dashboard.cashBalances || {})[currency] || (currency === "RUB" ? dashboard.cashBalance : "0") || "0",currency)}</strong></div>)}</div>
             </div>
             <div className="stat-card compact-summary-card" aria-label="Иностранные счета">
               <div className="stat-top"><span>Иностранные счета</span><span className="stat-icon tone-violet"><ArrowLeftRight size={17} /></span></div>

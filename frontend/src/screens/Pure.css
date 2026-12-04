@@ -1562,20 +1562,28 @@
 
 .compact-summary-card { padding: 14px 16px; }
 .compact-summary-lines { display: grid; gap: 5px; margin-top: 8px; }
-.compact-summary-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 11px; }
-.compact-summary-line strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.compact-summary-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 12px; }
+.compact-summary-line strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(20px, 2vw, 25px);
+  letter-spacing: -.4px;
+  line-height: 1.25;
+}
 .cash-summary-lines {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 12px;
-  row-gap: 3px;
+  column-gap: 14px;
+  row-gap: 8px;
 }
 .cash-summary-lines .compact-summary-line {
-  gap: 5px;
+  gap: 6px;
   padding: 1px 0;
-  font-size: 10px;
+  font-size: 11px;
 }
 .cash-summary-lines .compact-summary-line strong {
-  font-size: 11px;
+  font-size: clamp(20px, 2vw, 25px);
   text-align: right;
 }
 .accounts-compact-panel .cash-summary-lines {

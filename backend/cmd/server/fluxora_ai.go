@@ -170,7 +170,7 @@ func fluxoraAIReminderHandler(w http.ResponseWriter, r *http.Request, db *pgxpoo
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	var created bool
-	err = db.QueryRow(ctx, "WITH recent AS (SELECT EXISTS(SELECT 1 FROM fluxora_ai_messages WHERE user_id=$1 AND role='assistant' AND content=$2 AND created_at > NOW()-INTERVAL '10 minutes') AS was_sent), inserted AS (INSERT INTO fluxora_ai_messages(user_id,role,content) SELECT $1,'assistant',$2 FROM recent WHERE NOT was_sent RETURNING id) SELECT EXISTS(SELECT 1 FROM inserted)", uid, fluxoraReminderText).Scan(&created)
+	err = db.QueryRow(ctx, "WITH recent AS (SELECT EXISTS(SELECT 1 FROM fluxora_ai_messages WHERE user_id=$1 AND role='assistant' AND content=$2 AND created_at > NOW()-INTERVAL '1 hour') AS was_sent), inserted AS (INSERT INTO fluxora_ai_messages(user_id,role,content) SELECT $1,'assistant',$2 FROM recent WHERE NOT was_sent RETURNING id) SELECT EXISTS(SELECT 1 FROM inserted)", uid, fluxoraReminderText).Scan(&created)
 	if err != nil {
 		http.Error(w, `{"error":"Не удалось создать напоминание"}`, 500)
 		return
