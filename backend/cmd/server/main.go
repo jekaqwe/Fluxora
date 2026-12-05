@@ -189,6 +189,13 @@ func main() {
 		notificationsHandler(w, r, db)
 	})
 
+	// Закрытая административная панель
+	http.HandleFunc("/api/admin/login", func(w http.ResponseWriter, r *http.Request) { adminLoginHandler(w, r) })
+	http.HandleFunc("/api/admin/session", func(w http.ResponseWriter, r *http.Request) { adminSessionHandler(w, r) })
+	http.HandleFunc("/api/admin/logout", func(w http.ResponseWriter, r *http.Request) { adminLogoutHandler(w, r) })
+	http.HandleFunc("/api/admin/reports", func(w http.ResponseWriter, r *http.Request) { adminReportsHandler(w, r, db) })
+	http.HandleFunc("/api/admin/reports/", func(w http.ResponseWriter, r *http.Request) { adminDownloadHandler(w, r, db) })
+
 	// Отправка репортов в S3
 	http.HandleFunc("/api/reports", func(w http.ResponseWriter, r *http.Request) {
 		reportHandler(w, r, db)
