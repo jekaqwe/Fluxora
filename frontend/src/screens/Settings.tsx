@@ -3,7 +3,6 @@ import {
   UserRound,
   ShieldCheck,
   Bell,
-  Palette,
   Eye,
   LockKeyhole,
   MonitorSmartphone,
@@ -32,7 +31,6 @@ const sections = [
   { id: "account", label: "Аккаунт", Icon: UserRound },
   { id: "security", label: "Безопасность", Icon: ShieldCheck },
   { id: "notifications", label: "Уведомления", Icon: Bell },
-  { id: "appearance", label: "Оформление", Icon: Palette },
   { id: "privacy", label: "Приватность", Icon: Eye },
 ];
 function Settings() {
@@ -55,9 +53,6 @@ function Settings() {
       return {};
     }
   });
-  const [theme, setTheme] = useState(
-    localStorage.getItem("fluxora_theme") || "auto",
-  );
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [repeatNewPassword, setRepeatNewPassword] = useState("");
@@ -186,14 +181,6 @@ function Settings() {
         return r.json();
       })
       .then((data) => {
-        setTheme(data.theme || "auto");
-        document.documentElement.dataset.theme =
-          data.theme === "auto"
-            ? window.matchMedia("(prefers-color-scheme: dark)").matches
-              ? "dark"
-              : "light"
-            : data.theme || "auto";
-        localStorage.setItem("fluxora_theme", data.theme || "auto");
         const merged = {
           ...(data.notifications || {}),
           ...(data.privacy || {}),
@@ -284,28 +271,6 @@ function Settings() {
       setPrefsError(
         e instanceof Error ? e.message : "Ошибка сохранения настроек",
       );
-    }
-  };
-  const saveTheme = async (value: string) => {
-    setTheme(value);
-    localStorage.setItem("fluxora_theme", value);
-    document.documentElement.dataset.theme =
-      value === "auto"
-        ? window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light"
-        : value;
-    setPrefsError("");
-    try {
-      const r = await fetch("/api/settings/preferences", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: value }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || "Не удалось сохранить тему");
-    } catch (e) {
-      setPrefsError(e instanceof Error ? e.message : "Ошибка сохранения темы");
     }
   };
   const isOn = (key: string) => prefs[key] ?? true;
@@ -775,34 +740,6 @@ function Settings() {
                   />
                 </div>
               ))}
-            </>
-          )}
-          {section === "appearance" && (
-            <>
-              <div className="toggle-row">
-                <span>
-                  <strong>Тема оформления</strong>
-                  <br />
-                  <small className="muted">
-                    Выберите внешний вид интерфейса
-                  </small>
-                </span>
-              </div>
-              <div className="filter-pills" style={{ marginTop: 16 }}>
-                {["light", "dark", "auto"].map((t) => (
-                  <button
-                    key={t}
-                    className={`filter-pill ${theme === t ? "active" : ""}`}
-                    onClick={() => void saveTheme(t)}
-                  >
-                    {t === "light" ? "Светлая" : t === "dark" ? "Тёмная" : "Системная"}
-                  </button>
-                ))}
-              </div>
-              <p className="muted" style={{ fontSize: 10, marginTop: 12 }}>
-                Тема и параметры сохраняются в аккаунте и синхронизируются между
-                устройствами.
-              </p>
             </>
           )}
           {section === "privacy" && (
