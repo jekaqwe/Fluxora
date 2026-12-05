@@ -680,3 +680,77 @@ body { background: #080713; }
   background-size: auto, auto, auto, 390px 290px, 390px 290px, 390px 290px, 390px 290px, 390px 290px, 390px 290px, auto;
 }
 .auth-loading { background: #080713; }
+
+
+
+/* Unified transparent glass surfaces: cards, panels, dialogs and notifications */
+.pure-panel,
+.stat-card,
+.app-sidebar,
+.mobile-header,
+.mobile-bottom-nav,
+.premium-promo-banner,
+.premium-promo-popover,
+.global-achievement-modal,
+.global-achievement-item,
+.android-compatibility-notice,
+.operation-modal,
+.debt-modal,
+.recurring-modal,
+.goal-modal,
+[role="dialog"],
+[role="alertdialog"],
+div[class*="modal"],
+section[class*="modal"],
+div[class*="popover"],
+section[class*="popover"],
+div[class*="dropdown"],
+div[class*="notification"],
+div[class*="toast"],
+div[class*="alert"],
+section[class*="card"],
+article[class*="card"],
+div[class*="card"],
+section[class*="panel"],
+article[class*="panel"],
+div[class*="panel"] {
+  background-color: rgba(15, 10, 34, 0.38) !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+
+/* Remove separators and outlines from the outer edges of glass surfaces */
+.pure-panel,
+.stat-card,
+.app-sidebar,
+.mobile-header,
+.mobile-bottom-nav,
+.premium-promo-banner,
+.premium-promo-popover,
+.global-achievement-modal,
+.android-compatibility-notice,
+.operation-modal,
+.debt-modal,
+.recurring-modal,
+.goal-modal,
+[role="dialog"],
+[role="alertdialog"],
+div[class*="modal"],
+section[class*="modal"],
+div[class*="popover"],
+section[class*="popover"],
+div[class*="notification"],
+div[class*="toast"] {
+  border-color: transparent !important;
+}
+
+/* Keep hover and active states clean, without restoring outlines */
+.pure-panel:hover,
+.stat-card:hover,
+.premium-promo-banner:hover {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
