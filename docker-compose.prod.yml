@@ -25,6 +25,9 @@ services:
       POLZA_MODEL: ${POLZA_MODEL:-qwen/qwen3.5-9b}
       POLZA_BASE_URL: ${POLZA_BASE_URL:-https://polza.ai/api/v1}
       COOKIE_SECURE: "true"
+      ADMIN_USERNAME: ${ADMIN_USERNAME:?Set ADMIN_USERNAME in the root .env file}
+      ADMIN_PASSWORD_BCRYPT: ${ADMIN_PASSWORD_BCRYPT:?Set ADMIN_PASSWORD_BCRYPT in the root .env file}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:?Set ADMIN_SESSION_SECRET in the root .env file}
       S3_ENDPOINT: ${S3_ENDPOINT:-https://s3.regru.cloud}
       S3_BUCKET: ${S3_BUCKET:-fluxora.su}
       # REG.RU Signature V4 signing region.
