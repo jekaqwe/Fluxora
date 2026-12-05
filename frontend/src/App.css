@@ -1236,7 +1236,7 @@ body,
 /* Unified transparent controls and chart surfaces with a fine violet outline */
 :where(
   button,
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="reset"]):not([type="hidden"]),
+  input:not([type="hidden"]),
   select,
   textarea,
   [role="button"],
@@ -1267,14 +1267,14 @@ body,
 ) {
   background: transparent !important;
   background-color: transparent !important;
-  border: 1px solid #4500e2 !important;
+  border: 1px solid #190c26 !important;
   outline: none !important;
   box-shadow: none !important;
 }
 
 :where(
   button,
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="reset"]):not([type="hidden"]),
+  input:not([type="hidden"]),
   select,
   textarea,
   [role="button"],
@@ -1305,7 +1305,7 @@ body,
 ):is(:hover, :focus, :focus-visible, :active) {
   background: transparent !important;
   background-color: transparent !important;
-  border-color: #4500e2 !important;
+  border-color: #190c26 !important;
   box-shadow: none !important;
 }
 
