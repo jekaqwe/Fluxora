@@ -1529,3 +1529,16 @@ body,
   border: 0 !important;
   border-color: transparent !important;
 }
+
+
+/* Analytics: make the detailed expense structure panel transparent */
+.analytics-page .analytics-table-panel,
+.analytics-page .analytics-table-panel-inner,
+.analytics-page .analytics-table-panel-inner .pure-panel,
+.analytics-page .analytics-table-panel-inner .panel,
+.analytics-page .analytics-table-panel-inner .panel-content,
+.analytics-page .analytics-table-panel-inner .analytics-table-wrap {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
