@@ -211,7 +211,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
           <div className="auth-card-content">
             <div className="auth-mobile-brand"><img src={logo} alt="" /><span>Fluxora</span></div>
             <div className="auth-card-heading">
-              <span className="auth-card-kicker">{isRegister ? "СОЗДАЙ СВОЁ ПРОСТРАНСТВО" : "С РАДОСТЬЮ СНОВА ВИДИМ ТЕБЯ"}</span>
+              <span className="auth-card-kicker">{isRegister ? "СОЗДАЙ СВОЁ ПРОСТРАНСТВО" : "Рады видеть тебя снова"}</span>
               <h2 id="auth-title">{isRegister ? "Создать аккаунт" : "С возвращением"}</h2>
               <p>{isRegister ? "Начни управлять финансами осознанно" : "Войди, чтобы продолжить свой путь"}</p>
             </div>
