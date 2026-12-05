@@ -965,3 +965,9 @@ div[class*="toast"] {
     transform: none !important;
   }
 }
+
+
+/* Sidebar hover text and icon color */
+.sidebar-link:hover {
+  color: #11114e !important;
+}
