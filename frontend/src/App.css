@@ -872,3 +872,29 @@ div[class*="toast"] {
   color: #e8f3ff;
   background: #100d25;
 }
+
+/* Sidebar collapse/expand control: fully transparent in every state */
+.sidebar-expand-toggle,
+.sidebar-expand-toggle:hover,
+.sidebar-expand-toggle:focus,
+.sidebar-expand-toggle:focus-visible,
+.sidebar-expand-toggle:active,
+:root[data-theme="dark"] .sidebar-expand-toggle,
+:root[data-theme="dark"] .sidebar-expand-toggle:hover,
+:root[data-theme="dark"] .sidebar-expand-toggle:focus,
+:root[data-theme="dark"] .sidebar-expand-toggle:focus-visible,
+:root[data-theme="dark"] .sidebar-expand-toggle:active {
+  color: inherit;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.sidebar-expand-toggle::before,
+.sidebar-expand-toggle::after {
+  border: 0 !important;
+  box-shadow: none !important;
+}
