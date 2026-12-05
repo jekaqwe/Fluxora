@@ -1267,7 +1267,7 @@ body,
 ) {
   background: transparent !important;
   background-color: transparent !important;
-  border: 1px solid #190c26 !important;
+  border: 1px solid #261239 !important;
   outline: none !important;
   box-shadow: none !important;
 }
@@ -1305,7 +1305,7 @@ body,
 ):is(:hover, :focus, :focus-visible, :active) {
   background: transparent !important;
   background-color: transparent !important;
-  border-color: #190c26 !important;
+  border-color: #261239 !important;
   box-shadow: none !important;
 }
 
