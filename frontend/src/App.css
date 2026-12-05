@@ -1476,3 +1476,16 @@ body,
   outline: 0 !important;
   box-shadow: none !important;
 }
+
+
+/* Analytics currency and period selector block: transparent background */
+.analytics-page .analytics-toolbar,
+.analytics-page .analytics-filter-group,
+.analytics-page .analytics-currency-pills,
+.analytics-page .analytics-period-pills,
+.analytics-page .analytics-toolbar:hover,
+.analytics-page .analytics-filter-group:hover {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
