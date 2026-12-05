@@ -1,4 +1,9 @@
 fluxora.su, www.fluxora.su {
+    header Cache-Control "no-store, no-cache, must-revalidate"
+    respond "" 200
+}
+
+app.fluxora.su {
     header {
         Strict-Transport-Security "max-age=31536000"
         X-Content-Type-Options "nosniff"
