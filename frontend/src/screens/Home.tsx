@@ -9,7 +9,8 @@ import {
   Wallet,
   Banknote,
 } from "lucide-react";
-import { PageHeading, Panel, Stat, Donut, LineChart } from "./ui";
+import { PageHeading, Panel, Stat, Donut } from "./ui";
+import { AnalyticsExpenseChart } from "./Analytics";
 import "./Pure.css";
 import QuickEntry from "./QuickEntry";
 
@@ -188,14 +189,6 @@ function Home() {
     [analytics, categoryTotal],
   );
   const trend = analytics?.trend ?? [];
-  const trendValues = trend.map((item) => Number(item.expense));
-
-  const labels = trend.map((item) =>
-    new Date(item.date + "T00:00:00").toLocaleDateString("ru-RU", {
-      day: "2-digit",
-      month: "2-digit",
-    }),
-  );
   const foreignBalances = Object.fromEntries(
     Object.entries(dashboard?.currencyBalances || {}).filter(
       ([currency]) => currency !== "RUB",
@@ -343,11 +336,7 @@ function Home() {
           <div className="pure-grid two" style={{ marginTop: 16 }}>
             <Panel title="Динамика расходов" subtitle="По дням текущего месяца">
               {trend.length ? (
-                <LineChart
-                  values={trendValues}
-                  labels={labels}
-                  valueLabels={trend.map((item) => money(item.expense))}
-                />
+                <AnalyticsExpenseChart points={trend} currency="RUB" />
               ) : (
                 <div className="empty-note">
                   За этот месяц операций пока нет.

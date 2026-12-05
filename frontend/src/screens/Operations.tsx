@@ -139,8 +139,8 @@ const formatMinorUnits = (value: bigint, precision: number) => {
   if (precision === 0) return whole.toString();
   return `${whole}.${(value % scale).toString().padStart(precision, "0")}`;
 };
-const localDate = () => {
-  const now = new Date();
+const localDate = (date = new Date()) => {
+  const now = date;
   return [
     now.getFullYear(),
     String(now.getMonth() + 1).padStart(2, "0"),
@@ -184,6 +184,9 @@ function Operations() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
+  const [historyPeriod, setHistoryPeriod] = useState<"week" | "month" | "year" | "custom">("month");
+  const [historyFrom, setHistoryFrom] = useState(localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  const [historyTo, setHistoryTo] = useState(localDate());
   const pageSize = 20;
 
   const load = async () => {
@@ -286,16 +289,33 @@ function Operations() {
     return () => { cancelled = true; window.clearTimeout(timeout); controller.abort(); };
   }, [kind, accountId, transferAccountId, accounts, editingId, items]);
 
+  const historyRange = useMemo(() => {
+    const now = new Date();
+    const end = localDate(now);
+    if (historyPeriod === "custom") return { from: historyFrom, to: historyTo };
+    if (historyPeriod === "year") return { from: localDate(new Date(now.getFullYear(), 0, 1)), to: end };
+    if (historyPeriod === "week") {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      return { from: localDate(start), to: end };
+    }
+    return { from: localDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: end };
+  }, [historyPeriod, historyFrom, historyTo]);
+
   const visible = useMemo(
     () =>
-      items.filter(
-        (item) =>
-          (filter === "all" || item.type === filter) &&
-          (item.title + " " + item.category + " " + item.comment)
-            .toLowerCase()
-            .includes(query.toLowerCase()),
-      ),
-    [items, filter, query],
+      items
+        .filter(
+          (item) =>
+            item.date >= historyRange.from &&
+            item.date <= historyRange.to &&
+            (filter === "all" || item.type === filter) &&
+            (item.title + " " + item.category + " " + item.comment)
+              .toLowerCase()
+              .includes(query.toLowerCase()),
+        )
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
+    [items, filter, query, historyRange],
   );
 
   const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
@@ -745,6 +765,32 @@ function Operations() {
             placeholder="Поиск по операциям"
           />
         </div>
+        <div className="analytics-filter-group operations-history-period">
+          <span className="analytics-filter-label">ПЕРИОД</span>
+          <div className="filter-pills analytics-period-pills">
+            {([
+              ["week", "Неделя"],
+              ["month", "Месяц"],
+              ["year", "Год"],
+              ["custom", "Период"],
+            ] as ["week" | "month" | "year" | "custom", string][]).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`filter-pill ${historyPeriod === key ? "active" : ""}`}
+                onClick={() => { setHistoryPeriod(key); setHistoryPage(1); }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {historyPeriod === "custom" && (
+          <div className="form-row analytics-custom-range operations-history-date-range">
+            <DatePicker label="С даты" value={historyFrom} max={historyTo} onChange={(value) => { setHistoryFrom(value); setHistoryPage(1); }} />
+            <DatePicker label="По дату" value={historyTo} min={historyFrom} onChange={(value) => { setHistoryTo(value); setHistoryPage(1); }} />
+          </div>
+        )}
         <div className="transaction-list operations-history-list">
           {paginatedVisible.map((item) => {
             const isIncome = item.type === "income" || (item.type === "atm" && item.comment === "withdrawal");

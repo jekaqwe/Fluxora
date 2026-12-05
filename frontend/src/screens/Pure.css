@@ -332,6 +332,8 @@
 .operations-history-list {
   position: relative;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(10, minmax(0, auto));
+  grid-auto-flow: column;
   column-gap: 32px;
 }
 .operations-history-list::after {
@@ -391,6 +393,8 @@
 @media (max-width: 850px) {
   .operations-history-list {
     grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-flow: row;
   }
   .operations-history-list::after {
     display: none;
@@ -3143,3 +3147,6 @@ a:focus-visible {
     min-height: 42px;
   }
 }
+
+.operations-history-period { margin: 0 0 14px; }
+.operations-history-date-range { margin: 0 0 16px; }

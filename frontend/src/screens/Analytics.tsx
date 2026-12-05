@@ -76,7 +76,7 @@ const palette = [
 ];
 
 
-function AnalyticsExpenseChart({ points, currency }: { points: Point[]; currency: string }) {
+export function AnalyticsExpenseChart({ points, currency }: { points: Point[]; currency: string }) {
  const [active,setActive]=useState<number|null>(null);
  const W=720,H=220,L=48,R=12,T=14,B=54, values=points.map(p=>Number(p.expense)), max=Math.max(1,...values);
  const x=(i:number)=>L+i*(points.length>1?(W-L-R)/(points.length-1):0), y=(v:number)=>T+(1-v/max)*(H-T-B);
