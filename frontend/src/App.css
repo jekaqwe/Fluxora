@@ -1313,3 +1313,75 @@ body,
   color: #8c8c8c !important;
   opacity: 1;
 }
+
+
+/* Restore the sidebar appearance without changing other controls */
+.app-sidebar,
+.app-sidebar--expanded,
+:root[data-theme="dark"] .app-sidebar,
+:root[data-theme="dark"] .app-sidebar--expanded {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  border-right: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.app-sidebar .sidebar-link,
+.app-sidebar--expanded .sidebar-link,
+.app-sidebar .sidebar-link:hover,
+.app-sidebar--expanded .sidebar-link:hover,
+.app-sidebar .sidebar-link:focus,
+.app-sidebar--expanded .sidebar-link:focus,
+.app-sidebar .sidebar-link:focus-visible,
+.app-sidebar--expanded .sidebar-link:focus-visible,
+.app-sidebar .sidebar-link:active,
+.app-sidebar--expanded .sidebar-link:active {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+.app-sidebar .sidebar-link:not(.sidebar-link--active),
+.app-sidebar--expanded .sidebar-link:not(.sidebar-link--active) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+.app-sidebar .sidebar-link:not(.sidebar-link--active):hover,
+.app-sidebar--expanded .sidebar-link:not(.sidebar-link--active):hover {
+  background: rgba(69, 0, 226, .10) !important;
+  background-color: rgba(69, 0, 226, .10) !important;
+}
+
+.app-sidebar .sidebar-link--active,
+.app-sidebar--expanded .sidebar-link--active,
+.app-sidebar .sidebar-link--active:hover,
+.app-sidebar--expanded .sidebar-link--active:hover,
+.app-sidebar .sidebar-link--active:focus,
+.app-sidebar--expanded .sidebar-link--active:focus,
+.app-sidebar .sidebar-link--active:focus-visible,
+.app-sidebar--expanded .sidebar-link--active:focus-visible,
+.app-sidebar .sidebar-link--active:active {
+  background: #11114e !important;
+  background-color: #11114e !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: 0 7px 16px rgba(52, 120, 246, .18) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.app-sidebar .sidebar-expand-toggle,
+.app-sidebar .sidebar-expand-toggle:hover,
+.app-sidebar .sidebar-expand-toggle:focus,
+.app-sidebar .sidebar-expand-toggle:focus-visible,
+.app-sidebar .sidebar-expand-toggle:active {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
