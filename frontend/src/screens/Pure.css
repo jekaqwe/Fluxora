@@ -2403,7 +2403,7 @@
 .analytics-observations>div>span{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:rgba(67,139,250,.12);color:#438bfa}
 .positive{color:#0aa98a!important}.negative{color:#e47791!important}
 .fluxora-ai-launcher{position:fixed;right:28px;bottom:28px;z-index:1200;display:flex;align-items:center;gap:11px;padding:10px 15px 10px 10px;border:1px solid rgba(255,255,255,.55);border-radius:18px;background:linear-gradient(125deg,#182c55,#344b91 58%,#6958bd);color:#fff;box-shadow:0 12px 38px rgba(49,67,133,.35);cursor:pointer;transition:transform .2s,box-shadow .2s;animation:fluxora-ai-float 3.8s ease-in-out infinite}
-.fluxora-ai-unread-dot{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border:2px solid #fff;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px rgba(239,68,68,.18)}
+.fluxora-ai-unread-dot{position:absolute;top:-2px;right:-2px;width:6px;height:6px;border:0;border-radius:50%;background:#ef4444;box-shadow:none}
 .fluxora-ai-launcher:hover{transform:translateY(-3px);box-shadow:0 16px 42px rgba(49,67,133,.45)}
 .ai-orbit{display:grid;place-items:center;width:38px;height:38px;border-radius:13px;background:linear-gradient(145deg,#8b7bff,#4d9dff);box-shadow:0 0 20px rgba(130,137,255,.5)}
 .ai-launcher-copy{display:grid;gap:2px;text-align:left}.ai-launcher-copy strong{font-size:12px;letter-spacing:.2px}.ai-launcher-copy small{font-size:9px;color:rgba(255,255,255,.72)}

@@ -60,6 +60,10 @@ var achievementDefinitions = []achievementDefinition{
 	{"first_savings", "Первые накопления", "Вы впервые пополнили цель", 20},
 	{"first_family_budget", "Семейный бюджет", "Вы создали или приняли семейный бюджет", 20},
 	{"thirty_day_streak", "30 дней подряд", "Вы сохраняли финансовую активность 30 дней подряд", 100},
+	{"ai_first_chat", "Первый контакт", "Вы впервые пообщались с Флюксарой", 15},
+	{"ai_ten_chats", "На одной волне", "Вы отправили Флюксаре 10 сообщений", 40},
+	{"premium_member", "Премиум-класс", "Вы стали пользователем Fluxora Premium", 75},
+	{"family_full_roster", "Полный состав", "Ваша семейная группа собрала всех 6 участников", 60},
 }
 
 func awardAchievement(ctx context.Context, tx pgx.Tx, userID int64, def achievementDefinition) (bool, error) {
@@ -123,7 +127,7 @@ func gamificationHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	}
 	defer tx.Rollback(r.Context())
 	var operations int64
-	var completedGoals, savings, family bool
+	var completedGoals, savings, family, aiFirst, aiTen, premium, familyFullRoster bool
 	if err := tx.QueryRow(r.Context(), `SELECT (SELECT COUNT(*) FROM transactions WHERE user_id=$1)+(SELECT COUNT(*) FROM family_transactions WHERE author_user_id=$1)`, userID).Scan(&operations); err != nil {
 		http.Error(w, `{"error":"Не удалось проверить операции"}`, 500)
 		return
@@ -140,6 +144,9 @@ func gamificationHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		http.Error(w, `{"error":"Не удалось проверить семейный бюджет"}`, 500)
 		return
 	}
+	if err := tx.QueryRow(r.Context(), `SELECT COUNT(*)>0,COUNT(*)>=10 FROM fluxora_ai_messages WHERE user_id=$1 AND role='user'`, userID).Scan(&aiFirst,&aiTen); err != nil { http.Error(w, `{"error":"Не удалось проверить активность Флюксары"}`, 500); return }
+	if err := tx.QueryRow(r.Context(), `SELECT subscription_tier='premium' FROM users WHERE id=$1`, userID).Scan(&premium); err != nil { http.Error(w, `{"error":"Не удалось проверить Premium"}`, 500); return }
+	if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM family_members owner JOIN family_members members ON members.family_id=owner.family_id WHERE owner.user_id=$1 AND owner.role='owner' GROUP BY owner.family_id HAVING COUNT(*)>=6)`, userID).Scan(&familyFullRoster); err != nil { http.Error(w, `{"error":"Не удалось проверить состав семьи"}`, 500); return }
 	rows, err := tx.Query(r.Context(), `SELECT DISTINCT activity_date FROM (
   SELECT operation_date AS activity_date FROM transactions WHERE user_id=$1
   UNION SELECT operation_date FROM family_transactions WHERE author_user_id=$1
@@ -160,7 +167,7 @@ func gamificationHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	}
 	rows.Close()
 	streak := calculateActivityStreak(dates, time.Now().UTC())
-	checks := map[string]bool{"first_operation": operations >= 1, "ten_operations": operations >= 10, "hundred_operations": operations >= 100, "first_goal_completed": completedGoals, "first_savings": savings, "first_family_budget": family, "thirty_day_streak": streak >= 30}
+	checks := map[string]bool{"first_operation": operations >= 1, "ten_operations": operations >= 10, "hundred_operations": operations >= 100, "first_goal_completed": completedGoals, "first_savings": savings, "first_family_budget": family, "thirty_day_streak": streak >= 30, "ai_first_chat": aiFirst, "ai_ten_chats": aiTen, "premium_member": premium, "family_full_roster": familyFullRoster}
 	newlyUnlockedKeys := make(map[string]bool)
 	for _, def := range achievementDefinitions {
 		if checks[def.key] {

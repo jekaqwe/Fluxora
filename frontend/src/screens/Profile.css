@@ -561,3 +561,10 @@
 @media(max-width:1050px){.profile-achievement-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.profile-main-grid{grid-template-columns:1fr}.profile-achievement-grid{grid-template-columns:1fr}.profile-award-modal{padding:27px 17px 20px}.profile-award-modal h2{font-size:20px}}
 @media(prefers-reduced-motion:reduce){.profile-award-backdrop,.profile-award-modal,.profile-award-spark{animation:none}.profile-achievement-card{transition:none}}
+
+.profile-achievement-card.is-unlocked{background:color-mix(in srgb,var(--accent,#8b5cf6) 9%,var(--surface,#fff));border-color:color-mix(in srgb,var(--accent,#8b5cf6) 32%,var(--border,transparent))}
+.profile-achievement-copy strong,.profile-streak-card strong,.profile-level-number{color:var(--text-primary)}
+.profile-award-modal{background:var(--surface);border-color:var(--border);color:var(--text-primary)}
+.profile-award-close,.profile-award-item{background:var(--surface-muted);border-color:var(--border)}
+.profile-award-modal h2,.profile-award-item strong{color:var(--text-primary)}
+.profile-award-subtitle,.profile-award-item small{color:var(--text-secondary)}

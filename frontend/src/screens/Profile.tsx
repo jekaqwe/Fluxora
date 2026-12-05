@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import {
   UserRound, Trophy, Star, TrendingUp, CalendarDays,
   Camera, Trash2, LockKeyhole, CheckCircle2, Flame, Target,
-  PiggyBank, Users, Sparkles, Clock3, X,
+  PiggyBank, Users, Sparkles,
 } from "lucide-react";
 import { PageHeading, Panel, Progress } from "./ui";
 import "./Pure.css";
@@ -34,6 +34,10 @@ const achievementIcons = {
   first_savings: PiggyBank,
   first_family_budget: Users,
   thirty_day_streak: Flame,
+  ai_first_chat: Sparkles,
+  ai_ten_chats: Star,
+  premium_member: Trophy,
+  family_full_roster: Users,
 };
 
 function formatAchievementDate(value: string) {
@@ -45,7 +49,6 @@ function formatAchievementDate(value: string) {
 function Profile() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [game, setGame] = useState<Gamification | null>(null);
-  const [newAchievements, setNewAchievements] = useState<Achievement[]>([]);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState("");
 
@@ -59,20 +62,13 @@ function Profile() {
     if (!r.ok) throw new Error("Не удалось загрузить достижения");
     const data: Gamification = await r.json();
     setGame(data);
-    if (data.newlyUnlocked?.length) setNewAchievements(data.newlyUnlocked);
+    if (data.newlyUnlocked?.length) window.dispatchEvent(new CustomEvent("fluxora:achievements-unlocked", { detail: data.newlyUnlocked }));
   };
   useEffect(() => {
     void loadProfile().catch((e) => setAvatarError(e.message));
     void loadGame().catch((e) => setAvatarError(e.message));
   }, []);
-  useEffect(() => {
-    if (!newAchievements.length) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setNewAchievements([]);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [newAchievements.length]);
+
 
   const handleAvatarChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -145,7 +141,7 @@ function Profile() {
 
       <div className="pure-grid three profile-stats" style={{ marginTop: 16 }}>
         <div className="stat-card"><span className="muted" style={{ fontSize: 11 }}>Операции</span><strong>{game?.operations ?? "…"}</strong></div>
-        <div className="stat-card"><span className="muted" style={{ fontSize: 11 }}>Достижения</span><strong>{game?.achievements.length ?? "…"}/{game?.catalog.length ?? 7}</strong></div>
+        <div className="stat-card"><span className="muted" style={{ fontSize: 11 }}>Достижения</span><strong>{game?.achievements.length ?? "…"}/{game?.catalog.length ?? 11}</strong></div>
         <div className="stat-card"><span className="muted" style={{ fontSize: 11 }}>Дней подряд</span><strong>{game?.currentStreak ?? "…"}</strong></div>
       </div>
 
@@ -172,7 +168,7 @@ function Profile() {
       </div>
 
       <div style={{ marginTop: 16 }}>
-        <Panel title="Коллекция достижений" subtitle="Открывайте награды за реальные финансовые действия" action={<span className="profile-achievement-counter">{game?.achievements.length ?? 0} из {game?.catalog.length ?? 7}</span>}>
+        <Panel title="Коллекция достижений" subtitle="Открывайте награды за реальные финансовые действия" action={<span className="profile-achievement-counter">{game?.achievements.length ?? 0} из {game?.catalog.length ?? 11}</span>}>
           <div className="profile-achievement-grid">
             {(game?.catalog ?? []).map((achievement) => {
               const Icon = achievementIcons[achievement.key as keyof typeof achievementIcons] ?? Trophy;
@@ -195,46 +191,7 @@ function Profile() {
         </Panel>
       </div>
 
-      <div style={{ marginTop: 16 }}>
-        <Panel title="История наград" subtitle="За какие достижения начислялся опыт" action={<span className="profile-achievement-counter">{game?.achievements.length ?? 0} записей</span>}>
-          {game?.achievements.length ? (
-            <div className="profile-history-list">
-              {[...game.achievements].sort((a, b) => new Date(b.awardedAt).getTime() - new Date(a.awardedAt).getTime()).map((achievement) => {
-                const Icon = achievementIcons[achievement.key as keyof typeof achievementIcons] ?? Trophy;
-                return (
-                  <div className="profile-history-item" key={achievement.key}>
-                    <div className="profile-history-icon"><Icon size={17} /></div>
-                    <div className="profile-history-copy"><strong>{achievement.title}</strong><small><Clock3 size={12} />{formatAchievementDate(achievement.awardedAt)}</small></div>
-                    <strong className="profile-history-xp">+{achievement.xpAwarded} XP</strong>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="profile-history-empty"><Trophy size={22} /><strong>Пока нет полученных наград</strong><span>Выполняйте условия достижений, и здесь появится история вашего прогресса.</span></div>
-          )}
-        </Panel>
-      </div>
 
-      {newAchievements.length > 0 && (
-        <div className="profile-award-backdrop" role="presentation" onClick={() => setNewAchievements([])}>
-          <section className="profile-award-modal" role="dialog" aria-modal="true" aria-labelledby="profile-award-title" onClick={(event) => event.stopPropagation()}>
-            <button className="profile-award-close" type="button" aria-label="Закрыть" onClick={() => setNewAchievements([])}><X size={18} /></button>
-            <div className="profile-award-spark"><Trophy size={32} /></div>
-            <span className="profile-award-eyebrow">НОВАЯ НАГРАДА</span>
-            <h2 id="profile-award-title">{newAchievements.length === 1 ? "Достижение открыто!" : "Новые достижения!"}</h2>
-            <p className="profile-award-subtitle">Ваши финансовые привычки приносят результат. Так держать!</p>
-            <div className="profile-award-items">
-              {newAchievements.map((achievement) => {
-                const Icon = achievementIcons[achievement.key as keyof typeof achievementIcons] ?? Trophy;
-                return <div className="profile-award-item" key={achievement.key}><div className="profile-award-item-icon"><Icon size={22} /></div><div><strong>{achievement.title}</strong><small>{achievement.description}</small></div><b>+{achievement.xpAwarded} XP</b></div>;
-              })}
-            </div>
-            <div className="profile-award-total"><Sparkles size={17} />Начислено <strong>+{newAchievements.reduce((sum, item) => sum + item.xpAwarded, 0)} XP</strong></div>
-            <button className="pure-button profile-award-button" type="button" onClick={() => setNewAchievements([])}>Отлично!</button>
-          </section>
-        </div>
-      )}
     </div>
   );
 }

@@ -75,6 +75,27 @@ function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(() => localStorage.getItem("fluxora_sidebar_expanded") !== "false");
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [achievementPopup, setAchievementPopup] = useState<any[]>([]);
+  useEffect(() => {
+    const onUnlocked = (event: Event) => {
+      const detail = (event as CustomEvent<any[]>).detail;
+      if (Array.isArray(detail) && detail.length) setAchievementPopup(detail);
+    };
+    window.addEventListener("fluxora:achievements-unlocked", onUnlocked);
+    const check = async () => {
+      try {
+        const response = await fetch("/api/gamification", { credentials: "include", cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (Array.isArray(data.newlyUnlocked) && data.newlyUnlocked.length) window.dispatchEvent(new CustomEvent("fluxora:achievements-unlocked", { detail: data.newlyUnlocked }));
+      } catch {}
+    };
+    void check();
+    const timer = window.setInterval(check, 30000);
+    const onFocus = () => { if (document.visibilityState === "visible") void check(); };
+    document.addEventListener("visibilitychange", onFocus);
+    return () => { window.removeEventListener("fluxora:achievements-unlocked", onUnlocked); document.removeEventListener("visibilitychange", onFocus); window.clearInterval(timer); };
+  }, []);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [premiumPromoOpen, setPremiumPromoOpen] = useState(false);
   const [showPremiumPromo] = useState(() => { const now = new Date(); return now >= new Date(2026, 11, 3) && now < new Date(2026, 11, 15); });
@@ -386,6 +407,15 @@ function App() {
         {page}
       </main>
       <FluxoraAI />
+      {achievementPopup.length > 0 && <div className="global-achievement-backdrop" onClick={() => setAchievementPopup([])}>
+        <section className="global-achievement-modal" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+          <button type="button" className="global-achievement-close" onClick={() => setAchievementPopup([])} aria-label="Закрыть"><X size={18}/></button>
+          <div className="global-achievement-icon"><Sparkles size={30}/></div><span>НОВОЕ ДОСТИЖЕНИЕ</span>
+          <h2>{achievementPopup.length === 1 ? "Достижение открыто!" : "Новые достижения!"}</h2>
+          {achievementPopup.map((item:any) => <div className="global-achievement-item" key={item.key}><strong>{item.title}</strong><small>{item.description}</small><b>+{item.xpAwarded} XP</b></div>)}
+          <button type="button" className="pure-button global-achievement-ok" onClick={() => setAchievementPopup([])}>Отлично!</button>
+        </section>
+      </div>}
       <nav className='mobile-bottom-nav' aria-label='Мобильная навигация'>
         <button type='button' className={`mobile-nav-link ${currentPage === 'home' ? 'active' : ''}`} aria-current={currentPage === 'home' ? 'page' : undefined} onClick={() => selectPage('home')}>
           <Home size={20} /><span>Главная</span>
