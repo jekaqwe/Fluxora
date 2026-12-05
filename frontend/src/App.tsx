@@ -18,6 +18,7 @@ import {
   ChevronDown,
   Sparkles,
   X,
+  Smartphone,
 } from "lucide-react";
 import HomeScreen from "./screens/Home";
 import Debts from "./screens/Debts";
@@ -71,6 +72,7 @@ function App() {
       : "home";
   });
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [showAndroidNotice, setShowAndroidNotice] = useState(() => /Android/i.test(navigator.userAgent));
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(() => localStorage.getItem("fluxora_sidebar_expanded") !== "false");
@@ -260,8 +262,21 @@ function App() {
         <span className="loading-mark" />
       </div>
     );
+  const androidNotice = showAndroidNotice ? (
+    <aside className="android-compatibility-notice" role="status" aria-label="Информация о мобильной версии">
+      <span className="android-compatibility-icon"><Smartphone size={19} /></span>
+      <span className="android-compatibility-copy">
+        <strong>Fluxora пока не адаптирован для мобильных устройств</strong>
+        <small>Сейчас приложение удобнее использовать на компьютере. Мобильная версия в разработке.</small>
+      </span>
+      <button type="button" className="android-compatibility-close" aria-label="Закрыть уведомление" onClick={() => setShowAndroidNotice(false)}>
+        <X size={18} />
+      </button>
+    </aside>
+  ) : null;
+
   if (!isAuthenticated)
-    return <Auth onLogin={() => setIsAuthenticated(true)} />;
+    return <>{androidNotice}<Auth onLogin={() => setIsAuthenticated(true)} /></>;
 
   let page;
   switch (currentPage) {
@@ -302,6 +317,7 @@ function App() {
 
   return (
     <div className={`app-shell ${isSidebarExpanded ? "app-shell--sidebar-expanded" : ""}`}>
+      {androidNotice}
       {isMobileMenuOpen && (
         <button
           className="sidebar-backdrop"
