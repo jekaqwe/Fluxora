@@ -173,46 +173,14 @@ function App() {
     };
   }, [isAuthenticated]);
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => {
-      if (localStorage.getItem("fluxora_theme") === "auto") {
-        document.documentElement.dataset.theme = media.matches
-          ? "dark"
-          : "light";
-      }
-    };
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  useEffect(() => {
-    const applyTheme = (theme: string) => {
-      const resolvedTheme =
-        theme === "auto"
-          ? window.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light"
-          : theme;
-      document.documentElement.dataset.theme = resolvedTheme;
-      localStorage.setItem("fluxora_theme", theme);
-    };
-
     const initialize = async () => {
       try {
         const response = await fetch("/api/me");
         if (!response.ok) throw new Error("Unauthorized");
         await response.json();
 
-        try {
-          const preferencesResponse = await fetch("/api/settings/preferences");
-          if (preferencesResponse.ok) {
-            const preferences = await preferencesResponse.json();
-            applyTheme(preferences?.theme || localStorage.getItem("fluxora_theme") || "auto");
-          } else {
-            applyTheme(localStorage.getItem("fluxora_theme") || "auto");
-          }
-        } catch {
-          applyTheme(localStorage.getItem("fluxora_theme") || "auto");
-        }
+        localStorage.removeItem("fluxora_theme");
+        delete document.documentElement.dataset.theme;
         setIsAuthenticated(true);
       } catch {
         setIsAuthenticated(false);
