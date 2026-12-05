@@ -784,3 +784,91 @@ div[class*="toast"] {
     backdrop-filter: none !important;
   }
 }
+
+/* Neon-blue transparent input fields across Fluxora */
+:root {
+  --fluxora-input-border: rgba(48, 151, 255, .72);
+  --fluxora-input-border-focus: #35a7ff;
+  --fluxora-input-glow: rgba(35, 145, 255, .22);
+}
+:where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="color"]),
+  select,
+  textarea,
+  .pure-input,
+  .pure-select,
+  .setting-field input,
+  .setting-field select,
+  .setting-field textarea,
+  [contenteditable="true"]
+) {
+  color: #e8f3ff !important;
+  background: rgba(5, 15, 38, .16) !important;
+  border: 1px solid var(--fluxora-input-border) !important;
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(35, 145, 255, .035) !important;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+:where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="color"]),
+  select,
+  textarea,
+  .pure-input,
+  .pure-select,
+  .setting-field input,
+  .setting-field select,
+  .setting-field textarea,
+  [contenteditable="true"]
+)::placeholder {
+  color: rgba(190, 211, 240, .58) !important;
+  opacity: 1;
+}
+:where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="color"]),
+  select,
+  textarea,
+  .pure-input,
+  .pure-select,
+  .setting-field input,
+  .setting-field select,
+  .setting-field textarea,
+  [contenteditable="true"]
+):hover {
+  border-color: rgba(65, 169, 255, .9) !important;
+}
+:where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="color"]),
+  select,
+  textarea,
+  .pure-input,
+  .pure-select,
+  .setting-field input,
+  .setting-field select,
+  .setting-field textarea,
+  [contenteditable="true"]
+):focus,
+:where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="color"]),
+  select,
+  textarea,
+  .pure-input,
+  .pure-select,
+  .setting-field input,
+  .setting-field select,
+  .setting-field textarea,
+  [contenteditable="true"]
+):focus-visible {
+  border-color: var(--fluxora-input-border-focus) !important;
+  box-shadow: 0 0 0 2px rgba(53, 167, 255, .12), 0 0 13px var(--fluxora-input-glow), inset 0 0 8px rgba(35, 145, 255, .045) !important;
+}
+:where(input, select, textarea):disabled,
+:where(input, select, textarea)[readonly] {
+  opacity: .58;
+  cursor: not-allowed;
+}
+:where(select) option {
+  color: #e8f3ff;
+  background: #100d25;
+}
