@@ -1423,3 +1423,14 @@ body,
 .analytics-calendar-popover button:active {
   border-color: #261239 !important;
 }
+
+
+/* Operations calendar date field: solid #261239 background */
+.analytics-date-picker .analytics-date-trigger,
+.analytics-date-picker .analytics-date-trigger:hover,
+.analytics-date-picker .analytics-date-trigger:focus,
+.analytics-date-picker .analytics-date-trigger:focus-visible,
+.analytics-date-picker .analytics-date-trigger:active {
+  background: #261239 !important;
+  background-color: #261239 !important;
+}
