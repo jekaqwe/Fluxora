@@ -1458,3 +1458,21 @@ body,
   height: 0 !important;
   background: transparent !important;
 }
+
+
+/* Settings section tabs: remove outlines from Account, Security, Notifications and Privacy */
+.setting-nav button,
+.setting-nav button:hover,
+.setting-nav button:focus,
+.setting-nav button:focus-visible,
+.setting-nav button:active,
+.setting-nav button.active,
+.setting-nav button.active:hover,
+.setting-nav button.active:focus,
+.setting-nav button.active:focus-visible,
+.setting-nav button.active:active {
+  border: 0 !important;
+  border-color: transparent !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
