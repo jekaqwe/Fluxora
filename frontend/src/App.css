@@ -1554,3 +1554,16 @@ body,
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+
+/* Profile avatar: remove the white outline completely */
+.profile-avatar,
+.profile-avatar:hover,
+.profile-avatar:focus,
+.profile-avatar:focus-visible,
+.profile-avatar:active {
+  border: 0 !important;
+  border-color: transparent !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
