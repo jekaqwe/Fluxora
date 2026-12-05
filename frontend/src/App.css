@@ -977,3 +977,16 @@ div[class*="toast"] {
   background: #11114e !important;
   background-color: #11114e !important;
 }
+
+
+/* Global typography color requested for the entire Fluxora interface */
+*,
+*::before,
+*::after {
+  color: #363636 !important;
+}
+
+::placeholder {
+  color: #363636 !important;
+  opacity: 1;
+}
