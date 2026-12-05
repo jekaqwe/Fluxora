@@ -194,7 +194,7 @@ func main() {
 	http.HandleFunc("/api/admin/session", func(w http.ResponseWriter, r *http.Request) { adminSessionHandler(w, r) })
 	http.HandleFunc("/api/admin/logout", func(w http.ResponseWriter, r *http.Request) { adminLogoutHandler(w, r) })
 	http.HandleFunc("/api/admin/reports", func(w http.ResponseWriter, r *http.Request) { adminReportsHandler(w, r, db) })
-	http.HandleFunc("/api/admin/reports/", func(w http.ResponseWriter, r *http.Request) { adminDownloadHandler(w, r, db) })
+	http.HandleFunc("/api/admin/reports/", func(w http.ResponseWriter, r *http.Request) { adminReportDetailHandler(w, r, db) })
 
 	// Отправка репортов в S3
 	http.HandleFunc("/api/reports", func(w http.ResponseWriter, r *http.Request) {
