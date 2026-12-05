@@ -1385,3 +1385,15 @@ body,
   outline: 0 !important;
   box-shadow: none !important;
 }
+
+
+/* Home page: remove outlines around the expenses-by-category donut and its legend */
+.pure-panel:has(.donut-wrap) .donut-wrap,
+.pure-panel:has(.donut-wrap) .chart-legend,
+.pure-panel:has(.donut-wrap) .category-legend-row,
+.pure-panel:has(.donut-wrap) .donut-wrap svg,
+.pure-panel:has(.donut-wrap) .donut-segment {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
