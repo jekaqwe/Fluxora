@@ -5,7 +5,6 @@ import {
   Bell,
   Palette,
   Eye,
-  Link2,
   LockKeyhole,
   MonitorSmartphone,
   LogOut,
@@ -35,7 +34,6 @@ const sections = [
   { id: "notifications", label: "Уведомления", Icon: Bell },
   { id: "appearance", label: "Оформление", Icon: Palette },
   { id: "privacy", label: "Приватность", Icon: Eye },
-  { id: "integrations", label: "Интеграции", Icon: Link2 },
 ];
 function Settings() {
   const [section, setSection] = useState("account");
@@ -49,11 +47,6 @@ function Settings() {
   const [confirmField, setConfirmField] = useState<ProfileField | null>(null);
   const [profileMessage, setProfileMessage] = useState("");
   const [prefsError, setPrefsError] = useState("");
-  const [integrationStatus, setIntegrationStatus] = useState<{
-    s3: { configured: boolean; note: string };
-    email: { configured: boolean; note: string };
-  } | null>(null);
-  const [integrationError, setIntegrationError] = useState("");
   const [profileError, setProfileError] = useState("");
   const [prefs, setPrefs] = useState(() => {
     try {
@@ -210,21 +203,6 @@ function Settings() {
       })
       .catch((e) => console.error(e));
   }, []);
-  useEffect(() => {
-    if (section !== "integrations") return;
-    setIntegrationError("");
-    fetch("/api/settings/integrations")
-      .then((r) => {
-        if (!r.ok) throw new Error("Не удалось проверить настройки интеграций");
-        return r.json();
-      })
-      .then(setIntegrationStatus)
-      .catch((e) =>
-        setIntegrationError(
-          e instanceof Error ? e.message : "Ошибка проверки интеграций",
-        ),
-      );
-  }, [section]);
   useEffect(() => {
     fetch("/api/profile")
       .then((r) => {
@@ -866,64 +844,6 @@ function Settings() {
             <p role="alert" style={{ color: "#f87171", fontSize: 12 }}>
               {prefsError}
             </p>
-          )}
-          {section === "integrations" && (
-            <div className="pure-grid two">
-              <div className="empty-note">
-                <strong>REG.RU S3</strong>
-                <p
-                  style={{
-                    margin: "8px 0",
-                    color: integrationStatus?.s3.configured
-                      ? "#08a47f"
-                      : "#e99a4c",
-                  }}
-                >
-                  {!integrationStatus
-                    ? "Проверка…"
-                    : integrationStatus.s3.configured
-                      ? "Переменные настроены"
-                      : "Требуется настройка"}
-                </p>
-                <small>
-                  {integrationStatus?.s3.note || "Проверка конфигурации…"}
-                </small>
-              </div>
-              <div className="empty-note">
-                <strong>Email / SMTP</strong>
-                <p
-                  style={{
-                    margin: "8px 0",
-                    color: integrationStatus?.email.configured
-                      ? "#08a47f"
-                      : "#e99a4c",
-                  }}
-                >
-                  {!integrationStatus
-                    ? "Проверка…"
-                    : integrationStatus.email.configured
-                      ? "Переменные настроены"
-                      : "Требуется настройка"}
-                </p>
-                <small>
-                  {integrationStatus?.email.note || "Проверка конфигурации…"}
-                </small>
-              </div>
-              <p
-                className="muted"
-                style={{ gridColumn: "1 / -1", fontSize: 11 }}
-              >
-                Статус показывает только наличие переменных окружения. Реальная
-                доступность S3 и доставка тестового письма проверяются отдельно.
-                Настройка выполняется на сервере в корневом файле .env.
-                Секретные ключи здесь не отображаются.
-              </p>
-              {integrationError && (
-                <p role="alert" style={{ color: "#f87171", fontSize: 12 }}>
-                  {integrationError}
-                </p>
-              )}
-            </div>
           )}
         </Panel>
       </div>
