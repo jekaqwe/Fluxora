@@ -967,7 +967,13 @@ div[class*="toast"] {
 }
 
 
-/* Sidebar hover text and icon color */
-.sidebar-link:hover {
-  color: #11114e !important;
+
+/* Selected sidebar item uses deep indigo fill */
+.sidebar-link--active,
+.sidebar-link--active:hover,
+.sidebar-link--active:focus,
+.sidebar-link--active:focus-visible,
+.sidebar-link--active:active {
+  background: #11114e !important;
+  background-color: #11114e !important;
 }
