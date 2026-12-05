@@ -1397,3 +1397,29 @@ body,
   outline: 0 !important;
   box-shadow: none !important;
 }
+
+
+/* Operations: delete action icons have no outline */
+.operation-delete-button,
+.operation-delete-button:hover,
+.operation-delete-button:focus,
+.operation-delete-button:focus-visible,
+.operation-delete-button:active {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Operations calendar: use the Fluxora dark-purple outline */
+.analytics-date-picker .analytics-date-trigger,
+.analytics-date-picker .analytics-date-trigger:hover,
+.analytics-date-picker .analytics-date-trigger:focus,
+.analytics-date-picker .analytics-date-trigger:focus-visible,
+.analytics-calendar-popover,
+.analytics-calendar-popover button,
+.analytics-calendar-popover button:hover,
+.analytics-calendar-popover button:focus,
+.analytics-calendar-popover button:focus-visible,
+.analytics-calendar-popover button:active {
+  border-color: #261239 !important;
+}
