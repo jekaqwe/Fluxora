@@ -331,12 +331,75 @@ func adminDownloadHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 	_, _ = w.Write(archive.Bytes())
 }
 
+func adminDeleteReportHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !adminAuthenticated(r) {
+		adminJSONError(w, http.StatusUnauthorized, "Требуется вход")
+		return
+	}
+	if r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "DELETE")
+		adminJSONError(w, http.StatusMethodNotAllowed, "Метод не поддерживается")
+		return
+	}
+	numberText := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/admin/reports/"), "/delete")
+	number, err := strconv.ParseInt(numberText, 10, 64)
+	if err != nil || number <= 0 || !strings.HasSuffix(r.URL.Path, "/delete") {
+		adminJSONError(w, http.StatusBadRequest, "Некорректный номер тикета")
+		return
+	}
+	var prefix string
+	if err := database.QueryRow(r.Context(), "SELECT object_prefix FROM report_tickets WHERE ticket_number=$1", number).Scan(&prefix); err != nil {
+		adminJSONError(w, http.StatusNotFound, "Тикет не найден")
+		return
+	}
+	if !strings.HasPrefix(prefix, "Reports/Ticket/") || strings.Contains(prefix, "..") {
+		adminJSONError(w, http.StatusInternalServerError, "Некорректный путь тикета")
+		return
+	}
+	store, err := newS3Store()
+	if err != nil {
+		adminJSONError(w, http.StatusServiceUnavailable, "Хранилище репортов недоступно")
+		return
+	}
+	keys, err := store.listKeys(r.Context(), prefix)
+	if err != nil {
+		adminJSONError(w, http.StatusBadGateway, "Не удалось получить файлы тикета для удаления")
+		return
+	}
+	for _, key := range keys {
+		if !strings.HasPrefix(key, prefix) || key == prefix || strings.Contains(strings.TrimPrefix(key, prefix), "/") {
+			adminJSONError(w, http.StatusInternalServerError, "Обнаружен некорректный путь файла тикета")
+			return
+		}
+		if err := store.delete(r.Context(), key); err != nil {
+			adminJSONError(w, http.StatusBadGateway, "Не удалось удалить файлы тикета. Повторите попытку.")
+			return
+		}
+	}
+	tag, err := database.Exec(r.Context(), "DELETE FROM report_tickets WHERE ticket_number=$1", number)
+	if err != nil {
+		adminJSONError(w, http.StatusInternalServerError, "Файлы удалены, но запись тикета удалить не удалось")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		adminJSONError(w, http.StatusNotFound, "Тикет не найден")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "ticketNumber": formatReportTicketNumber(number)})
+}
+
 type adminReportAttachment struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
 }
 
 func adminReportDetailHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
+	if strings.HasSuffix(r.URL.Path, "/delete") {
+		adminDeleteReportHandler(w, r, database)
+		return
+	}
 	if !strings.HasSuffix(r.URL.Path, "/view") {
 		adminDownloadHandler(w, r, database)
 		return
