@@ -1019,3 +1019,11 @@ button[class*="period"],
   background: transparent !important;
   background-color: transparent !important;
 }
+
+
+/* Keep the cosmic page background stationary while content scrolls */
+html,
+body,
+.app-shell {
+  background-attachment: fixed !important;
+}
