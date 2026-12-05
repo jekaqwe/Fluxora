@@ -154,8 +154,8 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		input.Type = strings.TrimSpace(input.Type)
 		input.InitialBalance = strings.TrimSpace(input.InitialBalance)
-		if input.Name == "" || len([]rune(input.Name)) > 100 || len([]rune(input.BankName)) > 80 {
-			http.Error(w, `{"error":"Название счёта должно содержать от 1 до 100 символов"}`, http.StatusBadRequest)
+		if len([]rune(input.Name)) > 100 || len([]rune(input.BankName)) > 80 {
+			http.Error(w, `{"error":"Название счёта не должно превышать 100 символов"}`, http.StatusBadRequest)
 			return
 		}
 		switch input.Type {
@@ -170,6 +170,16 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		if input.Currency == "" { input.Currency = "RUB" }
 		if input.Icon == "" { input.Icon = "wallet" }
 		if input.Color == "" { input.Color = "#64748b" }
+		if input.Name == "" {
+			switch input.StructureType {
+			case "savings":
+				input.Name = "Накопительный счёт"
+			case "foreign":
+				input.Name = input.Currency
+			default:
+				input.Name = "Счёт"
+			}
+		}
 		if input.StructureType != "ordinary" && input.StructureType != "savings" && input.StructureType != "foreign" {
 			http.Error(w, `{"error":"Неизвестный тип структуры счёта"}`, http.StatusBadRequest); return
 		}

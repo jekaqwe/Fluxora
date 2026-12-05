@@ -105,8 +105,15 @@ func TestSavingsAccountRulesIntegration(t *testing.T) {
 	`, userID).Scan(&secondBankUSD); err != nil {
 		t.Fatalf("database rejected USD at a second bank: %v", err)
 	}
-	if _, err := database.Exec(context.Background(), "DELETE FROM accounts WHERE id=$1", secondBankUSD); err != nil {
+	if _, err := database.Exec(context.Background(), "UPDATE accounts SET deleted_at=NOW() WHERE id=$1", usdAccountID); err != nil {
 		t.Fatal(err)
+	}
+	var recreatedUSD int64
+	if err := database.QueryRow(context.Background(), `
+		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name)
+		VALUES($1,'USD','bank',0,'USD','foreign','Т-Банк') RETURNING id
+	`, userID).Scan(&recreatedUSD); err != nil {
+		t.Fatalf("soft-deleted foreign account must be recreatable: %v", err)
 	}
 	if _, err := database.Exec(context.Background(), `
 		INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,bank_name)

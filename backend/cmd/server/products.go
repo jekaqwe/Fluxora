@@ -80,6 +80,9 @@ func creditDebtWithinLimit(baseDebt, creditLimit, transactionNet string) bool {
 
 func validateProduct(input *productPayload) string {
  input.Name = strings.TrimSpace(input.Name)
+ if input.Name == "" {
+  if input.Type == "debit_card" { input.Name = "Дебетовая карта" } else if input.Type == "credit_card" { input.Name = "Кредитная карта" }
+ }
  if input.AccountID <= 0 || input.Name == "" || len([]rune(input.Name)) > 100 { return "Проверьте счёт и название продукта" }
  if input.Type != "debit_card" && input.Type != "credit_card" { return "Неизвестный тип продукта" }
  input.InitialBalance = strings.TrimSpace(input.InitialBalance)

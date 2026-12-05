@@ -208,10 +208,27 @@ function Accounts() {
     setSaving(true);
     try {
       const isCredit = structureType === "credit" && !editingAccount;
+      const creditTypeNames: Record<string, string> = {
+        cash_loan: "Кредит наличными",
+        credit_card: "Кредитная карта",
+        refinancing: "Рефинансирование",
+        mortgage: "Ипотека",
+        auto_loan: "Автокредит",
+        education_loan: "Образовательный кредит",
+        pos_installment: "POS-кредит / рассрочка",
+        secured_real_estate: "Кредит под залог недвижимости",
+        overdraft: "Овердрафт",
+        microloan: "Микрозайм",
+      };
+      const defaultAccountName = structureType === "foreign" ? currency
+        : structureType === "savings" ? "Накопительный счёт"
+        : structureType === "credit" ? (creditTypeNames[creditProductType] || "Кредит")
+        : "Счёт";
+      const accountName = name.trim() || defaultAccountName;
       const response = await fetch(isCredit ? "/api/credit-products" : editingAccount ? `/api/accounts/${editingAccount.id}` : "/api/accounts", {
         method: editingAccount ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isCredit ? { name, bankName, productType: creditProductType, principal: creditPrincipal.replace(",", "."), debt: (creditExisting ? creditInitialDebt : creditPrincipal).replace(",", "."), monthlyPayment: creditMonthlyPayment.replace(",", ".") } : { name, bankName, type: editingAccount?.type || (structureType === "savings" ? "savings" : "bank"), structureType, currency: structureType === "foreign" ? currency : "RUB", initialBalance: structureType === "ordinary" ? "0" : balance.replace(",", ".") }),
+        body: JSON.stringify(isCredit ? { name: name.trim() || defaultAccountName, bankName, productType: creditProductType, principal: creditPrincipal.replace(",", "."), debt: (creditExisting ? creditInitialDebt : creditPrincipal).replace(",", "."), monthlyPayment: creditMonthlyPayment.replace(",", ".") } : { name: accountName, bankName, type: editingAccount?.type || (structureType === "savings" ? "savings" : "bank"), structureType, currency: structureType === "foreign" ? currency : "RUB", initialBalance: structureType === "ordinary" ? "0" : balance.replace(",", ".") }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Не удалось сохранить счёт");
@@ -244,7 +261,7 @@ function Accounts() {
     try {
       const payload = {
         accountId: productAccountId,
-        name: productName,
+        name: productName.trim() || (productType === "debit_card" ? "Дебетовая карта" : "Кредитная карта"),
         type: productType,
         initialBalance: productType === "debit_card" ? productBalance.replace(",", ".") : "0",
         creditLimit: productType === "credit_card" ? creditLimit.replace(",", ".") : "0",
@@ -410,8 +427,7 @@ function Accounts() {
       (!isSupportedBank(bankName) || !isValidAmount(creditPrincipal) ||
         (creditExisting && !isValidAmount(creditInitialDebt)) || !isValidAmount(creditMonthlyPayment))) ||
     (structureType !== "credit" &&
-      (!name.trim() || (structureType !== "ordinary" &&
-        !isValidAmount(balance))));
+      (structureType !== "ordinary" && !isValidAmount(balance)));
 
   return (
     <div className="pure-page" style={{ padding: 16 }}>
@@ -568,7 +584,7 @@ function Accounts() {
           <div className="debt-modal-heading"><div><strong>{editingProduct ? "Изменить продукт" : "Добавить продукт"}</strong><small>Добавьте банковский продукт к выбранному счёту</small></div><button type="button" className="pure-button ghost debt-modal-close" onClick={resetProductForm}>×</button></div>
           <div className="pure-grid two">
             <label className="form-label">Название
-              <input className="pure-input" value={productName} maxLength={100} onChange={(e) => setProductName(e.target.value)} placeholder="Например, Карта Platinum" />
+              <input className="pure-input" value={productName} maxLength={100} onChange={(e) => setProductName(e.target.value)} placeholder="Необязательно" />
             </label>
             <label className="form-label">Тип продукта
               <select className="pure-select" value={productType} disabled={!!editingProduct} onChange={(e) => setProductType(e.target.value as Product["type"])}>
@@ -588,7 +604,7 @@ function Accounts() {
             </>}
           </div>
           <div className="form-row" style={{ marginTop: 14 }}>
-            <button type="button" className="pure-button" disabled={saving || !productName.trim()} onClick={() => void saveProduct()}>{saving ? "Сохранение…" : "Сохранить продукт"}</button>
+            <button type="button" className="pure-button" disabled={saving} onClick={() => void saveProduct()}>{saving ? "Сохранение…" : "Сохранить продукт"}</button>
             <button type="button" className="pure-button ghost" onClick={resetProductForm}>Отмена</button>
           </div>
         </div>
