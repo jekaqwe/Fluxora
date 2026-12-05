@@ -658,3 +658,25 @@ button {
   .android-compatibility-copy strong { font-size: 11px; }
   .android-compatibility-copy small { font-size: 10px; }
 }
+
+
+/* Shared cosmic background from the authentication screen */
+:root { background: #080713; }
+body { background: #080713; }
+.app-shell {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 18% 44%, rgba(80, 38, 151, .22), transparent 42%),
+    radial-gradient(ellipse at 83% 18%, rgba(28, 63, 130, .2), transparent 36%),
+    radial-gradient(ellipse at 75% 88%, rgba(126, 35, 122, .16), transparent 38%),
+    radial-gradient(1px 1px at 12% 18%, #d7caff 99%, transparent),
+    radial-gradient(1px 1px at 34% 72%, #b8a5ff 99%, transparent),
+    radial-gradient(1.5px 1.5px at 76% 24%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 91% 68%, #b8a5ff 99%, transparent),
+    radial-gradient(1px 1px at 58% 88%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 48% 12%, #d7caff 99%, transparent),
+    #080713;
+  background-size: auto, auto, auto, 390px 290px, 390px 290px, 390px 290px, 390px 290px, 390px 290px, 390px 290px, auto;
+}
+.auth-loading { background: #080713; }
