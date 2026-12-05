@@ -990,3 +990,32 @@ div[class*="toast"] {
   color: #727272 !important;
   opacity: 1;
 }
+
+
+/* Transparent operation/block icons and date, filter, and period selectors */
+.transaction-icon,
+.operation-icon,
+.operation-type-icon,
+.stat-icon,
+.goal-art,
+.account-icon,
+.filter-pill,
+.date-filter,
+.date-picker,
+.date-range,
+.date-range-picker,
+.period-filter,
+.period-selector,
+.period-select,
+.operations-filter,
+.operations-period,
+button[class*="date"],
+button[class*="filter"],
+button[class*="period"],
+[ class*="date-picker" ],
+[ class*="date-range" ],
+[ class*="period-selector" ],
+[ class*="period-filter" ] {
+  background: transparent !important;
+  background-color: transparent !important;
+}
