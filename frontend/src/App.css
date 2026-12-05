@@ -983,11 +983,11 @@ div[class*="toast"] {
 *,
 *::before,
 *::after {
-  color: #727272 !important;
+  color: #8c8c8c !important;
 }
 
 ::placeholder {
-  color: #727272 !important;
+  color: #8c8c8c !important;
   opacity: 1;
 }
 
