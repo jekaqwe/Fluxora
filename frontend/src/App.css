@@ -754,3 +754,33 @@ div[class*="toast"] {
   border-color: transparent !important;
   box-shadow: none !important;
 }
+
+
+
+/* Sidebar is fully transparent in collapsed and expanded layouts */
+.app-sidebar,
+.app-sidebar--expanded,
+.app-sidebar.app-sidebar--expanded,
+:root[data-theme="dark"] .app-sidebar,
+:root[data-theme="dark"] .app-sidebar.app-sidebar--expanded {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  border-right: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+@media (max-width: 760px) {
+  .app-sidebar,
+  .app-sidebar--expanded,
+  .app-sidebar.app-sidebar--open,
+  .app-sidebar--expanded.app-sidebar--open {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
