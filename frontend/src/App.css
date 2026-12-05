@@ -1195,3 +1195,39 @@ body,
   border-color: transparent !important;
   border-radius: inherit;
 }
+
+/* Transparent action-icon controls: delete, edit, history, archive, money movement, pause and image */
+:where(
+  button:has(svg.lucide-trash-2),
+  button:has(svg.lucide-pencil),
+  button:has(svg.lucide-history),
+  button:has(svg.lucide-archive),
+  button:has(svg.lucide-pause),
+  button:has(svg.lucide-play),
+  button:has(svg.lucide-image),
+  button:has(svg.lucide-camera),
+  label:has(svg.lucide-image),
+  label:has(svg.lucide-camera),
+  .goal-card .form-row > button
+) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* Keep these controls transparent during pointer and keyboard interaction */
+:where(
+  button:has(svg.lucide-trash-2),
+  button:has(svg.lucide-pencil),
+  button:has(svg.lucide-history),
+  button:has(svg.lucide-archive),
+  button:has(svg.lucide-pause),
+  button:has(svg.lucide-play),
+  button:has(svg.lucide-image),
+  button:has(svg.lucide-camera),
+  label:has(svg.lucide-image),
+  label:has(svg.lucide-camera),
+  .goal-card .form-row > button
+):is(:hover, :focus, :focus-visible, :active) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
