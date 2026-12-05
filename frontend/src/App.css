@@ -921,3 +921,47 @@ div[class*="toast"] {
   border-color: var(--fluxora-input-border-focus, #35a7ff) !important;
   box-shadow: 0 0 0 2px rgba(53, 167, 255, .12), 0 0 13px var(--fluxora-input-glow, rgba(35, 145, 255, .22)), inset 0 0 8px rgba(35, 145, 255, .045) !important;
 }
+
+
+/* Smooth selection feedback and a restrained neon glow for the active sidebar item */
+.sidebar-link {
+  transition:
+    color .22s ease,
+    background-color .22s ease,
+    border-color .22s ease,
+    box-shadow .28s ease,
+    transform .22s cubic-bezier(.2,.8,.2,1);
+  -webkit-tap-highlight-color: transparent;
+}
+.sidebar-link:not(.sidebar-link--active):hover {
+  transform: translateY(-1px);
+}
+.sidebar-link:not(.sidebar-link--active):active {
+  transform: scale(.96);
+}
+.sidebar-link--active {
+  animation: fluxora-sidebar-select .32s cubic-bezier(.2,.8,.2,1) both;
+  box-shadow:
+    0 0 7px rgba(48, 151, 255, .16),
+    inset 0 0 7px rgba(35, 145, 255, .035) !important;
+}
+@keyframes fluxora-sidebar-select {
+  0% { transform: scale(.96); }
+  65% { transform: scale(1.025); }
+  100% { transform: scale(1); }
+}
+.sidebar-link--active:hover,
+.sidebar-link--active:focus-visible {
+  box-shadow:
+    0 0 9px rgba(48, 151, 255, .24),
+    0 0 16px rgba(35, 145, 255, .12),
+    inset 0 0 8px rgba(35, 145, 255, .05) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-link,
+  .sidebar-link--active {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
