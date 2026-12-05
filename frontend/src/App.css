@@ -1424,3 +1424,8 @@ body,
   border-color: #261239 !important;
 }
 
+/* Premium offer popover: keep a subtle 15% opaque background in both themes */
+.premium-promo-popover,
+:root[data-theme="dark"] .premium-promo-popover {
+  background-color: rgba(15, 10, 34, 0.15) !important;
+}
