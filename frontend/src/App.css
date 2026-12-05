@@ -1489,3 +1489,43 @@ body,
   background-color: transparent !important;
   box-shadow: none !important;
 }
+
+
+/* Analytics currency and period selector block: remove outlines */
+.analytics-page .analytics-toolbar,
+.analytics-page .analytics-filter-group,
+.analytics-page .analytics-currency-pills,
+.analytics-page .analytics-period-pills,
+.analytics-page .analytics-toolbar *,
+.analytics-page .analytics-filter-group *,
+.analytics-page .analytics-currency-pills *,
+.analytics-page .analytics-period-pills * {
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+.analytics-page .analytics-toolbar,
+.analytics-page .analytics-filter-group,
+.analytics-page .analytics-currency-pills,
+.analytics-page .analytics-period-pills,
+.analytics-page .analytics-toolbar::before,
+.analytics-page .analytics-toolbar::after,
+.analytics-page .analytics-filter-group::before,
+.analytics-page .analytics-filter-group::after,
+.analytics-page .analytics-currency-pills::before,
+.analytics-page .analytics-currency-pills::after,
+.analytics-page .analytics-period-pills::before,
+.analytics-page .analytics-period-pills::after,
+.analytics-page .analytics-currency-pills .filter-pill,
+.analytics-page .analytics-period-pills .filter-pill,
+.analytics-page .analytics-currency-pills .filter-pill:hover,
+.analytics-page .analytics-period-pills .filter-pill:hover,
+.analytics-page .analytics-currency-pills .filter-pill:focus,
+.analytics-page .analytics-period-pills .filter-pill:focus,
+.analytics-page .analytics-currency-pills .filter-pill:focus-visible,
+.analytics-page .analytics-period-pills .filter-pill:focus-visible,
+.analytics-page .analytics-currency-pills .filter-pill:active,
+.analytics-page .analytics-period-pills .filter-pill:active {
+  border: 0 !important;
+  border-color: transparent !important;
+}
