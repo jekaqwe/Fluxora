@@ -330,3 +330,89 @@ func adminDownloadHandler(w http.ResponseWriter, r *http.Request, database *pgxp
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(archive.Bytes())
 }
+
+type adminReportAttachment struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+func adminReportDetailHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
+	if !strings.HasSuffix(r.URL.Path, "/view") {
+		adminDownloadHandler(w, r, database)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if !adminAuthenticated(r) {
+		adminJSONError(w, http.StatusUnauthorized, "Требуется вход")
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		adminJSONError(w, http.StatusMethodNotAllowed, "Метод не поддерживается")
+		return
+	}
+	numberText := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/admin/reports/"), "/view")
+	number, err := strconv.ParseInt(numberText, 10, 64)
+	if err != nil || number <= 0 {
+		adminJSONError(w, http.StatusBadRequest, "Некорректный номер тикета")
+		return
+	}
+	var prefix string
+	if err := database.QueryRow(r.Context(), "SELECT object_prefix FROM report_tickets WHERE ticket_number=$1", number).Scan(&prefix); err != nil {
+		adminJSONError(w, http.StatusNotFound, "Тикет не найден")
+		return
+	}
+	if !strings.HasPrefix(prefix, "Reports/Ticket/") || strings.Contains(prefix, "..") {
+		adminJSONError(w, http.StatusInternalServerError, "Некорректный путь тикета")
+		return
+	}
+	store, err := newS3Store()
+	if err != nil {
+		adminJSONError(w, http.StatusServiceUnavailable, "Хранилище репортов недоступно")
+		return
+	}
+	keys, err := store.listKeys(r.Context(), prefix)
+	if err != nil {
+		adminJSONError(w, http.StatusBadGateway, "Не удалось получить файлы тикета")
+		return
+	}
+	var description string
+	attachments := make([]adminReportAttachment, 0, reportMaxImages)
+	for _, key := range keys {
+		if !strings.HasPrefix(key, prefix) || strings.Contains(strings.TrimPrefix(key, prefix), "/") {
+			continue
+		}
+		name := path.Base(key)
+		if name == "." || name == "/" || strings.Contains(name, "..") {
+			continue
+		}
+		if strings.EqualFold(path.Ext(name), ".txt") {
+			data, getErr := store.get(r.Context(), key)
+			if getErr != nil {
+				adminJSONError(w, http.StatusBadGateway, "Не удалось прочитать описание тикета")
+				return
+			}
+			description = string(data)
+			continue
+		}
+		if !strings.EqualFold(path.Ext(name), ".png") || len(attachments) >= reportMaxImages {
+			continue
+		}
+		url, signErr := store.presignGet(key, 5*time.Minute)
+		if signErr != nil {
+			adminJSONError(w, http.StatusBadGateway, "Не удалось подготовить просмотр вложения")
+			return
+		}
+		attachments = append(attachments, adminReportAttachment{Name: name, URL: url})
+	}
+	if description == "" {
+		adminJSONError(w, http.StatusNotFound, "Описание тикета не найдено")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ticketNumber": formatReportTicketNumber(number),
+		"description": description,
+		"attachments": attachments,
+	})
+}
