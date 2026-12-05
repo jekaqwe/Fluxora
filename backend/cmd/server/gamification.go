@@ -18,23 +18,34 @@ type achievementInfo struct {
 	XPAwarded   int       `json:"xpAwarded"`
 	AwardedAt   time.Time `json:"awardedAt"`
 }
+type achievementCatalogItem struct {
+	Key         string     `json:"key"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	XP          int        `json:"xp"`
+	Unlocked    bool       `json:"unlocked"`
+	AwardedAt   *time.Time `json:"awardedAt"`
+}
+
 type gamificationResponse struct {
-	XP            int64             `json:"xp"`
-	Level         int               `json:"level"`
-	Operations    int64             `json:"operations"`
-	CurrentStreak int               `json:"currentStreak"`
-	Achievements  []achievementInfo `json:"achievements"`
+	XP            int64                    `json:"xp"`
+	Level         int                      `json:"level"`
+	Operations    int64                    `json:"operations"`
+	CurrentStreak int                      `json:"currentStreak"`
+	Achievements  []achievementInfo        `json:"achievements"`
+	Catalog       []achievementCatalogItem `json:"catalog"`
+	NewlyUnlocked []achievementInfo        `json:"newlyUnlocked"`
 }
 type notificationResponse struct {
-	ID          int64      `json:"id"`
-	Type        string     `json:"type"`
-	Title       string     `json:"title"`
-	Message     string     `json:"message"`
-	RelatedType *string    `json:"relatedType,omitempty"`
-	RelatedID   *int64     `json:"relatedId,omitempty"`
-	ReadAt      *time.Time `json:"readAt,omitempty"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	ActionCompleted bool   `json:"actionCompleted"`
+	ID              int64      `json:"id"`
+	Type            string     `json:"type"`
+	Title           string     `json:"title"`
+	Message         string     `json:"message"`
+	RelatedType     *string    `json:"relatedType,omitempty"`
+	RelatedID       *int64     `json:"relatedId,omitempty"`
+	ReadAt          *time.Time `json:"readAt,omitempty"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	ActionCompleted bool       `json:"actionCompleted"`
 }
 type achievementDefinition struct {
 	key, title, description string
@@ -51,17 +62,20 @@ var achievementDefinitions = []achievementDefinition{
 	{"thirty_day_streak", "30 дней подряд", "Вы сохраняли финансовую активность 30 дней подряд", 100},
 }
 
-func awardAchievement(ctx context.Context, tx pgx.Tx, userID int64, def achievementDefinition) error {
+func awardAchievement(ctx context.Context, tx pgx.Tx, userID int64, def achievementDefinition) (bool, error) {
 	tag, err := tx.Exec(ctx, `INSERT INTO user_achievements(user_id,achievement_key,xp_awarded) VALUES($1,$2,$3) ON CONFLICT(user_id,achievement_key) DO NOTHING`, userID, def.key, def.xp)
 	if err != nil || tag.RowsAffected() == 0 {
-		return err
+		return false, err
 	}
 	_, err = tx.Exec(ctx, `UPDATE users SET xp=xp+$2,level=((xp+$2)/100)+1 WHERE id=$1`, userID, def.xp)
 	if err != nil {
-		return err
+		return false, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO notifications(user_id,notification_type,title,message,related_type) VALUES($1,'achievement',$2,$3,'achievement')`, userID, "Новое достижение: "+def.title, def.description+" · +"+strconv.Itoa(def.xp)+" XP")
-	return err
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 func calculateActivityStreak(dates []time.Time, today time.Time) int {
 	if len(dates) == 0 {
@@ -147,11 +161,16 @@ func gamificationHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 	rows.Close()
 	streak := calculateActivityStreak(dates, time.Now().UTC())
 	checks := map[string]bool{"first_operation": operations >= 1, "ten_operations": operations >= 10, "hundred_operations": operations >= 100, "first_goal_completed": completedGoals, "first_savings": savings, "first_family_budget": family, "thirty_day_streak": streak >= 30}
+	newlyUnlockedKeys := make(map[string]bool)
 	for _, def := range achievementDefinitions {
 		if checks[def.key] {
-			if err := awardAchievement(r.Context(), tx, userID, def); err != nil {
+			awarded, err := awardAchievement(r.Context(), tx, userID, def)
+			if err != nil {
 				http.Error(w, `{"error":"Не удалось начислить достижение"}`, 500)
 				return
+			}
+			if awarded {
+				newlyUnlockedKeys[def.key] = true
 			}
 		}
 	}
@@ -159,28 +178,57 @@ func gamificationHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		http.Error(w, `{"error":"Не удалось сохранить достижения"}`, 500)
 		return
 	}
-	result := gamificationResponse{Operations: operations, CurrentStreak: streak, Achievements: make([]achievementInfo, 0)}
+	result := gamificationResponse{
+		Operations: operations, CurrentStreak: streak,
+		Achievements:  make([]achievementInfo, 0),
+		Catalog:       make([]achievementCatalogItem, 0, len(achievementDefinitions)),
+		NewlyUnlocked: make([]achievementInfo, 0, len(newlyUnlockedKeys)),
+	}
 	if err := database.QueryRow(r.Context(), `SELECT xp,level FROM users WHERE id=$1`, userID).Scan(&result.XP, &result.Level); err != nil {
 		http.Error(w, `{"error":"Не удалось загрузить уровень"}`, 500)
 		return
 	}
-	achievementRows, err := database.Query(r.Context(), `SELECT a.achievement_key,d.title,d.description,a.xp_awarded,a.awarded_at FROM user_achievements a JOIN (VALUES
- ('first_operation','Первая операция','Вы добавили первую финансовую операцию'),
- ('ten_operations','Десять операций','Вы добавили 10 финансовых операций'),
- ('hundred_operations','Сто операций','Вы добавили 100 финансовых операций'),
- ('first_goal_completed','Первая цель','Вы завершили первую финансовую цель'),
- ('first_savings','Первые накопления','Вы впервые пополнили цель'),
- ('first_family_budget','Семейный бюджет','Вы создали или приняли семейный бюджет'),
- ('thirty_day_streak','30 дней подряд','Вы сохраняли финансовую активность 30 дней подряд')
- ) AS d(key,title,description) ON d.key=a.achievement_key WHERE a.user_id=$1 ORDER BY a.awarded_at`, userID)
-	if err == nil {
-		defer achievementRows.Close()
-		for achievementRows.Next() {
-			var a achievementInfo
-			if achievementRows.Scan(&a.Key, &a.Title, &a.Description, &a.XPAwarded, &a.AwardedAt) == nil {
-				result.Achievements = append(result.Achievements, a)
+	unlocked := make(map[string]achievementInfo)
+	achievementRows, err := database.Query(r.Context(), `SELECT achievement_key,xp_awarded,awarded_at FROM user_achievements WHERE user_id=$1`, userID)
+	if err != nil {
+		http.Error(w, `{"error":"Не удалось загрузить достижения"}`, 500)
+		return
+	}
+	for achievementRows.Next() {
+		var key string
+		var item achievementInfo
+		if err := achievementRows.Scan(&key, &item.XPAwarded, &item.AwardedAt); err != nil {
+			achievementRows.Close()
+			http.Error(w, `{"error":"Ошибка чтения достижений"}`, 500)
+			return
+		}
+		item.Key = key
+		unlocked[key] = item
+	}
+	if err := achievementRows.Err(); err != nil {
+		achievementRows.Close()
+		http.Error(w, `{"error":"Ошибка чтения достижений"}`, 500)
+		return
+	}
+	achievementRows.Close()
+
+	for _, def := range achievementDefinitions {
+		item := achievementCatalogItem{
+			Key: def.key, Title: def.title, Description: def.description,
+			XP: def.xp,
+		}
+		if earned, ok := unlocked[def.key]; ok {
+			earned.Title = def.title
+			earned.Description = def.description
+			item.Unlocked = true
+			awardedAt := earned.AwardedAt
+			item.AwardedAt = &awardedAt
+			result.Achievements = append(result.Achievements, earned)
+			if newlyUnlockedKeys[def.key] {
+				result.NewlyUnlocked = append(result.NewlyUnlocked, earned)
 			}
 		}
+		result.Catalog = append(result.Catalog, item)
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }
