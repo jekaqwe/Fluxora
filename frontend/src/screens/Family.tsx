@@ -715,9 +715,7 @@ function Family() {
                 style={{
                   display: "grid",
                   gridTemplateColumns: "repeat(3,minmax(0,1fr))",
-                  border: "1px solid #293953",
-                  borderRadius: 14,
-                  overflow: "hidden",
+                  gap: 8,
                 }}
               >
                 {Array.from({ length: 6 }, (_, index) => {
@@ -734,8 +732,6 @@ function Family() {
                         display: "flex",
                         alignItems: "center",
                         gap: 8,
-                        borderRight: "1px solid #293953",
-                        borderBottom: "1px solid #293953",
                       }}
                     >
                       {m ? (
