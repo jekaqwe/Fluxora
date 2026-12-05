@@ -273,7 +273,7 @@ func (s *s3Store) get(ctx context.Context, key string) ([]byte, error) {
 	}
 	defer output.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(output.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(output.Body, 6<<20))
 	if err != nil {
 		return nil, fmt.Errorf("read S3 object: %w", err)
 	}
