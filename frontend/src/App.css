@@ -1429,3 +1429,32 @@ body,
 :root[data-theme="dark"] .premium-promo-popover {
   background-color: rgba(15, 10, 34, 0.75) !important;
 }
+
+/* All popup and dropdown menus: 30% opaque surface */
+:where(
+  [class*="popover"],
+  [class*="dropdown"],
+  [role="menu"],
+  [role="listbox"],
+  .analytics-calendar-popover
+):not(.app-sidebar):not(.mobile-header-menu) {
+  background: rgba(15, 10, 34, 0.30) !important;
+  background-color: rgba(15, 10, 34, 0.30) !important;
+}
+
+/* Hide scrollbar tracks and thumbs completely while preserving scrolling */
+html,
+body,
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+*::-webkit-scrollbar,
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-thumb {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
