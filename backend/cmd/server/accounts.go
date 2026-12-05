@@ -39,16 +39,15 @@ func premiumPromoActiveAt(now time.Time) bool {
 	return !local.Before(start) && local.Before(end)
 }
 
-
 type accountPayload struct {
 	Name           string `json:"name"`
 	BankName       string `json:"bankName"`
 	Type           string `json:"type"`
 	InitialBalance string `json:"initialBalance"`
-	StructureType string `json:"structureType"`
-	Currency string `json:"currency"`
-	Icon string `json:"icon"`
-	Color string `json:"color"`
+	StructureType  string `json:"structureType"`
+	Currency       string `json:"currency"`
+	Icon           string `json:"icon"`
+	Color          string `json:"color"`
 }
 
 type accountResponse struct {
@@ -68,9 +67,13 @@ type accountResponse struct {
 
 func accountBalanceNonNegative(initialBalance, ledgerDelta string) bool {
 	initial, ok := new(big.Rat).SetString(initialBalance)
-	if !ok { return false }
+	if !ok {
+		return false
+	}
 	delta, ok := new(big.Rat).SetString(ledgerDelta)
-	if !ok { return false }
+	if !ok {
+		return false
+	}
 	initial.Add(initial, delta)
 	return initial.Sign() >= 0
 }
@@ -148,9 +151,13 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		input.Name = strings.TrimSpace(input.Name)
 		input.BankName = strings.TrimSpace(input.BankName)
-		if input.BankName != "" && !isSupportedRussianBank(input.BankName) {
-			http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
-			return
+		if input.BankName != "" {
+			canonical := canonicalRussianBankName(input.BankName)
+			if canonical == "" {
+				http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
+				return
+			}
+			input.BankName = canonical
 		}
 		input.Type = strings.TrimSpace(input.Type)
 		input.InitialBalance = strings.TrimSpace(input.InitialBalance)
@@ -165,11 +172,21 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			return
 		}
 		if input.StructureType == "" {
-			if input.Type == "savings" { input.StructureType = "savings" } else { input.StructureType = "ordinary" }
+			if input.Type == "savings" {
+				input.StructureType = "savings"
+			} else {
+				input.StructureType = "ordinary"
+			}
 		}
-		if input.Currency == "" { input.Currency = "RUB" }
-		if input.Icon == "" { input.Icon = "wallet" }
-		if input.Color == "" { input.Color = "#64748b" }
+		if input.Currency == "" {
+			input.Currency = "RUB"
+		}
+		if input.Icon == "" {
+			input.Icon = "wallet"
+		}
+		if input.Color == "" {
+			input.Color = "#64748b"
+		}
 		if input.Name == "" {
 			switch input.StructureType {
 			case "savings":
@@ -181,16 +198,23 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 			}
 		}
 		if input.StructureType != "ordinary" && input.StructureType != "savings" && input.StructureType != "foreign" {
-			http.Error(w, `{"error":"Неизвестный тип структуры счёта"}`, http.StatusBadRequest); return
+			http.Error(w, `{"error":"Неизвестный тип структуры счёта"}`, http.StatusBadRequest)
+			return
 		}
 		if input.StructureType == "foreign" {
 			if input.BankName == "" {
 				http.Error(w, `{"error":"Выберите российский банк для иностранного счёта"}`, http.StatusBadRequest)
 				return
 			}
-			switch input.Currency { case "USD", "EUR", "CNY": default: http.Error(w, `{"error":"Неподдерживаемая валюта иностранного счёта"}`, http.StatusBadRequest); return }
+			switch input.Currency {
+			case "USD", "EUR", "CNY":
+			default:
+				http.Error(w, `{"error":"Неподдерживаемая валюта иностранного счёта"}`, http.StatusBadRequest)
+				return
+			}
 		} else if input.Currency != "RUB" {
-			http.Error(w, `{"error":"Обычные и накопительные счета должны быть в RUB"}`, http.StatusBadRequest); return
+			http.Error(w, `{"error":"Обычные и накопительные счета должны быть в RUB"}`, http.StatusBadRequest)
+			return
 		}
 		if input.InitialBalance == "" {
 			input.InitialBalance = "0"
@@ -213,18 +237,24 @@ func accountsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		}
 		limits := accountLimitsForTier(subscriptionTier)
 		var totalCount, ordinaryCount, savingsCount, foreignCount int
-		err = tx.QueryRow(r.Context(), "SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'), COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign') FROM accounts WHERE user_id=$1 AND status='active' AND deleted_at IS NULL", userID).Scan(&totalCount,&ordinaryCount,&savingsCount,&foreignCount)
-		if err != nil { http.Error(w, `{"error":"Не удалось проверить лимиты счетов"}`, http.StatusInternalServerError); return }
+		err = tx.QueryRow(r.Context(), "SELECT COUNT(*), COUNT(*) FILTER (WHERE structure_type='ordinary'), COUNT(*) FILTER (WHERE structure_type='savings'), COUNT(*) FILTER (WHERE structure_type='foreign') FROM accounts WHERE user_id=$1 AND status='active' AND deleted_at IS NULL", userID).Scan(&totalCount, &ordinaryCount, &savingsCount, &foreignCount)
+		if err != nil {
+			http.Error(w, `{"error":"Не удалось проверить лимиты счетов"}`, http.StatusInternalServerError)
+			return
+		}
 		if totalCount >= limits.Total || (input.StructureType == "ordinary" && ordinaryCount >= limits.Ordinary) || (input.StructureType == "savings" && savingsCount >= limits.Savings) || (input.StructureType == "foreign" && foreignCount >= limits.Foreign) {
-			http.Error(w, `{"error":"Достигнут лимит счетов этого типа"}`, http.StatusConflict); return
+			http.Error(w, `{"error":"Достигнут лимит счетов этого типа"}`, http.StatusConflict)
+			return
 		}
 		if input.StructureType == "foreign" {
 			var currencyExists bool
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=$1 AND structure_type='foreign' AND currency=$2 AND bank_name=$3 AND status='active' AND deleted_at IS NULL)", userID, input.Currency, input.BankName).Scan(&currencyExists); err != nil {
-				http.Error(w, `{"error":"Не удалось проверить валюту счёта"}`, http.StatusInternalServerError); return
+				http.Error(w, `{"error":"Не удалось проверить валюту счёта"}`, http.StatusInternalServerError)
+				return
 			}
 			if currencyExists {
-				http.Error(w, `{"error":"Иностранный счёт в этой валюте в выбранном банке уже существует"}`, http.StatusConflict); return
+				http.Error(w, `{"error":"Иностранный счёт в этой валюте в выбранном банке уже существует"}`, http.StatusConflict)
+				return
 			}
 		}
 		var item accountResponse
@@ -288,9 +318,13 @@ func accountItemHandler(w http.ResponseWriter, r *http.Request, database *pgxpoo
 		}
 		input.Name = strings.TrimSpace(input.Name)
 		input.BankName = strings.TrimSpace(input.BankName)
-		if input.BankName != "" && !isSupportedRussianBank(input.BankName) {
-			http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
-			return
+		if input.BankName != "" {
+			canonical := canonicalRussianBankName(input.BankName)
+			if canonical == "" {
+				http.Error(w, `{"error":"Выберите банк из списка популярных банков России"}`, http.StatusBadRequest)
+				return
+			}
+			input.BankName = canonical
 		}
 		input.Type = strings.TrimSpace(input.Type)
 		input.InitialBalance = strings.TrimSpace(input.InitialBalance)

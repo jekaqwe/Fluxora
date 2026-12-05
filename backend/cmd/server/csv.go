@@ -23,70 +23,70 @@ import (
 var csvExchangeRatePattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,10})?$`)
 
 const (
-	csvTinkoffTypeMapping = "__tinkoff_type_from_amount__"
-	csvAmountTypeMapping = "__csv_type_from_signed_amount__"
-	csvDefaultCategoryValue = "__csv_default_category__"
-	csvTinkoffAccountAuto = "__tinkoff_account_auto__"
-	csvTinkoffAccountPrefix = "__tinkoff_account_id__:"
-	csvTinkoffProductPrefix = "__tinkoff_product_id__:"
-	csvProductPrefix = "__fluxora_product_id__:"
-	csvTransferProductPrefix = "__fluxora_transfer_product_id__:"
-	csvTinkoffBankValue = "__tinkoff_bank__"
-	csvTinkoffStructureValue = "__tinkoff_structure__"
+	csvTinkoffTypeMapping      = "__tinkoff_type_from_amount__"
+	csvAmountTypeMapping       = "__csv_type_from_signed_amount__"
+	csvDefaultCategoryValue    = "__csv_default_category__"
+	csvTinkoffAccountAuto      = "__tinkoff_account_auto__"
+	csvTinkoffAccountPrefix    = "__tinkoff_account_id__:"
+	csvTinkoffProductPrefix    = "__tinkoff_product_id__:"
+	csvProductPrefix           = "__fluxora_product_id__:"
+	csvTransferProductPrefix   = "__fluxora_transfer_product_id__:"
+	csvTinkoffBankValue        = "__tinkoff_bank__"
+	csvTinkoffStructureValue   = "__tinkoff_structure__"
 	csvTinkoffExternalKeyValue = "__tinkoff_external_key__"
 	csvDefaultProductNameValue = "__default_product_name__"
-	csvDefaultDebitTypeValue = "__default_debit_type__"
-	csvAutoBankPrefix = "__csv_auto_bank__:"
+	csvDefaultDebitTypeValue   = "__default_debit_type__"
+	csvAutoBankPrefix          = "__csv_auto_bank__:"
 	csvDefaultAccountNameValue = "__csv_default_account_name__"
-	csvDefaultCurrencyValue = "__csv_default_currency__"
-	csvDefaultStructureValue = "__csv_default_structure__"
+	csvDefaultCurrencyValue    = "__csv_default_currency__"
+	csvDefaultStructureValue   = "__csv_default_structure__"
 	csvDefaultExternalKeyValue = "__csv_default_external_key__"
 )
 
 type importCSVRow struct {
-	Date              string   `json:"date"`
-	Title             string   `json:"title"`
-	Type              string   `json:"type"`
-	Amount            string   `json:"amount"`
-	BankFee string `json:"bankFee"`
-	SourceAmount string `json:"sourceAmount"`
-	DestinationAmount string `json:"destinationAmount"`
-	ExchangeRate string `json:"exchangeRate"`
-	ExchangeSourceRateRUB string `json:"exchangeSourceRateRUB"`
-	ExchangeDestinationRateRUB string `json:"exchangeDestinationRateRUB"`
-	SourceCurrency string `json:"sourceCurrency"`
-	DestinationCurrency string `json:"destinationCurrency"`
-	ExchangeRateDate string `json:"exchangeRateDate"`
-	Category          string   `json:"category"`
-	AccountID         int64    `json:"accountId"`
-	TransferAccountID int64    `json:"transferAccountId"`
-	ProductID int64 `json:"productId"`
-	TransferProductID int64 `json:"transferProductId"`
-	BankName string `json:"bankName"`
-	ExternalAccountKey string `json:"externalAccountKey"`
-	AccountName string `json:"accountName"`
-	AccountStructure string `json:"accountStructure"`
-	Currency string `json:"currency"`
-	InitialBalance string `json:"initialBalance"`
-	ProductName string `json:"productName"`
-	ProductType string `json:"productType"`
-	ProductInitialBalance string `json:"productInitialBalance"`
-	CreditLimit string `json:"creditLimit"`
-	CreditDebt string `json:"creditDebt"`
-	CashInitialBalance string `json:"cashInitialBalance"`
-	TransferBankName string `json:"transferBankName"`
-	TransferExternalAccountKey string `json:"transferExternalAccountKey"`
-	TransferAccountName string `json:"transferAccountName"`
-	TransferAccountStructure string `json:"transferAccountStructure"`
-	TransferCurrency string `json:"transferCurrency"`
-	TransferInitialBalance string `json:"transferInitialBalance"`
-	TransferProductName string `json:"transferProductName"`
-	TransferProductType string `json:"transferProductType"`
-	TransferProductInitialBalance string `json:"transferProductInitialBalance"`
-	TransferCreditLimit string `json:"transferCreditLimit"`
-	TransferCreditDebt string `json:"transferCreditDebt"`
-	Comment           string   `json:"comment"`
-	Errors            []string `json:"errors"`
+	Date                          string   `json:"date"`
+	Title                         string   `json:"title"`
+	Type                          string   `json:"type"`
+	Amount                        string   `json:"amount"`
+	BankFee                       string   `json:"bankFee"`
+	SourceAmount                  string   `json:"sourceAmount"`
+	DestinationAmount             string   `json:"destinationAmount"`
+	ExchangeRate                  string   `json:"exchangeRate"`
+	ExchangeSourceRateRUB         string   `json:"exchangeSourceRateRUB"`
+	ExchangeDestinationRateRUB    string   `json:"exchangeDestinationRateRUB"`
+	SourceCurrency                string   `json:"sourceCurrency"`
+	DestinationCurrency           string   `json:"destinationCurrency"`
+	ExchangeRateDate              string   `json:"exchangeRateDate"`
+	Category                      string   `json:"category"`
+	AccountID                     int64    `json:"accountId"`
+	TransferAccountID             int64    `json:"transferAccountId"`
+	ProductID                     int64    `json:"productId"`
+	TransferProductID             int64    `json:"transferProductId"`
+	BankName                      string   `json:"bankName"`
+	ExternalAccountKey            string   `json:"externalAccountKey"`
+	AccountName                   string   `json:"accountName"`
+	AccountStructure              string   `json:"accountStructure"`
+	Currency                      string   `json:"currency"`
+	InitialBalance                string   `json:"initialBalance"`
+	ProductName                   string   `json:"productName"`
+	ProductType                   string   `json:"productType"`
+	ProductInitialBalance         string   `json:"productInitialBalance"`
+	CreditLimit                   string   `json:"creditLimit"`
+	CreditDebt                    string   `json:"creditDebt"`
+	CashInitialBalance            string   `json:"cashInitialBalance"`
+	TransferBankName              string   `json:"transferBankName"`
+	TransferExternalAccountKey    string   `json:"transferExternalAccountKey"`
+	TransferAccountName           string   `json:"transferAccountName"`
+	TransferAccountStructure      string   `json:"transferAccountStructure"`
+	TransferCurrency              string   `json:"transferCurrency"`
+	TransferInitialBalance        string   `json:"transferInitialBalance"`
+	TransferProductName           string   `json:"transferProductName"`
+	TransferProductType           string   `json:"transferProductType"`
+	TransferProductInitialBalance string   `json:"transferProductInitialBalance"`
+	TransferCreditLimit           string   `json:"transferCreditLimit"`
+	TransferCreditDebt            string   `json:"transferCreditDebt"`
+	Comment                       string   `json:"comment"`
+	Errors                        []string `json:"errors"`
 }
 
 func removeDuplicateCSVRows(rows []importCSVRow) ([]importCSVRow, int) {
@@ -162,24 +162,24 @@ func detectCSVBank(headers []string, filename string) string {
 	for _, header := range headers {
 		identity += " " + csvHeaderKey(header)
 	}
-	banks := []struct{ name string; markers []string }{
-		{"Сбербанк", []string{"сбербанк", "сбер", "sberbank", "sber"}},
-		{"ВТБ", []string{"втб", "vtb"}},
+	banks := []struct {
+		name    string
+		markers []string
+	}{
+		{"СберБанк", []string{"сбербанк", "сбер", "sberbank"}},
+		{"Почта Банк", []string{"почтабанк", "почта", "postbank"}},
 		{"Т-Банк", []string{"тбанк", "тинькофф", "tbank", "tinkoff"}},
+		{"ВТБ", []string{"втб", "vtb"}},
 		{"Альфа-Банк", []string{"альфабанк", "альфа", "alfabank", "alfa"}},
+		{"ПСБ", []string{"псб", "промсвязьбанк", "промсвязь", "psb", "promsvyazbank", "promsvyaz"}},
 		{"Газпромбанк", []string{"газпромбанк", "газпром", "gazprombank", "gazprom"}},
 		{"Россельхозбанк", []string{"россельхозбанк", "россельхоз", "rshb"}},
 		{"Совкомбанк", []string{"совкомбанк", "совком", "sovcombank"}},
-		{"Почта Банк", []string{"почтабанк", "почта", "postbank"}},
-		{"Московский кредитный банк", []string{"московскийкредитныйбанк", "мкб", "mkb"}},
-		{"Промсвязьбанк", []string{"промсвязьбанк", "промсвязь", "psb"}},
-		{"Банк Санкт-Петербург", []string{"банксанктпетербург", "санктпетербург", "bankspb"}},
-		{"Райффайзенбанк", []string{"райффайзенбанк", "райффайзен", "raiffeisen"}},
 		{"ОТП Банк", []string{"отпбанк", "отп", "otpbank"}},
 		{"Уралсиб", []string{"уралсиб", "uralsib"}},
-		{"Ак Барс Банк", []string{"акбарсбанк", "акбарс", "akbars"}},
-		{"Банк ДОМ.РФ", []string{"банкдомрф", "домрф", "domrf"}},
+		{"Райффайзенбанк", []string{"райффайзенбанк", "райффайзен", "raiffeisen"}},
 		{"Ренессанс Банк", []string{"ренессансбанк", "ренессанс", "renaissance"}},
+		{"OZON Банк", []string{"ozonбанк", "ozon", "озонбанк", "озон"}},
 		{"Яндекс Банк", []string{"яндексбанк", "яндекс", "yandexbank"}},
 	}
 	for _, bank := range banks {
@@ -197,7 +197,9 @@ func csvFormat(headers []string, filename ...string) string {
 		return "tinkoff"
 	}
 	name := ""
-	if len(filename) > 0 { name = filename[0] }
+	if len(filename) > 0 {
+		name = filename[0]
+	}
 	if bank := detectCSVBank(headers, name); bank != "" {
 		return "bank"
 	}
@@ -207,66 +209,66 @@ func csvFormat(headers []string, filename ...string) string {
 func csvSuggestedMapping(headers []string, filename ...string) map[string]string {
 	if isTinkoffCSV(headers) {
 		return map[string]string{
-			"date": "Дата операции",
-			"title": "Описание",
-			"type": csvTinkoffTypeMapping,
-			"amount": "Сумма в валюте счёта",
-			"category": "Категория по-умолчанию",
-			"comment": "Сообщение",
-			"accountId": csvTinkoffAccountAuto,
-			"accountName": "Имя счёта",
-			"bankName": csvTinkoffBankValue,
+			"date":               "Дата операции",
+			"title":              "Описание",
+			"type":               csvTinkoffTypeMapping,
+			"amount":             "Сумма в валюте счёта",
+			"category":           "Категория по-умолчанию",
+			"comment":            "Сообщение",
+			"accountId":          csvTinkoffAccountAuto,
+			"accountName":        "Имя счёта",
+			"bankName":           csvTinkoffBankValue,
 			"externalAccountKey": csvTinkoffExternalKeyValue,
-			"accountStructure": csvTinkoffStructureValue,
-			"currency": "Валюта счёта",
-			"productName": csvDefaultProductNameValue,
-			"productType": csvDefaultDebitTypeValue,
+			"accountStructure":   csvTinkoffStructureValue,
+			"currency":           "Валюта счёта",
+			"productName":        csvDefaultProductNameValue,
+			"productType":        csvDefaultDebitTypeValue,
 		}
 	}
 
 	aliases := map[string][]string{
-		"date":              {"date", "operationdate", "transactiondate", "postingdate", "valuedate", "дата", "датаоперации", "датапроводки", "дататранзакции", "датасовершенияоперации", "датаоперации"},
-		"title":             {"title", "name", "description", "details", "operationdescription", "paymentpurpose", "назначениеплатежа", "назначение", "деталиоперации", "описаниеоперации", "название", "наименование", "описание", "получатель", "отправитель"},
-		"type":              {"type", "kind", "operationtype", "transactiontype", "тип", "видоперации", "типоперации", "операция", "приходрасход"},
-		"amount":            {"amountinaccountcurrency", "суммаввалютесчета", "суммаввалютекарты", "суммаоперацииввалютесчета", "amount", "sum", "value", "operationamount", "transactionamount", "сумма", "значение", "суммаоперации", "сумматранзакции", "суммапроводки", "сумма(руб.)", "сумма(руб)", "сумма,руб."},
-		"category":          {"category", "категория", "категорияоперации", "категорияпоумолчанию"},
-		"accountId":         {"accountid", "account_id", "account", "счет", "счёт", "счетid", "счётid", "идентификаторсчета", "основнойсчет"},
-		"productId":         {"productid", "product", "продукт", "продуктid", "карта", "картаid"},
-		"transferAccountId": {"transferaccountid", "transferaccount", "счетперевода", "счётперевода", "счетполучения", "счётполучения"},
-		"transferProductId": {"transferproductid", "transferproduct", "продуктполучения", "картаполучения"},
-		"comment": {"comment", "note", "memo", "message", "комментарий", "примечание", "сообщение", "назначениеплатежа"},
-		"bankName": {"bank", "bankname", "банк", "названиебанка"},
-		"externalAccountKey": {"externalaccountkey", "accountnumber", "cardnumber", "счетномер", "счётномер", "номерсчета", "номерсчета", "номеркарты", "маскированнаякарта", "карта"},
-		"accountName": {"accountname", "счетназвание", "счётназвание", "имясчета", "названиесчета", "названиесчёта", "имякарты", "названиекарты", "продукт"},
-		"accountStructure": {"accountstructure", "accounttype", "structuretype", "типсчета", "типсчёта", "структурасчета", "структурасчёта"},
-		"currency": {"currency", "accountcurrency", "валюта", "валюта счета", "валюта счёта", "валютасчета", "валютасчёта", "валютакарты", "кодвалюты"},
-		"initialBalance": {"initialbalance", "openingbalance", "начальныйбаланс", "остатокначало"},
-		"productName": {"productname", "cardname", "названиепродукта", "названиекарты"},
-		"productType": {"producttype", "cardtype", "типпродукта", "типкарты"},
-		"productInitialBalance": {"productinitialbalance", "начальныйбаланспродукта"},
-		"creditLimit": {"creditlimit", "кредитныйлимит"},
-		"creditDebt": {"creditdebt", "кредитнаязадолженность", "долгпокредитке"},
-		"cashInitialBalance": {"cashinitialbalance", "начальныйостатокналичных"},
-		"transferBankName": {"transferbankname", "банкполучателя"},
-		"transferExternalAccountKey": {"transferexternalaccountkey", "внешнийidсчетаполучателя"},
-		"transferAccountName": {"transferaccountname", "названиесчетаполучателя"},
-		"transferAccountStructure": {"transferaccountstructure", "типсчетаполучателя"},
-		"transferCurrency": {"transfercurrency", "валютаполучателя"},
-		"transferInitialBalance": {"transferinitialbalance", "начальныйбаланссчетаполучателя"},
-		"transferProductName": {"transferproductname", "названиепродуктаполучателя"},
-		"transferProductType": {"transferproducttype", "типпродуктаполучателя"},
+		"date":                          {"date", "operationdate", "transactiondate", "postingdate", "valuedate", "дата", "датаоперации", "датапроводки", "дататранзакции", "датасовершенияоперации", "датаоперации"},
+		"title":                         {"title", "name", "description", "details", "operationdescription", "paymentpurpose", "назначениеплатежа", "назначение", "деталиоперации", "описаниеоперации", "название", "наименование", "описание", "получатель", "отправитель"},
+		"type":                          {"type", "kind", "operationtype", "transactiontype", "тип", "видоперации", "типоперации", "операция", "приходрасход"},
+		"amount":                        {"amountinaccountcurrency", "суммаввалютесчета", "суммаввалютекарты", "суммаоперацииввалютесчета", "amount", "sum", "value", "operationamount", "transactionamount", "сумма", "значение", "суммаоперации", "сумматранзакции", "суммапроводки", "сумма(руб.)", "сумма(руб)", "сумма,руб."},
+		"category":                      {"category", "категория", "категорияоперации", "категорияпоумолчанию"},
+		"accountId":                     {"accountid", "account_id", "account", "счет", "счёт", "счетid", "счётid", "идентификаторсчета", "основнойсчет"},
+		"productId":                     {"productid", "product", "продукт", "продуктid", "карта", "картаid"},
+		"transferAccountId":             {"transferaccountid", "transferaccount", "счетперевода", "счётперевода", "счетполучения", "счётполучения"},
+		"transferProductId":             {"transferproductid", "transferproduct", "продуктполучения", "картаполучения"},
+		"comment":                       {"comment", "note", "memo", "message", "комментарий", "примечание", "сообщение", "назначениеплатежа"},
+		"bankName":                      {"bank", "bankname", "банк", "названиебанка"},
+		"externalAccountKey":            {"externalaccountkey", "accountnumber", "cardnumber", "счетномер", "счётномер", "номерсчета", "номерсчета", "номеркарты", "маскированнаякарта", "карта"},
+		"accountName":                   {"accountname", "счетназвание", "счётназвание", "имясчета", "названиесчета", "названиесчёта", "имякарты", "названиекарты", "продукт"},
+		"accountStructure":              {"accountstructure", "accounttype", "structuretype", "типсчета", "типсчёта", "структурасчета", "структурасчёта"},
+		"currency":                      {"currency", "accountcurrency", "валюта", "валюта счета", "валюта счёта", "валютасчета", "валютасчёта", "валютакарты", "кодвалюты"},
+		"initialBalance":                {"initialbalance", "openingbalance", "начальныйбаланс", "остатокначало"},
+		"productName":                   {"productname", "cardname", "названиепродукта", "названиекарты"},
+		"productType":                   {"producttype", "cardtype", "типпродукта", "типкарты"},
+		"productInitialBalance":         {"productinitialbalance", "начальныйбаланспродукта"},
+		"creditLimit":                   {"creditlimit", "кредитныйлимит"},
+		"creditDebt":                    {"creditdebt", "кредитнаязадолженность", "долгпокредитке"},
+		"cashInitialBalance":            {"cashinitialbalance", "начальныйостатокналичных"},
+		"transferBankName":              {"transferbankname", "банкполучателя"},
+		"transferExternalAccountKey":    {"transferexternalaccountkey", "внешнийidсчетаполучателя"},
+		"transferAccountName":           {"transferaccountname", "названиесчетаполучателя"},
+		"transferAccountStructure":      {"transferaccountstructure", "типсчетаполучателя"},
+		"transferCurrency":              {"transfercurrency", "валютаполучателя"},
+		"transferInitialBalance":        {"transferinitialbalance", "начальныйбаланссчетаполучателя"},
+		"transferProductName":           {"transferproductname", "названиепродуктаполучателя"},
+		"transferProductType":           {"transferproducttype", "типпродуктаполучателя"},
 		"transferProductInitialBalance": {"transferproductinitialbalance", "начальныйбалансапродуктаполучателя"},
-		"transferCreditLimit": {"transfercreditlimit", "кредитныйлимитполучателя"},
-		"transferCreditDebt": {"transfercreditdebt", "кредитнаязадолженностьполучателя"},
-		"bankFee": {"bankfee", "fee", "комиссия", "комиссиябанка"},
-		"sourceAmount": {"sourceamount", "исходнаясумма", "суммаобмена"},
-		"destinationAmount": {"destinationamount", "creditedamount", "суммазачисления"},
-		"exchangeRate": {"exchangerate", "rate", "курс", "курсобмена"},
-		"exchangeSourceRateRUB": {"exchangesourceraterub", "исходныйкурсруб"},
-		"exchangeDestinationRateRUB": {"exchangedestinationraterub", "курсзачисленияруб"},
-		"sourceCurrency": {"sourcecurrency", "исходнаявалюта"},
-		"destinationCurrency": {"destinationcurrency", "валютазачисления"},
-		"exchangeRateDate": {"exchangeratedate", "датакурса"},
+		"transferCreditLimit":           {"transfercreditlimit", "кредитныйлимитполучателя"},
+		"transferCreditDebt":            {"transfercreditdebt", "кредитнаязадолженностьполучателя"},
+		"bankFee":                       {"bankfee", "fee", "комиссия", "комиссиябанка"},
+		"sourceAmount":                  {"sourceamount", "исходнаясумма", "суммаобмена"},
+		"destinationAmount":             {"destinationamount", "creditedamount", "суммазачисления"},
+		"exchangeRate":                  {"exchangerate", "rate", "курс", "курсобмена"},
+		"exchangeSourceRateRUB":         {"exchangesourceraterub", "исходныйкурсруб"},
+		"exchangeDestinationRateRUB":    {"exchangedestinationraterub", "курсзачисленияруб"},
+		"sourceCurrency":                {"sourcecurrency", "исходнаявалюта"},
+		"destinationCurrency":           {"destinationcurrency", "валютазачисления"},
+		"exchangeRateDate":              {"exchangeratedate", "датакурса"},
 	}
 	normalized := make(map[string]string, len(headers))
 	for _, header := range headers {
@@ -290,15 +292,31 @@ func csvSuggestedMapping(headers []string, filename ...string) map[string]string
 		result["category"] = csvDefaultCategoryValue
 	}
 	filenameValue := ""
-	if len(filename) > 0 { filenameValue = filename[0] }
+	if len(filename) > 0 {
+		filenameValue = filename[0]
+	}
 	if bank := detectCSVBank(headers, filenameValue); bank != "" {
-		if result["bankName"] == "" { result["bankName"] = csvAutoBankPrefix + bank }
-		if result["accountName"] == "" { result["accountName"] = csvDefaultAccountNameValue }
-		if result["accountStructure"] == "" { result["accountStructure"] = csvDefaultStructureValue }
-		if result["currency"] == "" { result["currency"] = csvDefaultCurrencyValue }
-		if result["externalAccountKey"] == "" { result["externalAccountKey"] = csvDefaultExternalKeyValue }
-		if result["productName"] == "" { result["productName"] = csvDefaultProductNameValue }
-		if result["productType"] == "" { result["productType"] = csvDefaultDebitTypeValue }
+		if result["bankName"] == "" {
+			result["bankName"] = csvAutoBankPrefix + bank
+		}
+		if result["accountName"] == "" {
+			result["accountName"] = csvDefaultAccountNameValue
+		}
+		if result["accountStructure"] == "" {
+			result["accountStructure"] = csvDefaultStructureValue
+		}
+		if result["currency"] == "" {
+			result["currency"] = csvDefaultCurrencyValue
+		}
+		if result["externalAccountKey"] == "" {
+			result["externalAccountKey"] = csvDefaultExternalKeyValue
+		}
+		if result["productName"] == "" {
+			result["productName"] = csvDefaultProductNameValue
+		}
+		if result["productType"] == "" {
+			result["productType"] = csvDefaultDebitTypeValue
+		}
 	}
 	return result
 }
@@ -577,14 +595,27 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 		}
 
 		bankName := value("bankName")
-		if special["bankName"] == csvTinkoffBankValue { bankName = "Т-Банк" }
+		if special["bankName"] == csvTinkoffBankValue {
+			bankName = "Т-Банк"
+		}
 		if strings.HasPrefix(special["bankName"], csvAutoBankPrefix) {
 			bankName = strings.TrimPrefix(special["bankName"], csvAutoBankPrefix)
 		}
+		if canonical := canonicalRussianBankName(bankName); canonical != "" {
+			bankName = canonical
+		}
+		transferBankName := value("transferBankName")
+		if canonical := canonicalRussianBankName(transferBankName); canonical != "" {
+			transferBankName = canonical
+		}
 		accountName := value("accountName")
-		if special["accountName"] == csvDefaultAccountNameValue { accountName = "Основной счёт" }
+		if special["accountName"] == csvDefaultAccountNameValue {
+			accountName = "Основной счёт"
+		}
 		currency := strings.ToUpper(strings.TrimSpace(value("currency")))
-		if special["currency"] == csvDefaultCurrencyValue { currency = "RUB" }
+		if special["currency"] == csvDefaultCurrencyValue {
+			currency = "RUB"
+		}
 		accountStructure := value("accountStructure")
 		if special["accountStructure"] == csvTinkoffStructureValue {
 			accountStructure = inferTinkoffAccountStructure(accountName, currency)
@@ -603,10 +634,16 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			externalAccountKey = strings.TrimSpace(bankName) + "|" + strings.TrimSpace(accountName) + "|" + currency
 		}
 		productName := value("productName")
-		if special["productName"] == csvDefaultProductNameValue { productName = "Основная карта" }
+		if special["productName"] == csvDefaultProductNameValue {
+			productName = "Основная карта"
+		}
 		productType := value("productType")
-		if special["productType"] == csvDefaultDebitTypeValue { productType = "debit_card" }
-		if productType == "" { productType = "debit_card" }
+		if special["productType"] == csvDefaultDebitTypeValue {
+			productType = "debit_card"
+		}
+		if productType == "" {
+			productType = "debit_card"
+		}
 
 		if len(rows) >= 5000 {
 			return nil, skipped, fmt.Errorf("Файл содержит больше 5000 строк")
@@ -619,25 +656,33 @@ func parseImportCSVWithMappingStats(data []byte, mapping map[string]string) ([]i
 			Date: dateValue, Title: value("title"), Type: kind, Amount: amount,
 			Category: categoryValue, AccountID: accountID, TransferAccountID: transferID,
 			ProductID: productID, TransferProductID: transferProductID, Comment: value("comment"),
-			BankFee: func() string { v := normalizeImportAmount(value("bankFee"), false); if v == "" { return "0" }; return v }(), SourceAmount: normalizeImportAmount(value("sourceAmount"), false), DestinationAmount: normalizeImportAmount(value("destinationAmount"), false), ExchangeRate: normalizeImportAmount(value("exchangeRate"), false), ExchangeSourceRateRUB: normalizeImportAmount(value("exchangeSourceRateRUB"), false), ExchangeDestinationRateRUB: normalizeImportAmount(value("exchangeDestinationRateRUB"), false), SourceCurrency: strings.ToUpper(value("sourceCurrency")), DestinationCurrency: strings.ToUpper(value("destinationCurrency")), ExchangeRateDate: value("exchangeRateDate"),
+			BankFee: func() string {
+				v := normalizeImportAmount(value("bankFee"), false)
+				if v == "" {
+					return "0"
+				}
+				return v
+			}(), SourceAmount: normalizeImportAmount(value("sourceAmount"), false), DestinationAmount: normalizeImportAmount(value("destinationAmount"), false), ExchangeRate: normalizeImportAmount(value("exchangeRate"), false), ExchangeSourceRateRUB: normalizeImportAmount(value("exchangeSourceRateRUB"), false), ExchangeDestinationRateRUB: normalizeImportAmount(value("exchangeDestinationRateRUB"), false), SourceCurrency: strings.ToUpper(value("sourceCurrency")), DestinationCurrency: strings.ToUpper(value("destinationCurrency")), ExchangeRateDate: value("exchangeRateDate"),
 			BankName: bankName, ExternalAccountKey: externalAccountKey, AccountName: accountName,
 			AccountStructure: accountStructure, Currency: currency,
 			InitialBalance: normalizeImportAmount(value("initialBalance"), false),
-			ProductName: productName, ProductType: normalizeImportedProductType(productType),
+			ProductName:    productName, ProductType: normalizeImportedProductType(productType),
 			ProductInitialBalance: normalizeImportAmount(value("productInitialBalance"), false),
-			CreditLimit: normalizeImportAmount(value("creditLimit"), false),
-			CreditDebt: normalizeImportAmount(value("creditDebt"), false), CashInitialBalance: normalizeImportAmount(value("cashInitialBalance"), false),
-			TransferBankName: value("transferBankName"), TransferExternalAccountKey: value("transferExternalAccountKey"),
+			CreditLimit:           normalizeImportAmount(value("creditLimit"), false),
+			CreditDebt:            normalizeImportAmount(value("creditDebt"), false), CashInitialBalance: normalizeImportAmount(value("cashInitialBalance"), false),
+			TransferBankName: transferBankName, TransferExternalAccountKey: value("transferExternalAccountKey"),
 			TransferAccountName: value("transferAccountName"),
 			TransferAccountStructure: func() string {
 				structure, transferCurrency := value("transferAccountStructure"), strings.ToUpper(strings.TrimSpace(value("transferCurrency")))
-				if structure != "" || transferCurrency != "" { return normalizeImportedAccountStructure(structure, transferCurrency) }
+				if structure != "" || transferCurrency != "" {
+					return normalizeImportedAccountStructure(structure, transferCurrency)
+				}
 				return ""
 			}(),
 			TransferCurrency: strings.ToUpper(strings.TrimSpace(value("transferCurrency"))), TransferInitialBalance: normalizeImportAmount(value("transferInitialBalance"), false),
 			TransferProductName: value("transferProductName"), TransferProductType: normalizeImportedProductType(value("transferProductType")),
 			TransferProductInitialBalance: normalizeImportAmount(value("transferProductInitialBalance"), false),
-			TransferCreditLimit: normalizeImportAmount(value("transferCreditLimit"), false), TransferCreditDebt: normalizeImportAmount(value("transferCreditDebt"), false),
+			TransferCreditLimit:           normalizeImportAmount(value("transferCreditLimit"), false), TransferCreditDebt: normalizeImportAmount(value("transferCreditDebt"), false),
 			Errors: []string{},
 		})
 	}
@@ -779,12 +824,18 @@ func validateImportRow(row *importCSVRow) {
 			row.Errors = append(row.Errors, "Обычные и накопительные счета должны быть в RUB")
 		}
 		if row.AccountStructure == "ordinary" && row.ProductID <= 0 {
-			if row.ProductName == "" { row.Errors = append(row.Errors, "Не указано название банковского продукта") }
-			if row.ProductType != "debit_card" && row.ProductType != "credit_card" { row.Errors = append(row.Errors, "Неизвестный тип банковского продукта") }
+			if row.ProductName == "" {
+				row.Errors = append(row.Errors, "Не указано название банковского продукта")
+			}
+			if row.ProductType != "debit_card" && row.ProductType != "credit_card" {
+				row.Errors = append(row.Errors, "Неизвестный тип банковского продукта")
+			}
 			if row.ProductType == "credit_card" && row.ProductInitialBalance != "" && strings.Trim(row.ProductInitialBalance, "0.") != "" {
 				row.Errors = append(row.Errors, "У кредитной карты начальный баланс должен быть равен нулю")
 			}
-			if row.ProductType == "credit_card" && row.CreditLimit == "" { row.Errors = append(row.Errors, "Для кредитной карты укажите кредитный лимит") }
+			if row.ProductType == "credit_card" && row.CreditLimit == "" {
+				row.Errors = append(row.Errors, "Для кредитной карты укажите кредитный лимит")
+			}
 		}
 	}
 	for _, amount := range []string{row.InitialBalance, row.ProductInitialBalance, row.CreditLimit, row.CreditDebt, row.CashInitialBalance} {
@@ -891,7 +942,9 @@ type csvImportDB interface {
 }
 
 func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow, create bool) error {
-	if strings.EqualFold(strings.TrimSpace(row.Currency), "JPY") { return fmt.Errorf("Валюта JPY больше не поддерживается") }
+	if strings.EqualFold(strings.TrimSpace(row.Currency), "JPY") {
+		return fmt.Errorf("Валюта JPY больше не поддерживается")
+	}
 	var structure, currency string
 	if row.AccountID > 0 {
 		err := database.QueryRow(ctx, "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2 AND status='active' AND deleted_at IS NULL", row.AccountID, userID).Scan(&structure, &currency)
@@ -950,7 +1003,9 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		} else if lookupErr != pgx.ErrNoRows {
 			return fmt.Errorf("Не удалось найти банковский счёт")
 		} else if create {
-			if structure == "credit" { return fmt.Errorf("Кредитный счёт %q не найден по названию и банку. Сначала создайте кредитный продукт в разделе «Счета», затем повторите импорт", row.AccountName) }
+			if structure == "credit" {
+				return fmt.Errorf("Кредитный счёт %q не найден по названию и банку. Сначала создайте кредитный продукт в разделе «Счета», затем повторите импорт", row.AccountName)
+			}
 			var subscriptionTier string
 			if err := database.QueryRow(ctx, "SELECT subscription_tier FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&subscriptionTier); err != nil {
 				return fmt.Errorf("Не удалось определить тариф для импорта счетов")
@@ -984,9 +1039,13 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 				}
 				initialBalance = "0"
 			}
-			if initialBalance == "" { initialBalance = "0" }
+			if initialBalance == "" {
+				initialBalance = "0"
+			}
 			accountType := "bank"
-			if structure == "savings" { accountType = "savings" }
+			if structure == "savings" {
+				accountType = "savings"
+			}
 			if err := database.QueryRow(ctx, `
 				INSERT INTO accounts(user_id,name,account_type,initial_balance,currency,structure_type,icon,color,bank_name,external_account_key)
 				VALUES($1,$2,$3,$4::numeric,$5,$6,'wallet','#64748b',NULLIF($7,''),NULLIF($8,''))
@@ -996,7 +1055,9 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 			}
 		}
 	}
-	if currency == "JPY" { return fmt.Errorf("Валюта JPY больше не поддерживается") }
+	if currency == "JPY" {
+		return fmt.Errorf("Валюта JPY больше не поддерживается")
+	}
 	row.AccountStructure = structure
 	row.Currency = currency
 	if create {
@@ -1022,7 +1083,9 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 		return fmt.Errorf("Для обычного счёта укажите банковский продукт")
 	}
 	productType := row.ProductType
-	if productType == "" { productType = "debit_card" }
+	if productType == "" {
+		productType = "debit_card"
+	}
 	var productID int64
 	err := database.QueryRow(ctx, `
 		SELECT id FROM account_products
@@ -1036,26 +1099,33 @@ func resolveCSVAccountAndProduct(ctx context.Context, database csvImportDB, user
 	if err != pgx.ErrNoRows {
 		return fmt.Errorf("Не удалось найти банковский продукт")
 	}
-	if !create { return nil }
+	if !create {
+		return nil
+	}
 
 	var count int
 	if err := database.QueryRow(ctx, "SELECT COUNT(*) FROM account_products WHERE account_id=$1 AND user_id=$2", row.AccountID, userID).Scan(&count); err != nil {
 		return fmt.Errorf("Не удалось проверить количество банковских продуктов")
 	}
-	if count >= 5 { return fmt.Errorf("В одном счёте может быть не более 5 продуктов") }
+	if count >= 5 {
+		return fmt.Errorf("В одном счёте может быть не более 5 продуктов")
+	}
 	product := productPayload{
 		AccountID: row.AccountID, Name: row.ProductName, Type: productType,
 		InitialBalance: row.ProductInitialBalance, CreditLimit: row.CreditLimit, CreditDebt: row.CreditDebt,
 	}
-	if message := validateProduct(&product); message != "" { return fmt.Errorf("%s", message) }
+	if message := validateProduct(&product); message != "" {
+		return fmt.Errorf("%s", message)
+	}
 	err = database.QueryRow(ctx, `
 		INSERT INTO account_products(user_id,account_id,name,product_type,initial_balance,credit_limit,credit_debt,icon,color)
 		VALUES($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8,$9) RETURNING id
 	`, userID, row.AccountID, product.Name, product.Type, product.InitialBalance, product.CreditLimit, product.CreditDebt, product.Icon, product.Color).Scan(&row.ProductID)
-	if err != nil { return fmt.Errorf("Не удалось создать банковский продукт из CSV") }
+	if err != nil {
+		return fmt.Errorf("Не удалось создать банковский продукт из CSV")
+	}
 	return nil
 }
-
 
 func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow) error {
 	structure, currency := row.AccountStructure, row.Currency
@@ -1093,7 +1163,9 @@ func validateCSVCashMovementAccount(ctx context.Context, database csvImportDB, u
 }
 
 func resolveCSVTransferEndpoint(ctx context.Context, database csvImportDB, userID int64, row *importCSVRow, create bool) error {
-	if row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" { return nil }
+	if row.Type != "transfer" && row.Type != "debt_payment" && row.Type != "exchange" {
+		return nil
+	}
 	destination := importCSVRow{
 		AccountID: row.TransferAccountID, BankName: row.TransferBankName,
 		ExternalAccountKey: row.TransferExternalAccountKey, AccountName: row.TransferAccountName,
@@ -1157,14 +1229,14 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				"COALESCE(p.credit_limit::text,'0'),COALESCE(p.credit_debt::text,'0'),"+
 				"COALESCE(ta.bank_name,''),COALESCE(ta.external_account_key,''),COALESCE(ta.name,''),COALESCE(ta.structure_type,''),COALESCE(ta.currency,''),COALESCE(ta.initial_balance::text,'0'),"+
 				"COALESCE(tp.name,''),COALESCE(tp.product_type,''),COALESCE(tp.initial_balance::text,'0'),COALESCE(tp.credit_limit::text,'0'),COALESCE(tp.credit_debt::text,'0') "+
-			"FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id "+
-			"LEFT JOIN account_products p ON p.id=t.product_id AND p.user_id=t.user_id "+
-			"LEFT JOIN accounts ta ON ta.id=t.transfer_account_id AND ta.user_id=t.user_id "+
-			"LEFT JOIN account_products tp ON tp.id=t.transfer_product_id AND tp.user_id=t.user_id "+
-			"WHERE t.user_id=$1 AND ($2::date IS NULL OR t.operation_date >= $2::date) "+
-			"AND ($3::date IS NULL OR t.operation_date <= $3::date) "+
-			"AND ($4::bigint=0 OR t.account_id=$4 OR t.transfer_account_id=$4) "+
-			"AND ($5='' OR t.category=$5) ORDER BY t.operation_date,t.id",
+				"FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id "+
+				"LEFT JOIN account_products p ON p.id=t.product_id AND p.user_id=t.user_id "+
+				"LEFT JOIN accounts ta ON ta.id=t.transfer_account_id AND ta.user_id=t.user_id "+
+				"LEFT JOIN account_products tp ON tp.id=t.transfer_product_id AND tp.user_id=t.user_id "+
+				"WHERE t.user_id=$1 AND ($2::date IS NULL OR t.operation_date >= $2::date) "+
+				"AND ($3::date IS NULL OR t.operation_date <= $3::date) "+
+				"AND ($4::bigint=0 OR t.account_id=$4 OR t.transfer_account_id=$4) "+
+				"AND ($5='' OR t.category=$5) ORDER BY t.operation_date,t.id",
 			userID, fromValue, toValue, accountFilter, r.URL.Query().Get("category"))
 		if err != nil {
 			http.Error(w, `Не удалось подготовить экспорт`, 500)
@@ -1182,21 +1254,32 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 					COALESCE(p.id,0),COALESCE(p.name,''),COALESCE(p.product_type,''),COALESCE(p.initial_balance::text,'0'),COALESCE(p.credit_limit::text,'0'),COALESCE(p.credit_debt::text,'0')
 				FROM accounts a LEFT JOIN account_products p ON p.account_id=a.id AND p.user_id=a.user_id AND p.deleted_at IS NULL
 				WHERE a.user_id=$1 AND a.status='active' AND a.deleted_at IS NULL ORDER BY a.id,p.id
-			`,userID)
-			if accountErr != nil { http.Error(w, "Не удалось экспортировать банковские счета", 500); return }
+			`, userID)
+			if accountErr != nil {
+				http.Error(w, "Не удалось экспортировать банковские счета", 500)
+				return
+			}
 			for accountRows.Next() {
 				var accountID, productID int64
 				var bankName, externalKey, accountName, structure, currency, initialBalance, productName, productType, productInitial, creditLimit, creditDebt string
-				if scanErr:=accountRows.Scan(&accountID,&bankName,&externalKey,&accountName,&structure,&currency,&initialBalance,&productID,&productName,&productType,&productInitial,&creditLimit,&creditDebt); scanErr!=nil { accountRows.Close(); http.Error(w,"Не удалось прочитать банковские счета",500); return }
-				if structure=="ordinary" && productID==0 {
-					productName="Основная карта"
-					productType="debit_card"
-					productInitial=initialBalance
-					initialBalance="0"
+				if scanErr := accountRows.Scan(&accountID, &bankName, &externalKey, &accountName, &structure, &currency, &initialBalance, &productID, &productName, &productType, &productInitial, &creditLimit, &creditDebt); scanErr != nil {
+					accountRows.Close()
+					http.Error(w, "Не удалось прочитать банковские счета", 500)
+					return
 				}
-				_ = writer.Write([]string{"1970-01-01",safeCSVCell(accountName),"account_snapshot","0","0","Account metadata","","","","","","",strconv.FormatInt(accountID,10),"0",strconv.FormatInt(productID,10),"0","",safeCSVCell(bankName),safeCSVCell(externalKey),safeCSVCell(accountName),structure,currency,initialBalance,safeCSVCell(productName),productType,productInitial,creditLimit,creditDebt,"","","","","","","","","","","","","",""})
+				if structure == "ordinary" && productID == 0 {
+					productName = "Основная карта"
+					productType = "debit_card"
+					productInitial = initialBalance
+					initialBalance = "0"
+				}
+				_ = writer.Write([]string{"1970-01-01", safeCSVCell(accountName), "account_snapshot", "0", "0", "Account metadata", "", "", "", "", "", "", strconv.FormatInt(accountID, 10), "0", strconv.FormatInt(productID, 10), "0", "", safeCSVCell(bankName), safeCSVCell(externalKey), safeCSVCell(accountName), structure, currency, initialBalance, safeCSVCell(productName), productType, productInitial, creditLimit, creditDebt, "", "", "", "", "", "", "", "", "", "", "", "", "", ""})
 			}
-			if accountRows.Err()!=nil { accountRows.Close(); http.Error(w,"Ошибка экспорта банковских счетов",500); return }
+			if accountRows.Err() != nil {
+				accountRows.Close()
+				http.Error(w, "Ошибка экспорта банковских счетов", 500)
+				return
+			}
 			accountRows.Close()
 		}
 		for rows.Next() {
@@ -1234,7 +1317,7 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		cashInitialBalance := "0"
 		cashBalanceErr := database.QueryRow(r.Context(), "SELECT initial_balance::text FROM cash_wallets WHERE user_id=$1", userID).Scan(&cashInitialBalance)
 		if cashBalanceErr == nil && fullExport {
-			_ = writer.Write([]string{"1970-01-01", "Cash wallet opening balance", "cash_snapshot", "0", "0", "Cash", "", "", "", "", "", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", cashInitialBalance,"",""})
+			_ = writer.Write([]string{"1970-01-01", "Cash wallet opening balance", "cash_snapshot", "0", "0", "Cash", "", "", "", "", "", "", "0", "0", "0", "0", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", cashInitialBalance, "", ""})
 		}
 		categoryFilter := r.URL.Query().Get("category")
 		if categoryFilter == "" || strings.EqualFold(categoryFilter, "Cash") {
@@ -1259,12 +1342,18 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			`, userID, fromValue, toValue, accountFilter)
 			if cashErr == nil {
 				for cashRows.Next() {
-					var date,title,kind,amount,bankName,externalKey,accountName,structure,currency,initialBalance,productName,productType,productInitial,creditLimit,creditDebt string
-					var accountID,productID int64
-					if scanErr:=cashRows.Scan(&date,&title,&kind,&amount,&accountID,&productID,&bankName,&externalKey,&accountName,&structure,&currency,&initialBalance,&productName,&productType,&productInitial,&creditLimit,&creditDebt); scanErr!=nil { cashRows.Close(); writer.Flush(); return }
+					var date, title, kind, amount, bankName, externalKey, accountName, structure, currency, initialBalance, productName, productType, productInitial, creditLimit, creditDebt string
+					var accountID, productID int64
+					if scanErr := cashRows.Scan(&date, &title, &kind, &amount, &accountID, &productID, &bankName, &externalKey, &accountName, &structure, &currency, &initialBalance, &productName, &productType, &productInitial, &creditLimit, &creditDebt); scanErr != nil {
+						cashRows.Close()
+						writer.Flush()
+						return
+					}
 					csvType := "cash_withdrawal"
-					if kind == "deposit" { csvType = "cash_deposit" }
-					_ = writer.Write([]string{date,safeCSVCell(title),csvType,amount,"0","Cash","","","","","","",strconv.FormatInt(accountID,10),"0",strconv.FormatInt(productID,10),"0","",safeCSVCell(bankName),safeCSVCell(externalKey),safeCSVCell(accountName),structure,currency,initialBalance,safeCSVCell(productName),productType,productInitial,creditLimit,creditDebt,"","","","","","","","","","","",cashInitialBalance,"",""})
+					if kind == "deposit" {
+						csvType = "cash_deposit"
+					}
+					_ = writer.Write([]string{date, safeCSVCell(title), csvType, amount, "0", "Cash", "", "", "", "", "", "", strconv.FormatInt(accountID, 10), "0", strconv.FormatInt(productID, 10), "0", "", safeCSVCell(bankName), safeCSVCell(externalKey), safeCSVCell(accountName), structure, currency, initialBalance, safeCSVCell(productName), productType, productInitial, creditLimit, creditDebt, "", "", "", "", "", "", "", "", "", "", "", cashInitialBalance, "", ""})
 				}
 				cashRows.Close()
 			}
@@ -1344,7 +1433,9 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		sort.SliceStable(items, func(i, j int) bool {
 			metadataI := items[i].Type == "account_snapshot" || items[i].Type == "cash_snapshot"
 			metadataJ := items[j].Type == "account_snapshot" || items[j].Type == "cash_snapshot"
-			if metadataI != metadataJ { return metadataI }
+			if metadataI != metadataJ {
+				return metadataI
+			}
 			dateI, _ := parseImportDate(items[i].Date)
 			dateJ, _ := parseImportDate(items[j].Date)
 			return dateI.Before(dateJ)
@@ -1370,7 +1461,9 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 				destinationAccountID := row.TransferAccountID
 				if destinationAccountID > 0 {
 					err := database.QueryRow(r.Context(), "SELECT structure_type,currency FROM accounts WHERE id=$1 AND user_id=$2", destinationAccountID, userID).Scan(&destinationStructure, &destinationCurrency)
-					if err != nil { row.Errors = append(row.Errors, "Счёт получения не найден") }
+					if err != nil {
+						row.Errors = append(row.Errors, "Счёт получения не найден")
+					}
 				}
 				if len(row.Errors) == 0 && destinationStructure == "savings" && row.Type != "transfer" {
 					row.Errors = append(row.Errors, "Накопительный счёт поддерживает только переводы между собственными счетами")
@@ -1387,7 +1480,9 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 						if destinationAccountID > 0 {
 							var validProduct bool
 							_ = database.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3)", row.TransferProductID, destinationAccountID, userID).Scan(&validProduct)
-							if row.TransferProductID <= 0 || !validProduct { row.Errors = append(row.Errors, "Выберите продукт счёта получения") }
+							if row.TransferProductID <= 0 || !validProduct {
+								row.Errors = append(row.Errors, "Выберите продукт счёта получения")
+							}
 						} else if row.TransferProductName == "" {
 							row.Errors = append(row.Errors, "Укажите продукт счёта получения")
 						}
@@ -1406,12 +1501,21 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 			}
 			if len(row.Errors) == 0 && row.Type == "cash_snapshot" {
 				var exists bool
-				if row.CashInitialBalance == "" || !accountAmountPattern.MatchString(row.CashInitialBalance) || strings.HasPrefix(row.CashInitialBalance,"-") { row.Errors=append(row.Errors,"Некорректный начальный остаток наличных") }
-				if err:=database.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM cash_wallets WHERE user_id=$1)",userID).Scan(&exists); err!=nil { row.Errors=append(row.Errors,"Не удалось проверить кошелёк наличных") }
+				if row.CashInitialBalance == "" || !accountAmountPattern.MatchString(row.CashInitialBalance) || strings.HasPrefix(row.CashInitialBalance, "-") {
+					row.Errors = append(row.Errors, "Некорректный начальный остаток наличных")
+				}
+				if err := database.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM cash_wallets WHERE user_id=$1)", userID).Scan(&exists); err != nil {
+					row.Errors = append(row.Errors, "Не удалось проверить кошелёк наличных")
+				}
 			}
 			if len(row.Errors) == 0 && (row.Type == "cash_withdrawal" || row.Type == "cash_deposit") {
-				date,_:=parseImportDate(row.Date); var duplicate bool
-				if err:=database.QueryRow(r.Context(),`SELECT EXISTS(SELECT 1 FROM cash_wallet_movements WHERE user_id=$1 AND operation_date=$2 AND lower(title)=lower($3) AND movement_type=$4 AND amount=$5::numeric AND account_id=$6 AND product_id IS NOT DISTINCT FROM NULLIF($7,0)::bigint)`,userID,date,row.Title,strings.TrimPrefix(row.Type,"cash_"),row.Amount,row.AccountID,row.ProductID).Scan(&duplicate); err!=nil { row.Errors=append(row.Errors,"Не удалось проверить движения наличных") } else if duplicate { row.Errors=append(row.Errors,"Такое движение наличных уже существует") }
+				date, _ := parseImportDate(row.Date)
+				var duplicate bool
+				if err := database.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM cash_wallet_movements WHERE user_id=$1 AND operation_date=$2 AND lower(title)=lower($3) AND movement_type=$4 AND amount=$5::numeric AND account_id=$6 AND product_id IS NOT DISTINCT FROM NULLIF($7,0)::bigint)`, userID, date, row.Title, strings.TrimPrefix(row.Type, "cash_"), row.Amount, row.AccountID, row.ProductID).Scan(&duplicate); err != nil {
+					row.Errors = append(row.Errors, "Не удалось проверить движения наличных")
+				} else if duplicate {
+					row.Errors = append(row.Errors, "Такое движение наличных уже существует")
+				}
 			}
 			if len(row.Errors) == 0 && row.AccountID > 0 && row.Type != "cash_withdrawal" && row.Type != "cash_deposit" && row.Type != "cash_snapshot" && row.Type != "account_snapshot" {
 				date, _ := parseImportDate(row.Date)
@@ -1448,24 +1552,30 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 		for i, item := range items {
 			if item.Type == "cash_snapshot" {
 				_, err := tx.Exec(r.Context(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,$2::numeric) ON CONFLICT(user_id) DO UPDATE SET initial_balance=EXCLUDED.initial_balance WHERE cash_wallets.initial_balance=0 AND NOT EXISTS(SELECT 1 FROM cash_wallet_movements WHERE user_id=$1)", userID, item.CashInitialBalance)
-				if err != nil { http.Error(w, `{"error":"Не удалось импортировать начальный остаток наличных"}`, 500); return }
+				if err != nil {
+					http.Error(w, `{"error":"Не удалось импортировать начальный остаток наличных"}`, 500)
+					return
+				}
 				metadataImported++
 				continue
 			}
 			if item.Type == "account_snapshot" {
-				if err := resolveCSVAccountAndProduct(r.Context(), tx, userID, &item, true); err != nil { http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict); return }
+				if err := resolveCSVAccountAndProduct(r.Context(), tx, userID, &item, true); err != nil {
+					http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
+					return
+				}
 				metadataImported++
 				continue
 			}
 			if item.Type != "cash_snapshot" {
 				if err := resolveCSVAccountAndProduct(r.Context(), tx, userID, &item, true); err != nil {
-				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
-				return
-			}
+					http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
+					return
+				}
 				if err := resolveCSVTransferEndpoint(r.Context(), tx, userID, &item, true); err != nil {
-				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
-				return
-			}
+					http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusConflict)
+					return
+				}
 			}
 			date, _ := parseImportDate(item.Date)
 			key := "csv:" + fileKey[:40] + ":" + strconv.Itoa(i)
@@ -1475,61 +1585,102 @@ func csvHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) 
 					return
 				}
 				_, err := tx.Exec(r.Context(), "INSERT INTO cash_wallets(user_id,initial_balance) VALUES($1,$2::numeric) ON CONFLICT(user_id) DO NOTHING", userID, item.CashInitialBalance)
-				if err != nil { http.Error(w, `{"error":"Не удалось открыть кошелёк наличных"}`, 500); return }
+				if err != nil {
+					http.Error(w, `{"error":"Не удалось открыть кошелёк наличных"}`, 500)
+					return
+				}
 				var lockedWalletID int64
-				if err:=tx.QueryRow(r.Context(),"SELECT user_id FROM cash_wallets WHERE user_id=$1 FOR UPDATE",userID).Scan(&lockedWalletID); err!=nil { http.Error(w, `{"error":"Не удалось заблокировать кошелёк наличных"}`,500); return }
+				if err := tx.QueryRow(r.Context(), "SELECT user_id FROM cash_wallets WHERE user_id=$1 FOR UPDATE", userID).Scan(&lockedWalletID); err != nil {
+					http.Error(w, `{"error":"Не удалось заблокировать кошелёк наличных"}`, 500)
+					return
+				}
 				var walletBalance string
-				err = tx.QueryRow(r.Context(), `SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id WHERE w.user_id=$1 GROUP BY w.user_id,w.initial_balance`,userID).Scan(&walletBalance)
-				if err != nil { http.Error(w, `{"error":"Не удалось проверить наличные"}`, 500); return }
+				err = tx.QueryRow(r.Context(), `SELECT (w.initial_balance+COALESCE(SUM(CASE WHEN m.movement_type='withdrawal' THEN m.amount WHEN m.movement_type='deposit' THEN -m.amount ELSE 0 END),0))::text FROM cash_wallets w LEFT JOIN cash_wallet_movements m ON m.user_id=w.user_id WHERE w.user_id=$1 GROUP BY w.user_id,w.initial_balance`, userID).Scan(&walletBalance)
+				if err != nil {
+					http.Error(w, `{"error":"Не удалось проверить наличные"}`, 500)
+					return
+				}
 				if item.Type == "cash_deposit" {
 					var enough bool
-					if err:=tx.QueryRow(r.Context(),"SELECT $1::numeric >= $2::numeric",walletBalance,item.Amount).Scan(&enough); err!=nil || !enough { http.Error(w,`{"error":"Недостаточно наличных для внесения на счёт"}`,409); return }
+					if err := tx.QueryRow(r.Context(), "SELECT $1::numeric >= $2::numeric", walletBalance, item.Amount).Scan(&enough); err != nil || !enough {
+						http.Error(w, `{"error":"Недостаточно наличных для внесения на счёт"}`, 409)
+						return
+					}
 				} else {
 					var available string
-					if item.ProductID>0 {
-						err=tx.QueryRow(r.Context(),`SELECT (p.initial_balance+COALESCE((SELECT SUM(CASE WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount WHEN t.operation_type='expense' AND t.product_id=p.id THEN -t.amount WHEN t.operation_type='debt_payment' AND t.product_id=p.id THEN -t.amount WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount-t.bank_fee WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)+COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))::text FROM account_products p WHERE p.id=$1 AND p.user_id=$2`,item.ProductID,userID).Scan(&available)
+					if item.ProductID > 0 {
+						err = tx.QueryRow(r.Context(), `SELECT (p.initial_balance+COALESCE((SELECT SUM(CASE WHEN t.operation_type='income' AND t.product_id=p.id THEN t.amount WHEN t.operation_type='expense' AND t.product_id=p.id THEN -t.amount WHEN t.operation_type='debt_payment' AND t.product_id=p.id THEN -t.amount WHEN t.operation_type='transfer' AND t.product_id=p.id THEN -t.amount-t.bank_fee WHEN t.operation_type='transfer' AND t.transfer_product_id=p.id THEN t.amount WHEN t.operation_type='exchange' AND t.product_id=p.id THEN -t.source_amount WHEN t.operation_type='exchange' AND t.transfer_product_id=p.id THEN t.destination_amount ELSE 0 END) FROM transactions t WHERE t.user_id=p.user_id AND (t.product_id=p.id OR t.transfer_product_id=p.id)),0)+COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0))::text FROM account_products p WHERE p.id=$1 AND p.user_id=$2`, item.ProductID, userID).Scan(&available)
 					} else {
-						err=tx.QueryRow(r.Context(),`SELECT (a.initial_balance+COALESCE((SELECT SUM(CASE WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='debt_payment' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)+COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0))::text FROM accounts a WHERE a.id=$1 AND a.user_id=$2`,item.AccountID,userID).Scan(&available)
+						err = tx.QueryRow(r.Context(), `SELECT (a.initial_balance+COALESCE((SELECT SUM(CASE WHEN t.operation_type='income' AND t.account_id=a.id THEN t.amount WHEN t.operation_type='expense' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='debt_payment' AND t.account_id=a.id THEN -t.amount WHEN t.operation_type='transfer' AND t.account_id=a.id THEN -t.amount-t.bank_fee WHEN t.operation_type='transfer' AND t.transfer_account_id=a.id THEN t.amount WHEN t.operation_type='exchange' AND t.account_id=a.id THEN -t.source_amount WHEN t.operation_type='exchange' AND t.transfer_account_id=a.id THEN t.destination_amount ELSE 0 END) FROM transactions t WHERE t.user_id=a.user_id AND (t.account_id=a.id OR t.transfer_account_id=a.id)),0)+COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0))::text FROM accounts a WHERE a.id=$1 AND a.user_id=$2`, item.AccountID, userID).Scan(&available)
 					}
 					var enough bool
-					if err!=nil || tx.QueryRow(r.Context(),"SELECT $1::numeric >= $2::numeric",available,item.Amount).Scan(&enough)!=nil || !enough { http.Error(w,`{"error":"Недостаточно средств на счёте для снятия наличных"}`,409); return }
+					if err != nil || tx.QueryRow(r.Context(), "SELECT $1::numeric >= $2::numeric", available, item.Amount).Scan(&enough) != nil || !enough {
+						http.Error(w, `{"error":"Недостаточно средств на счёте для снятия наличных"}`, 409)
+						return
+					}
 				}
 				var productArg any
-				if item.ProductID>0 { productArg=item.ProductID }
-				movementType:=strings.TrimPrefix(item.Type,"cash_")
-				_,err=tx.Exec(r.Context(),`INSERT INTO cash_wallet_movements(user_id,account_id,product_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,$3,$4,$5::numeric,$6,$7,$8)`,userID,item.AccountID,productArg,movementType,item.Amount,date,item.Title,key)
-				if err!=nil { http.Error(w,`{"error":"Не удалось импортировать движение наличных"}`,409); return }
+				if item.ProductID > 0 {
+					productArg = item.ProductID
+				}
+				movementType := strings.TrimPrefix(item.Type, "cash_")
+				_, err = tx.Exec(r.Context(), `INSERT INTO cash_wallet_movements(user_id,account_id,product_id,movement_type,amount,operation_date,title,idempotency_key) VALUES($1,$2,$3,$4,$5::numeric,$6,$7,$8)`, userID, item.AccountID, productArg, movementType, item.Amount, date, item.Title, key)
+				if err != nil {
+					http.Error(w, `{"error":"Не удалось импортировать движение наличных"}`, 409)
+					return
+				}
 				imported++
 				continue
 			}
 			var productID, transferProductID *int64
-			if item.ProductID>0 { productID=&item.ProductID }
-			if item.TransferProductID>0 { transferProductID=&item.TransferProductID }
+			if item.ProductID > 0 {
+				productID = &item.ProductID
+			}
+			if item.TransferProductID > 0 {
+				transferProductID = &item.TransferProductID
+			}
 			var destinationAccountID *int64
-			if item.Type=="transfer" || item.Type=="debt_payment" || item.Type=="exchange" { destinationAccountID=&item.TransferAccountID }
-			if message:=validateTransactionEndpoints(r.Context(),tx,userID,item.AccountID,productID,destinationAccountID,transferProductID,item.Type,item.Amount,item.BankFee); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
-			if message:=validateProductOperationType(r.Context(),tx,userID,item.Type,productID,transferProductID); message!="" { http.Error(w,`{"error":"`+message+`"}`,400); return }
+			if item.Type == "transfer" || item.Type == "debt_payment" || item.Type == "exchange" {
+				destinationAccountID = &item.TransferAccountID
+			}
+			if message := validateTransactionEndpoints(r.Context(), tx, userID, item.AccountID, productID, destinationAccountID, transferProductID, item.Type, item.Amount, item.BankFee); message != "" {
+				http.Error(w, `{"error":"`+message+`"}`, 400)
+				return
+			}
+			if message := validateProductOperationType(r.Context(), tx, userID, item.Type, productID, transferProductID); message != "" {
+				http.Error(w, `{"error":"`+message+`"}`, 400)
+				return
+			}
 			// Imported statements may start mid-history and omit the opening
 			// balance, so do not reject historical debit expenses or transfers
 			// merely because the imported ledger temporarily goes below zero.
-			if item.Type=="expense" && productID!=nil {
+			if item.Type == "expense" && productID != nil {
 				var isCreditCard bool
-				if err:=tx.QueryRow(r.Context(),"SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2",*productID,userID).Scan(&isCreditCard); err!=nil {
-					http.Error(w,`{"error":"Не удалось определить тип банковского продукта"}`,500); return
+				if err := tx.QueryRow(r.Context(), "SELECT product_type='credit_card' FROM account_products WHERE id=$1 AND user_id=$2", *productID, userID).Scan(&isCreditCard); err != nil {
+					http.Error(w, `{"error":"Не удалось определить тип банковского продукта"}`, 500)
+					return
 				}
 				if isCreditCard {
-					if err:=ensureCreditLimit(r.Context(),tx,userID,*productID,item.Amount,0); err!=nil {
-						http.Error(w,`{"error":"Покупка превышает доступный кредитный лимит"}`,409); return
+					if err := ensureCreditLimit(r.Context(), tx, userID, *productID, item.Amount, 0); err != nil {
+						http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, 409)
+						return
 					}
 				}
 			}
-			if item.Type=="debt_payment" {
-				if transferProductID==nil { http.Error(w,`{"error":"Для погашения долга выберите кредитный продукт"}`,400); return }
-				if err:=validateDebtPayment(r.Context(),tx,userID,item.AccountID,productID,*transferProductID,item.Amount,0); err!=nil { http.Error(w,`{"error":"Недостаточно средств или задолженности для погашения"}`,409); return }
+			if item.Type == "debt_payment" {
+				if transferProductID == nil {
+					http.Error(w, `{"error":"Для погашения долга выберите кредитный продукт"}`, 400)
+					return
+				}
+				if err := validateDebtPayment(r.Context(), tx, userID, item.AccountID, productID, *transferProductID, item.Amount, 0); err != nil {
+					http.Error(w, `{"error":"Недостаточно средств или задолженности для погашения"}`, 409)
+					return
+				}
 			}
-			if item.Type=="exchange" {
-				if err:=validateExchangeSourceBalance(r.Context(),tx,userID,item.AccountID,productID,item.Amount,"0",0); err!=nil {
-					http.Error(w,`{"error":"Недостаточно средств на исходном счёте обмена"}`,409); return
+			if item.Type == "exchange" {
+				if err := validateExchangeSourceBalance(r.Context(), tx, userID, item.AccountID, productID, item.Amount, "0", 0); err != nil {
+					http.Error(w, `{"error":"Недостаточно средств на исходном счёте обмена"}`, 409)
+					return
 				}
 			}
 			tag, err := tx.Exec(r.Context(), `INSERT INTO transactions(

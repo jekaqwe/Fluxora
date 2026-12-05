@@ -36,15 +36,14 @@ func TestParseImportCSV(t *testing.T) {
 
 func TestDetectPopularRussianBanksFromStatementFilename(t *testing.T) {
 	tests := []struct{ filename, want string }{
-		{"sberbank_statement.csv", "Сбербанк"},
-		{"vtb_operations.csv", "ВТБ"},
-		{"alfa-bank.csv", "Альфа-Банк"},
-		{"gazprombank.csv", "Газпромбанк"},
-		{"rshb.csv", "Россельхозбанк"},
-		{"sovcombank.csv", "Совкомбанк"},
-		{"psb_statement.csv", "Промсвязьбанк"},
-		{"raiffeisen.csv", "Райффайзенбанк"},
-		{"uralsib.csv", "Уралсиб"},
+		{"sberbank_statement.csv", "СберБанк"}, {"vtb_operations.csv", "ВТБ"},
+		{"tbank_statement.csv", "Т-Банк"}, {"tinkoff_statement.csv", "Т-Банк"},
+		{"alfa-bank.csv", "Альфа-Банк"}, {"psb_statement.csv", "ПСБ"},
+		{"promsvyazbank.csv", "ПСБ"}, {"gazprombank.csv", "Газпромбанк"},
+		{"rshb.csv", "Россельхозбанк"}, {"sovcombank.csv", "Совкомбанк"},
+		{"postbank.csv", "Почта Банк"}, {"otpbank.csv", "ОТП Банк"},
+		{"uralsib.csv", "Уралсиб"}, {"raiffeisen.csv", "Райффайзенбанк"},
+		{"renaissance.csv", "Ренессанс Банк"}, {"ozon_bank.csv", "OZON Банк"},
 		{"yandex_bank.csv", "Яндекс Банк"},
 	}
 	for _, test := range tests {
@@ -53,7 +52,27 @@ func TestDetectPopularRussianBanksFromStatementFilename(t *testing.T) {
 		}
 	}
 }
-
+func TestCanonicalRussianBankNamesAndLegacyAliases(t *testing.T) {
+	tests := map[string]string{
+		"СберБанк": "СберБанк", "Сбербанк России": "СберБанк", "sberbank": "СберБанк",
+		"Т-Банк": "Т-Банк", "Тинькофф Банк": "Т-Банк", "ВТБ": "ВТБ", "ВТБ Банк": "ВТБ",
+		"Альфа": "Альфа-Банк", "Промсвязьбанк": "ПСБ", "ПСБ": "ПСБ",
+		"ОЗОН Банк": "OZON Банк", "OZON": "OZON Банк",
+	}
+	for input, want := range tests {
+		if got := canonicalRussianBankName(input); got != want {
+			t.Errorf("canonicalRussianBankName(%q) = %q, want %q", input, got, want)
+		}
+	}
+	if got := len(canonicalRussianBanks); got != 15 {
+		t.Fatalf("canonical bank list has %d entries, want 15", got)
+	}
+	for _, bank := range canonicalRussianBanks {
+		if canonicalRussianBankName(bank) != bank {
+			t.Errorf("canonical bank %q does not round-trip", bank)
+		}
+	}
+}
 func TestPopularBankProfileBuildsAutomaticAccountMetadata(t *testing.T) {
 	headers := []string{"Дата операции", "Описание операции", "Сумма операции"}
 	mapping := csvSuggestedMapping(headers, "sberbank_statement.csv")
@@ -61,7 +80,7 @@ func TestPopularBankProfileBuildsAutomaticAccountMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bank profile parsing failed: %v", err)
 	}
-	if len(rows) != 1 || rows[0].BankName != "Сбербанк" || rows[0].AccountName != "Основной счёт" ||
+	if len(rows) != 1 || rows[0].BankName != "СберБанк" || rows[0].AccountName != "Основной счёт" ||
 		rows[0].Currency != "RUB" || rows[0].AccountStructure != "ordinary" ||
 		rows[0].ProductName != "Основная карта" || rows[0].ProductType != "debit_card" {
 		t.Fatalf("bank profile did not build account metadata: %#v", rows)
@@ -163,7 +182,6 @@ func TestCSVRowFingerprintIncludesFinancialAndEndpointMetadata(t *testing.T) {
 	}
 }
 
-
 func TestCSVRowFingerprintNormalizesDatesAndDecimals(t *testing.T) {
 	base := importCSVRow{
 		Date: "2026-11-24", Title: "Transfer", Type: "transfer", Amount: "100",
@@ -178,7 +196,6 @@ func TestCSVRowFingerprintNormalizesDatesAndDecimals(t *testing.T) {
 		t.Fatal("equivalent date and decimal representations must have the same CSV fingerprint")
 	}
 }
-
 
 func TestApplyCSVRowEditsValidatesPayloadAndClearsPreviewErrors(t *testing.T) {
 	original := []importCSVRow{{Title: "Original", Amount: "10", Errors: []string{"old preview error"}}}
