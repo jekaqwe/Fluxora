@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -41,13 +42,14 @@ var adminRate = map[string]adminRateEntry{}
 
 func adminConfig() (string, []byte, []byte, error) {
 	username := strings.TrimSpace(os.Getenv("ADMIN_USERNAME"))
-	passwordHash := strings.TrimSpace(os.Getenv("ADMIN_PASSWORD_BCRYPT"))
+	passwordHashEncoded := strings.TrimSpace(os.Getenv("ADMIN_PASSWORD_BCRYPT_B64"))
+	passwordHash, decodeErr := base64.StdEncoding.DecodeString(passwordHashEncoded)
 	secretHex := strings.TrimSpace(os.Getenv("ADMIN_SESSION_SECRET"))
 	secret, err := hex.DecodeString(secretHex)
-	if username == "" || passwordHash == "" || err != nil || len(secret) < 32 {
+	if username == "" || decodeErr != nil || len(passwordHash) == 0 || err != nil || len(secret) < 32 {
 		return "", nil, nil, fmt.Errorf("admin authentication is not configured")
 	}
-	return username, []byte(passwordHash), secret, nil
+	return username, passwordHash, secret, nil
 }
 
 func adminClientIP(r *http.Request) string {
