@@ -2044,10 +2044,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 13px 14px;
-  border: 1px solid var(--pure-border, #e5ebf5);
-  border-radius: 12px;
-  background: var(--pure-control, #f7f9fd);
+  padding: 13px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .report-attachment-toolbar > div {
   display: grid;
@@ -2072,11 +2072,11 @@
   align-items: center;
   gap: 9px;
   min-width: 0;
-  padding: 9px 11px;
-  border: 1px solid var(--pure-border, #e5ebf5);
-  border-radius: 10px;
+  padding: 9px 0;
+  border: 0;
+  border-radius: 0;
   color: var(--pure-muted, #8797b1);
-  background: var(--pure-surface, #fff);
+  background: transparent;
 }
 .report-attachment > svg {
   flex: 0 0 auto;
@@ -2195,10 +2195,6 @@
 :root[data-theme="dark"] .report-attachment-toolbar strong,
 :root[data-theme="dark"] .report-attachment span {
   color: #e7eefc;
-}
-:root[data-theme="dark"] .report-attachment {
-  border-color: #344866;
-  background: #1d304b;
 }
 :root[data-theme="dark"] .report-attachment button,
 :root[data-theme="dark"] .report-success button {
