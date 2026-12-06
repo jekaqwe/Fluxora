@@ -3148,7 +3148,8 @@ a:focus-visible {
 .operations-history-date-range { margin: 0 0 16px; }
 
 
-/* Force the Fluxora bank options picker to use the opaque deep-purple surface */
+/* All bank dropdown lists use the opaque Fluxora deep-purple surface */
+.bank-picker-menu,
 .fluxora-bank-options.bank-picker-menu {
   background: #0f0a22 !important;
   background-color: #0f0a22 !important;
