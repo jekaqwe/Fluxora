@@ -1579,3 +1579,9 @@ body,
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+
+/* Darken only the Fluxora AI chat launcher background; preserve all existing effects and animations */
+.fluxora-ai-launcher {
+  background-color: #080515 !important;
+}
