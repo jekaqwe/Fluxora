@@ -1599,3 +1599,12 @@ svg.lucide-stars {
   color: #fff !important;
   stroke: #fff !important;
 }
+
+
+/* Quick-entry debt modal: use the opaque Fluxora deep-purple background */
+.debt-modal.quick-entry-modal,
+.debt-modal .quick-entry-modal,
+.quick-entry-modal {
+  background: #0f0a22 !important;
+  background-color: #0f0a22 !important;
+}
