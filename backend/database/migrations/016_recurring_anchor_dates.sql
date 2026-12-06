@@ -6,7 +6,9 @@ ALTER TABLE recurring_operations
 
 UPDATE recurring_operations
 SET anchor_day = COALESCE(anchor_day, EXTRACT(DAY FROM next_date)::smallint),
-    anchor_month = COALESCE(anchor_month, EXTRACT(MONTH FROM next_date)::smallint);
+    anchor_month = COALESCE(anchor_month, EXTRACT(MONTH FROM next_date)::smallint)
+WHERE anchor_day IS NULL
+   OR anchor_month IS NULL;
 
 ALTER TABLE recurring_operations
     ALTER COLUMN anchor_day SET NOT NULL,
