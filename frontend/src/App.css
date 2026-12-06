@@ -1608,3 +1608,10 @@ svg.lucide-stars {
   background: #0f0a22 !important;
   background-color: #0f0a22 !important;
 }
+
+
+/* Analytics fixed calendar popover: opaque deep-purple background */
+.analytics-calendar-popover.is-fixed {
+  background: #0f0a22 !important;
+  background-color: #0f0a22 !important;
+}
