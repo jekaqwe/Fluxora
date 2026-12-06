@@ -1599,20 +1599,3 @@ svg.lucide-stars {
   color: #fff !important;
   stroke: #fff !important;
 }
-
-/* Use the same opaque Fluxora surface for every popup menu */
-:where(
-  [class*="popover"],
-  [class*="dropdown"],
-  [class*="popup"],
-  [class$="-menu"],
-  [role="menu"],
-  [role="listbox"],
-  .analytics-calendar-popover,
-  .recurring-archive-menu,
-  .bank-picker-menu
-):not(.mobile-header-menu):not(.mobile-menu-toggle) {
-  background: #0f0a22 !important;
-  background-color: #0f0a22 !important;
-  opacity: 1 !important;
-}
