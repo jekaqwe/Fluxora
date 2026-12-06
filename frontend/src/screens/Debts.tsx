@@ -290,8 +290,10 @@ function Debts() {
         />
       </div>
       {showForm && (
-        <div
+        <button
+          type="button"
           className="debt-modal-backdrop"
+          aria-label="Закрыть окно создания долгов"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setShowForm(false);
           }}
@@ -391,7 +393,7 @@ function Debts() {
               </button>
             </div>
           </section>
-        </div>
+        </button>
       )}
       {loading ? (
         <div className="empty-note">Загружаем долги…</div>

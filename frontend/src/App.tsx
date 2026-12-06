@@ -494,7 +494,7 @@ function App() {
       </main>
       <FluxoraAI />
       {achievementPopup.length > 0 && (
-        <div
+        <button
           className="global-achievement-backdrop"
           onClick={() => setAchievementPopup([])}
         >
@@ -536,7 +536,7 @@ function App() {
               Отлично!
             </button>
           </section>
-        </div>
+        </button>
       )}
       <nav className="mobile-bottom-nav" aria-label="Мобильная навигация">
         <button
