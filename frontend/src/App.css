@@ -1586,9 +1586,9 @@ body,
   background-color: #080515 !important;
 }
 
-/* Set the Lucide Sparkles and Stars icons to the requested deep-purple color */
+/* Set the background of the Lucide Sparkles and Stars icons */
 svg.lucide-sparkles,
 svg.lucide-stars {
-  color: #0f0a22 !important;
-  stroke: #0f0a22 !important;
+  background: #0f0a22 !important;
+  background-color: #0f0a22 !important;
 }
