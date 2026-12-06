@@ -307,6 +307,67 @@ func meHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	json.NewEncoder(w).Encode(user)
 }
 
+// Обновление сессии с ротацией секретного токена.
+// После успешного обновления предыдущий токен больше не существует в таблице sessions.
+func refreshSessionHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
+	cookie, err := r.Cookie("fluxora_session")
+	if err != nil {
+		http.Error(w, `{"error":"Пользователь не авторизован"}`, http.StatusUnauthorized)
+		return
+	}
+
+	oldHash := sha256.Sum256([]byte(cookie.Value))
+	oldHashString := hex.EncodeToString(oldHash[:])
+
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		http.Error(w, `{"error":"Не удалось обновить сессию"}`, http.StatusInternalServerError)
+		return
+	}
+	newToken := hex.EncodeToString(tokenBytes)
+	newHash := sha256.Sum256([]byte(newToken))
+	newHashString := hex.EncodeToString(newHash[:])
+	expiresAt := time.Now().Add(30 * 24 * time.Hour)
+
+	tag, err := database.Exec(r.Context(), `
+		UPDATE sessions
+		SET token_hash = $1, expires_at = $2
+		WHERE token_hash = $3 AND expires_at > NOW()
+	`, newHashString, expiresAt, oldHashString)
+	if err != nil {
+		http.Error(w, `{"error":"Не удалось обновить сессию"}`, http.StatusInternalServerError)
+		return
+	}
+	if tag.RowsAffected() != 1 {
+		http.Error(w, `{"error":"Сессия недействительна или уже обновлена"}`, http.StatusUnauthorized)
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "fluxora_session",
+		Value:    newToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   os.Getenv("COOKIE_SECURE") == "true",
+		SameSite: http.SameSiteLaxMode,
+		Expires:  expiresAt,
+		MaxAge:   30 * 24 * 60 * 60,
+	})
+
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"message": "Сессия обновлена",
+	})
+}
+
 // Выход из аккаунта
 func logoutHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")

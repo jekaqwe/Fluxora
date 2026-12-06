@@ -89,6 +89,7 @@ function Auth({ onLogin }: { onLogin: () => void }) {
         isRegister ? "/api/register" : "/api/login",
         {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             isRegister

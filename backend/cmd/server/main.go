@@ -67,6 +67,11 @@ func main() {
 		loginHandler(w, r, db)
 	})
 
+	// Обновление сессии с ротацией токена
+	http.HandleFunc("/api/auth/refresh", func(w http.ResponseWriter, r *http.Request) {
+		refreshSessionHandler(w, r, db)
+	})
+
 	// Проверка авторизации
 	http.HandleFunc("/api/me", func(w http.ResponseWriter, r *http.Request) {
 		meHandler(w, r, db)

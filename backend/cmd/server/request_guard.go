@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -84,9 +85,45 @@ func requestClientIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
+func hasSameOrigin(r *http.Request) bool {
+	rawOrigin := strings.TrimSpace(r.Header.Get("Origin"))
+	if rawOrigin == "" {
+		rawOrigin = strings.TrimSpace(r.Header.Get("Referer"))
+	}
+	if rawOrigin == "" {
+		return false
+	}
+
+	origin, err := url.Parse(rawOrigin)
+	if err != nil || origin.Host == "" || origin.User != nil {
+		return false
+	}
+	if !strings.EqualFold(origin.Host, r.Host) {
+		return false
+	}
+
+	expectedScheme := "http"
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		expectedScheme = "https"
+	}
+	return strings.EqualFold(origin.Scheme, expectedScheme)
+}
+
 func apiRequestGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
+			switch r.Method {
+			case http.MethodGet, http.MethodHead, http.MethodOptions:
+				// Safe methods do not change application state.
+			default:
+				if !hasSameOrigin(r) {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.Header().Set("Cache-Control", "no-store")
+					http.Error(w, `{"error":"Недопустимый источник запроса"}`, http.StatusForbidden)
+					return
+				}
+			}
+
 			limit := 240
 			window := time.Minute
 			switch r.URL.Path {

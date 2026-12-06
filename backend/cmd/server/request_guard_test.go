@@ -51,6 +51,7 @@ func TestAPIRequestGuardLimitsLoginAttempts(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		r := httptest.NewRequest("POST", "/api/login", nil)
 		r.Header.Set("X-Forwarded-For", "203.0.113.77")
+		r.Header.Set("Origin", "http://example.com")
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
 		if w.Code != http.StatusNoContent {
@@ -59,6 +60,7 @@ func TestAPIRequestGuardLimitsLoginAttempts(t *testing.T) {
 	}
 	r := httptest.NewRequest("POST", "/api/login", nil)
 	r.Header.Set("X-Forwarded-For", "203.0.113.77")
+	r.Header.Set("Origin", "http://example.com")
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
 	if w.Code != http.StatusTooManyRequests {
@@ -66,5 +68,72 @@ func TestAPIRequestGuardLimitsLoginAttempts(t *testing.T) {
 	}
 	if w.Header().Get("Retry-After") == "" {
 		t.Fatal("rate-limit response should include Retry-After")
+	}
+}
+
+func TestHasSameOrigin(t *testing.T) {
+	r := httptest.NewRequest("POST", "https://fluxora.su/api/profile", nil)
+	r.Header.Set("Origin", "https://fluxora.su")
+	if !hasSameOrigin(r) {
+		t.Fatal("same-origin request should be accepted")
+	}
+
+	r.Header.Set("Origin", "https://fluxora.su.attacker.example")
+	if hasSameOrigin(r) {
+		t.Fatal("lookalike host should be rejected")
+	}
+
+	r.Header.Set("Origin", "http://fluxora.su")
+	if hasSameOrigin(r) {
+		t.Fatal("different scheme should be rejected")
+	}
+
+	r.Header.Set("Origin", "null")
+	if hasSameOrigin(r) {
+		t.Fatal("opaque origin should be rejected")
+	}
+}
+
+func TestAPIRequestGuardRejectsCrossOriginMutation(t *testing.T) {
+	handler := apiRequestGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	r := httptest.NewRequest("POST", "https://fluxora.su/api/profile", nil)
+	r.Header.Set("Origin", "https://attacker.example")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin mutation returned %d, want %d", w.Code, http.StatusForbidden)
+	}
+}
+
+func TestAPIRequestGuardRejectsMutationWithoutOrigin(t *testing.T) {
+	handler := apiRequestGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	r := httptest.NewRequest("POST", "https://fluxora.su/api/profile", nil)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("request without origin returned %d, want %d", w.Code, http.StatusForbidden)
+	}
+}
+
+func TestAPIRequestGuardAllowsSameOriginMutation(t *testing.T) {
+	handler := apiRequestGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	r := httptest.NewRequest("POST", "https://fluxora.su/api/profile", nil)
+	r.Header.Set("Origin", "https://fluxora.su")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("same-origin mutation returned %d, want %d", w.Code, http.StatusNoContent)
 	}
 }

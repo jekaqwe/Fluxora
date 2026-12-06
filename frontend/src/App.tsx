@@ -205,7 +205,10 @@ function App() {
   useEffect(() => {
     const initialize = async () => {
       try {
-        const response = await fetch("/api/me");
+        const response = await fetch("/api/me", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
         if (!response.ok) throw new Error("Unauthorized");
         await response.json();
 
@@ -222,11 +225,95 @@ function App() {
     void initialize();
   }, []);
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const refreshInterval = 12 * 60 * 60 * 1000;
+    const refreshSession = async () => {
+      const performRefresh = async () => {
+        const lastRefresh = Number(
+          localStorage.getItem("fluxora_session_rotated_at") || "0",
+        );
+        if (
+          Number.isFinite(lastRefresh) &&
+          lastRefresh > 0 &&
+          lastRefresh <= Date.now() &&
+          Date.now() - lastRefresh < refreshInterval
+        ) {
+          return;
+        }
+
+        try {
+          const response = await fetch("/api/auth/refresh", {
+            method: "POST",
+            credentials: "same-origin",
+            cache: "no-store",
+          });
+
+          if (response.ok) {
+            localStorage.setItem(
+              "fluxora_session_rotated_at",
+              String(Date.now()),
+            );
+            return;
+          }
+
+          if (response.status === 401) {
+            // Another tab may have rotated the shared cookie first.
+            const currentSession = await fetch("/api/me", {
+              credentials: "same-origin",
+              cache: "no-store",
+            });
+            if (currentSession.ok) {
+              localStorage.setItem(
+                "fluxora_session_rotated_at",
+                String(Date.now()),
+              );
+            } else {
+              setIsAuthenticated(false);
+            }
+          }
+        } catch {
+          // A temporary network error must not terminate a valid session.
+        }
+      };
+
+      try {
+        if (navigator.locks) {
+          await navigator.locks.request(
+            "fluxora-session-refresh",
+            performRefresh,
+          );
+        } else {
+          await performRefresh();
+        }
+      } catch {
+        // Keep the current session if the browser cannot coordinate tabs.
+      }
+    };
+
+    void refreshSession();
+    const interval = window.setInterval(
+      () => void refreshSession(),
+      60 * 60 * 1000,
+    );
+    window.addEventListener("focus", refreshSession);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshSession);
+    };
+  }, [isAuthenticated]);
+
   const handleLogout = async () => {
     try {
-      const response = await fetch("/api/logout", { method: "POST" });
+      const response = await fetch("/api/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
       if (!response.ok) throw new Error("Logout failed");
       localStorage.setItem("fluxora_current_page", "home");
+      localStorage.removeItem("fluxora_session_rotated_at");
       setCurrentPage("home");
       setIsAuthenticated(false);
       setIsMobileMenuOpen(false);
