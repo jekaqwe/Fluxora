@@ -1622,3 +1622,13 @@ svg.lucide-stars {
   background: #0f0a22 !important;
   background-color: #0f0a22 !important;
 }
+
+
+/* Opaque deep-purple background for account dialogs and picker/confirmation popovers */
+.debt-modal.accounts-form-modal,
+.debt-modal.accounts-history-modal,
+.bank-picker-menu,
+.confirm-popover {
+  background: #0f0a22 !important;
+  background-color: #0f0a22 !important;
+}
