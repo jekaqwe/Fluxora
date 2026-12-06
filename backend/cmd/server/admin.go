@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"path"
@@ -38,6 +37,9 @@ type adminRateEntry struct {
 
 var adminRateMu sync.Mutex
 var adminRate = map[string]adminRateEntry{}
+var adminRateCalls uint64
+
+const adminRateCacheLimit = 8192
 
 func adminConfig() (string, []byte, []byte, error) {
 	username := strings.TrimSpace(os.Getenv("ADMIN_USERNAME"))
@@ -52,17 +54,24 @@ func adminConfig() (string, []byte, []byte, error) {
 }
 
 func adminClientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
-	}
-	return r.RemoteAddr
+	return requestClientIP(r)
 }
 
 func adminLoginAllowed(ip string) bool {
 	adminRateMu.Lock()
 	defer adminRateMu.Unlock()
 	now := time.Now()
+	adminRateCalls++
+	if adminRateCalls%128 == 0 {
+		for key, cached := range adminRate {
+			if now.Sub(cached.Started) >= 15*time.Minute {
+				delete(adminRate, key)
+			}
+		}
+	}
+	if _, exists := adminRate[ip]; !exists && len(adminRate) >= adminRateCacheLimit {
+		return false
+	}
 	entry := adminRate[ip]
 	if now.Sub(entry.Started) >= 15*time.Minute {
 		entry = adminRateEntry{Started: now}
@@ -475,7 +484,7 @@ func adminReportDetailHandler(w http.ResponseWriter, r *http.Request, database *
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ticketNumber": formatReportTicketNumber(number),
-		"description": description,
-		"attachments": attachments,
+		"description":  description,
+		"attachments":  attachments,
 	})
 }

@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+*.log
+*.pem
+*.key
+*.crt
+*.p12
+*_test.go
