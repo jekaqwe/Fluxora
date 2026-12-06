@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -39,21 +40,36 @@ func main() {
 		log.Fatal("Ошибка применения миграций: ", err)
 	}
 	log.Println("Миграции базы данных применены")
+	http.HandleFunc("/api/ai/chat", func(w http.ResponseWriter, r *http.Request) { fluxoraAIHandler(w, r, db) })
+	http.HandleFunc("/api/ai/chat/reminder", func(w http.ResponseWriter, r *http.Request) { fluxoraAIReminderHandler(w, r, db) })
+	http.HandleFunc("/api/ai/chat/read", func(w http.ResponseWriter, r *http.Request) { fluxoraAIReadHandler(w, r, db) })
 
 	if os.Getenv("APPLY_DELETION_LEDGER") == "1" {
-		if err := applyDeletionLedger(context.Background(), db); err != nil { log.Fatal("Ошибка применения журнала удалений: ", err) }
+		if err := applyDeletionLedger(context.Background(), db); err != nil {
+			log.Fatal("Ошибка применения журнала удалений: ", err)
+		}
 		log.Println("Журнал удалений применён")
 		return
 	}
 
+	startNotificationListener(databaseURL)
+
 	// Регистрация пользователя
 	http.HandleFunc("/api/register", func(w http.ResponseWriter, r *http.Request) {
-		registerHandler(w, r, db)
+		registrationStartHandler(w, r, db)
+	})
+	http.HandleFunc("/api/register/verify", func(w http.ResponseWriter, r *http.Request) {
+		registrationVerifyHandler(w, r, db)
 	})
 
 	// Авторизация пользователя
 	http.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
 		loginHandler(w, r, db)
+	})
+
+	// Обновление сессии с ротацией токена
+	http.HandleFunc("/api/auth/refresh", func(w http.ResponseWriter, r *http.Request) {
+		refreshSessionHandler(w, r, db)
 	})
 
 	// Проверка авторизации
@@ -83,6 +99,29 @@ func main() {
 	})
 	http.HandleFunc("/api/accounts/", func(w http.ResponseWriter, r *http.Request) {
 		accountsHandler(w, r, db)
+	})
+
+	// Продукты банковских счетов
+	http.HandleFunc("/api/products", func(w http.ResponseWriter, r *http.Request) {
+		productsHandler(w, r, db)
+	})
+	http.HandleFunc("/api/products/", func(w http.ResponseWriter, r *http.Request) {
+		productsHandler(w, r, db)
+	})
+
+	// Кредитные продукты и кредитные счета
+	http.HandleFunc("/api/credit-products", func(w http.ResponseWriter, r *http.Request) { creditProductsHandler(w, r, db) })
+
+	http.HandleFunc("/api/cash-wallet/currency", func(w http.ResponseWriter, r *http.Request) { foreignCashHandler(w, r, db) })
+
+	// Единый кошелёк наличных
+	http.HandleFunc("/api/cash-wallet", func(w http.ResponseWriter, r *http.Request) {
+		cashWalletHandler(w, r, db)
+	})
+
+	// Официальный курс валют Банка России
+	http.HandleFunc("/api/exchange-rate", func(w http.ResponseWriter, r *http.Request) {
+		exchangeRateHandler(w, r, db)
 	})
 
 	// Финансовые операции
@@ -145,11 +184,26 @@ func main() {
 	http.HandleFunc("/api/gamification", func(w http.ResponseWriter, r *http.Request) {
 		gamificationHandler(w, r, db)
 	})
+	http.HandleFunc("/api/notifications/events", func(w http.ResponseWriter, r *http.Request) {
+		notificationsEventsHandler(w, r, db)
+	})
 	http.HandleFunc("/api/notifications", func(w http.ResponseWriter, r *http.Request) {
 		notificationsHandler(w, r, db)
 	})
 	http.HandleFunc("/api/notifications/", func(w http.ResponseWriter, r *http.Request) {
 		notificationsHandler(w, r, db)
+	})
+
+	// Закрытая административная панель
+	http.HandleFunc("/api/admin/login", func(w http.ResponseWriter, r *http.Request) { adminLoginHandler(w, r) })
+	http.HandleFunc("/api/admin/session", func(w http.ResponseWriter, r *http.Request) { adminSessionHandler(w, r) })
+	http.HandleFunc("/api/admin/logout", func(w http.ResponseWriter, r *http.Request) { adminLogoutHandler(w, r) })
+	http.HandleFunc("/api/admin/reports", func(w http.ResponseWriter, r *http.Request) { adminReportsHandler(w, r, db) })
+	http.HandleFunc("/api/admin/reports/", func(w http.ResponseWriter, r *http.Request) { adminReportDetailHandler(w, r, db) })
+
+	// Отправка репортов в S3
+	http.HandleFunc("/api/reports", func(w http.ResponseWriter, r *http.Request) {
+		reportHandler(w, r, db)
 	})
 
 	// Импорт и экспорт CSV
@@ -194,18 +248,33 @@ func main() {
 	// Проверка Backend
 	http.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-
-		response := map[string]string{
-			"status":  "ok",
-			"message": "Hello from Fluxora Backend!",
+		w.Header().Set("Cache-Control", "no-store")
+		if err := db.Ping(r.Context()); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"status":  "error",
+				"message": "database unavailable",
+			})
+			return
 		}
-
-		json.NewEncoder(w).Encode(response)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"status":  "ok",
+			"message": "Fluxora backend and database are healthy",
+		})
 	})
 
 	startRecurringScheduler(db)
 	startBackupScheduler()
 	log.Println("Fluxora Backend запущен на http://localhost:8080")
 
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	server := &http.Server{
+		Addr:              ":8080",
+		Handler:           apiRequestGuard(http.DefaultServeMux),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      0, // SSE-соединения уведомлений должны оставаться открытыми
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    32 << 10,
+	}
+	log.Fatal(server.ListenAndServe())
 }

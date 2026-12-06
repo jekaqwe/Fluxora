@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#080713" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/png" href="/FluxOra-logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/admin.css" />
+    <title>Вход в админ-панель | Fluxora</title>
+  </head>
+  <body>
+    <main class="auth-page">
+      <div class="orbit orbit-one"></div>
+      <div class="orbit orbit-two"></div>
+      <div class="stars"></div>
+      <header class="topbar">
+        <a class="brand" href="https://app.fluxora.su"
+          ><img src="/FluxOra-logo.png" alt="" /><span>Fluxora</span></a
+        >
+        <div class="top-note"><i></i> Защищённая зона</div>
+      </header>
+      <section class="layout">
+        <div class="intro">
+          <div class="eyebrow"><span>✦</span> FLUXORA CONTROL CENTER</div>
+          <h1>Панель<br /><span>управления.</span></h1>
+          <p class="lead">
+            Единое пространство для контроля обращений, диагностики и поддержки
+            пользователей Fluxora.
+          </p>
+          <div class="features">
+            <div class="feature">
+              <b>01</b
+              ><span
+                ><strong>Центр репортов</strong
+                ><small>Все обращения пользователей в одном месте</small></span
+              >
+            </div>
+            <div class="feature">
+              <b>02</b
+              ><span
+                ><strong>Контроль доступа</strong
+                ><small>Закрытая административная среда</small></span
+              >
+            </div>
+            <div class="feature">
+              <b>03</b
+              ><span
+                ><strong>Работа с тикетами</strong
+                ><small>Просмотр материалов и выгрузка обращений</small></span
+              >
+            </div>
+          </div>
+          <div class="signature"><i></i> INTERNAL ADMINISTRATOR ACCESS</div>
+        </div>
+        <section class="login-card" aria-labelledby="login-title">
+          <div class="card-glow"></div>
+          <div class="card-content">
+            <div class="mobile-brand">
+              <img src="/FluxOra-logo.png" alt="" /><span>Fluxora</span>
+            </div>
+            <div class="card-icon">⌘</div>
+            <div class="kicker">FLUXORA CONTROL CENTER</div>
+            <h2 id="login-title">Вход в систему</h2>
+            <p class="subtitle">
+              Авторизуйтесь для доступа к панели разработчика
+            </p>
+            <form id="login-form" novalidate>
+              <label class="field"
+                ><span>Логин администратора</span>
+                <div class="input-wrap">
+                  <span class="input-icon">◉</span
+                  ><input
+                    id="username"
+                    name="username"
+                    type="text"
+                    placeholder="Введите логин"
+                    autocomplete="username"
+                    required
+                  /></div
+              ></label>
+              <label class="field"
+                ><span>Пароль</span>
+                <div class="input-wrap">
+                  <span class="input-icon">⌑</span
+                  ><input
+                    id="password"
+                    name="password"
+                    type="password"
+                    placeholder="Введите пароль"
+                    autocomplete="current-password"
+                    required
+                  /><button
+                    class="reveal"
+                    id="reveal"
+                    type="button"
+                    aria-label="Показать пароль"
+                  >
+                    ◉
+                  </button>
+                </div></label
+              >
+              <p
+                class="message"
+                id="message"
+                role="alert"
+                aria-live="polite"
+              ></p>
+              <button class="submit" id="submit" type="submit">
+                <span>Войти в админ-панель</span><b>→</b>
+              </button>
+            </form>
+            <div class="card-foot">
+              <span>♢</span> Доступ только для уполномоченных администраторов
+            </div>
+          </div>
+        </section>
+      </section>
+      <footer class="footer">
+        <span>© <span id="year"></span> Fluxora</span
+        ><span>Не следуй потоку. Задавай направление.</span>
+      </footer>
+    </main>
+    <script src="/admin.js" defer></script>
+  </body>
+</html>

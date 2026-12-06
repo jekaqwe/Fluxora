@@ -4,7 +4,7 @@ FROM golang:1.27.4-alpine AS builder
 WORKDIR /app
 
 COPY go.mod go.sum ./
-RUN go mod download
+RUN go mod download all
 
 COPY . .
 
@@ -18,6 +18,9 @@ WORKDIR /app
 
 COPY --from=builder /app/server ./server
 COPY database ./database
+
+RUN addgroup -S fluxora && adduser -S -G fluxora fluxora
+USER fluxora
 
 EXPOSE 8080
 

@@ -25,3 +25,5 @@ COPY --from=builder /app/dist /usr/share/caddy
 
 # Копируем конфигурацию Caddy
 COPY Caddyfile /etc/caddy/Caddyfile
+
+RUN caddy validate --config /etc/caddy/Caddyfile

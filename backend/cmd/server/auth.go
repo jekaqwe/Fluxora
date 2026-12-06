@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/mail"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ type LoginRequest struct {
 // Обработка регистрации
 func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 
 	// Разрешаем только POST-запросы
 	if r.Method != http.MethodPost {
@@ -54,8 +56,8 @@ func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 	// Убираем лишние пробелы
 	user.FirstName = strings.TrimSpace(user.FirstName)
 	user.LastName = strings.TrimSpace(user.LastName)
-	user.Username = strings.TrimSpace(user.Username)
-	user.Email = strings.TrimSpace(user.Email)
+	user.Username = strings.ToLower(strings.TrimSpace(user.Username))
+	user.Email = strings.ToLower(strings.TrimSpace(user.Email))
 
 	// Проверяем обязательные поля
 	if user.FirstName == "" || user.LastName == "" ||
@@ -89,8 +91,42 @@ func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		return
 	}
 
-	// Сохраняем пользователя в PostgreSQL
-	_, err = database.Exec(r.Context(),
+	// Serialize registrations for the same login/email, then check both
+	// identity columns case-insensitively before inserting.
+	tx, err := database.Begin(r.Context())
+	if err != nil {
+		http.Error(w, `{"error":"Ошибка при регистрации пользователя"}`, http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback(r.Context())
+
+	identifiers := []string{user.Username, user.Email}
+	sort.Strings(identifiers)
+	for i, identifier := range identifiers {
+		if i > 0 && identifier == identifiers[i-1] {
+			continue
+		}
+		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended('fluxora-identity:' || $1, 0))", identifier); err != nil {
+			http.Error(w, `{"error":"Ошибка проверки логина и email"}`, http.StatusInternalServerError)
+			return
+		}
+	}
+	var identityExists bool
+	if err := tx.QueryRow(r.Context(), `
+		SELECT EXISTS(
+			SELECT 1 FROM users
+			WHERE LOWER(username) IN ($1,$2) OR LOWER(email) IN ($1,$2)
+		)
+	`, user.Username, user.Email).Scan(&identityExists); err != nil {
+		http.Error(w, `{"error":"Ошибка проверки логина и email"}`, http.StatusInternalServerError)
+		return
+	}
+	if identityExists {
+		http.Error(w, `{"error":"Логин или email уже используются"}`, http.StatusConflict)
+		return
+	}
+
+	_, err = tx.Exec(r.Context(),
 		`INSERT INTO users (first_name, last_name, username, email, password_hash)
 		 VALUES ($1, $2, $3, $4, $5)`,
 		user.FirstName,
@@ -99,13 +135,16 @@ func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 		user.Email,
 		string(hashedPassword),
 	)
-
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			http.Error(w, `{"error":"Логин или email уже используются"}`, http.StatusConflict)
 			return
 		}
+		http.Error(w, `{"error":"Ошибка при регистрации пользователя"}`, http.StatusInternalServerError)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		http.Error(w, `{"error":"Ошибка при регистрации пользователя"}`, http.StatusInternalServerError)
 		return
 	}
@@ -120,6 +159,7 @@ func registerHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.P
 // Обработка входа
 func loginHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
@@ -217,6 +257,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool
 // Проверка авторизованного пользователя
 func meHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 
 	if r.Method != http.MethodGet {
 		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
@@ -266,9 +307,71 @@ func meHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	json.NewEncoder(w).Encode(user)
 }
 
+// Обновление сессии с ротацией секретного токена.
+// После успешного обновления предыдущий токен больше не существует в таблице sessions.
+func refreshSessionHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
+	cookie, err := r.Cookie("fluxora_session")
+	if err != nil {
+		http.Error(w, `{"error":"Пользователь не авторизован"}`, http.StatusUnauthorized)
+		return
+	}
+
+	oldHash := sha256.Sum256([]byte(cookie.Value))
+	oldHashString := hex.EncodeToString(oldHash[:])
+
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		http.Error(w, `{"error":"Не удалось обновить сессию"}`, http.StatusInternalServerError)
+		return
+	}
+	newToken := hex.EncodeToString(tokenBytes)
+	newHash := sha256.Sum256([]byte(newToken))
+	newHashString := hex.EncodeToString(newHash[:])
+	expiresAt := time.Now().Add(30 * 24 * time.Hour)
+
+	tag, err := database.Exec(r.Context(), `
+		UPDATE sessions
+		SET token_hash = $1, expires_at = $2
+		WHERE token_hash = $3 AND expires_at > NOW()
+	`, newHashString, expiresAt, oldHashString)
+	if err != nil {
+		http.Error(w, `{"error":"Не удалось обновить сессию"}`, http.StatusInternalServerError)
+		return
+	}
+	if tag.RowsAffected() != 1 {
+		http.Error(w, `{"error":"Сессия недействительна или уже обновлена"}`, http.StatusUnauthorized)
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "fluxora_session",
+		Value:    newToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   os.Getenv("COOKIE_SECURE") == "true",
+		SameSite: http.SameSiteLaxMode,
+		Expires:  expiresAt,
+		MaxAge:   30 * 24 * 60 * 60,
+	})
+
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"message": "Сессия обновлена",
+	})
+}
+
 // Выход из аккаунта
 func logoutHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.Pool) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"Метод не поддерживается"}`, http.StatusMethodNotAllowed)

@@ -1,4 +1,3 @@
-
 services:
   postgres:
     image: postgres:17-alpine
@@ -22,21 +21,65 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://fluxora:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}@postgres:5432/fluxora?sslmode=disable
+      POLZA_API_KEY: ${POLZA_API_KEY:-}
+      POLZA_MODEL: ${POLZA_MODEL:-qwen/qwen3.5-9b}
+      POLZA_BASE_URL: ${POLZA_BASE_URL:-https://polza.ai/api/v1}
       COOKIE_SECURE: "true"
+      ADMIN_USERNAME: ${ADMIN_USERNAME:?Set ADMIN_USERNAME in the root .env file}
+      ADMIN_PASSWORD_BCRYPT_B64: ${ADMIN_PASSWORD_BCRYPT_B64:?Set ADMIN_PASSWORD_BCRYPT_B64 in the root .env file}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:?Set ADMIN_SESSION_SECRET in the root .env file}
       S3_ENDPOINT: ${S3_ENDPOINT:-https://s3.regru.cloud}
       S3_BUCKET: ${S3_BUCKET:-fluxora.su}
-      # Temporary only. Set S3_REGION in the private .env after REG.RU confirms it.
-      S3_REGION: ${S3_REGION:-us-east-1}
+      # REG.RU Signature V4 signing region.
+      S3_REGION: ${S3_REGION:-ru-1}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
-      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_HOST: ${SMTP_HOST:-mailserver}
       SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USER: ${SMTP_USER:-}
+      SMTP_USER: ${SMTP_USER:-noreply@fluxora.su}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@fluxora.su}
+      SMTP_TLS_CA_FILE: ${SMTP_TLS_CA_FILE:-/etc/fluxora/smtp/server.crt}
+    volumes:
+      - ./mailserver/tls:/etc/fluxora/smtp:ro
     depends_on:
       postgres:
         condition: service_healthy
+
+  mailserver:
+    image: ghcr.io/docker-mailserver/docker-mailserver:17.0.0
+    hostname: mail.fluxora.su
+    restart: unless-stopped
+    stop_grace_period: 1m
+    environment:
+      OVERRIDE_HOSTNAME: mail.fluxora.su
+      # Every SMTP client must authenticate. Do not trust the whole Docker network.
+      DMS_TRUSTED_NETWORKS: none
+      POSTFIX_INET_PROTOCOLS: ipv4
+      SPOOF_PROTECTION: "1"
+      SSL_TYPE: manual
+      SSL_CERT_PATH: /etc/dms/tls/server.crt
+      SSL_KEY_PATH: /etc/dms/tls/server.key
+      ENABLE_OPENDKIM: "1"
+      ENABLE_OPENDMARC: "0"
+      ENABLE_POLICYD_SPF: "0"
+      ENABLE_DNSBL: "0"
+      ENABLE_CLAMAV: "0"
+      ENABLE_SPAMASSASSIN: "0"
+      ENABLE_POSTGREY: "0"
+      ENABLE_FAIL2BAN: "0"
+      ENABLE_POP3: "0"
+      ENABLE_FETCHMAIL: "0"
+      ENABLE_MANAGESIEVE: "0"
+    expose:
+      - "587"
+    volumes:
+      - fluxora_mail_data:/var/mail
+      - fluxora_mail_state:/var/mail-state
+      - fluxora_mail_logs:/var/log/mail
+      - fluxora_mail_config:/tmp/docker-mailserver
+      - ./mailserver/tls:/etc/dms/tls:ro
+      - /etc/localtime:/etc/localtime:ro
 
   frontend:
     build:
@@ -56,3 +99,7 @@ volumes:
   fluxora_prod_data:
   caddy_data:
   caddy_config:
+  fluxora_mail_data:
+  fluxora_mail_state:
+  fluxora_mail_logs:
+  fluxora_mail_config:
