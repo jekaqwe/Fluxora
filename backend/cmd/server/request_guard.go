@@ -1,6 +1,7 @@
 package main
 
 import (
+	"container/list"
 	"fmt"
 	"net"
 	"net/http"
@@ -15,11 +16,13 @@ type requestRateWindow struct {
 	started  time.Time
 	lastSeen time.Time
 	count    int
+	order    *list.Element
 }
 
 var requestRateState = struct {
 	sync.Mutex
 	entries map[string]requestRateWindow
+	order   list.List
 	calls   uint64
 }{entries: make(map[string]requestRateWindow)}
 
@@ -29,11 +32,25 @@ func allowRequestRate(key string, limit int, window time.Duration, now time.Time
 
 	requestRateState.calls++
 	entry, exists := requestRateState.entries[key]
-	if !exists || now.Sub(entry.started) >= window {
+	if exists && now.Sub(entry.started) >= window {
+		requestRateState.order.Remove(entry.order)
+		delete(requestRateState.entries, key)
+		exists = false
+	}
+	if !exists {
+		if len(requestRateState.entries) >= 8192 {
+			oldest := requestRateState.order.Front()
+			if oldest != nil {
+				delete(requestRateState.entries, oldest.Value.(string))
+				requestRateState.order.Remove(oldest)
+			}
+		}
 		entry = requestRateWindow{started: now, lastSeen: now, count: 1}
+		entry.order = requestRateState.order.PushBack(key)
 		requestRateState.entries[key] = entry
 	} else if entry.count >= limit {
 		entry.lastSeen = now
+		requestRateState.order.MoveToBack(entry.order)
 		requestRateState.entries[key] = entry
 		retryAfter := entry.started.Add(window).Sub(now)
 		if retryAfter < time.Second {
@@ -43,25 +60,19 @@ func allowRequestRate(key string, limit int, window time.Duration, now time.Time
 	} else {
 		entry.count++
 		entry.lastSeen = now
+		requestRateState.order.MoveToBack(entry.order)
 		requestRateState.entries[key] = entry
 	}
 
-	if requestRateState.calls%256 == 0 || len(requestRateState.entries) > 8192 {
+	if requestRateState.calls%256 == 0 {
 		cutoff := now.Add(-10 * time.Minute)
-		for candidate, value := range requestRateState.entries {
-			if value.lastSeen.Before(cutoff) {
-				delete(requestRateState.entries, candidate)
+		for oldest := requestRateState.order.Front(); oldest != nil; oldest = requestRateState.order.Front() {
+			candidate := oldest.Value.(string)
+			if !requestRateState.entries[candidate].lastSeen.Before(cutoff) {
+				break
 			}
-		}
-		if len(requestRateState.entries) > 8192 {
-			var oldestKey string
-			var oldest time.Time
-			for candidate, value := range requestRateState.entries {
-				if oldestKey == "" || value.lastSeen.Before(oldest) {
-					oldestKey, oldest = candidate, value.lastSeen
-				}
-			}
-			delete(requestRateState.entries, oldestKey)
+			delete(requestRateState.entries, candidate)
+			requestRateState.order.Remove(oldest)
 		}
 	}
 

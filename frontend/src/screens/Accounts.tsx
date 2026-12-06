@@ -270,17 +270,18 @@ function Accounts() {
       if (!creditResponse.ok)
         throw new Error("Не удалось загрузить кредитные продукты");
       setCreditProducts(await creditResponse.json());
-      const productPairs = await Promise.all(
+      const productsResponse = await fetch("/api/products");
+      if (!productsResponse.ok)
+        throw new Error("Не удалось загрузить банковские продукты");
+      const allProducts = (await productsResponse.json()) as Product[];
+      const loadedProducts = Object.fromEntries(
         accounts
           .filter((account) => account.structureType === "ordinary")
-          .map(async (account) => {
-            const result = await fetch(`/api/products?accountId=${account.id}`);
-            if (!result.ok)
-              throw new Error("Не удалось загрузить банковские продукты");
-            return [account.id, (await result.json()) as Product[]] as const;
-          }),
+          .map((account) => [
+            account.id,
+            allProducts.filter((product) => product.accountId === account.id),
+          ]),
       );
-      const loadedProducts = Object.fromEntries(productPairs);
       setProducts(loadedProducts);
       const [cashResponse, foreignCashResponse] = await Promise.all([
         fetch("/api/cash-wallet"),

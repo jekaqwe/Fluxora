@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -22,6 +23,52 @@ func TestAllowRequestRateBlocksAndResets(t *testing.T) {
 	}
 	if allowed, _ := allowRequestRate(key, 2, time.Minute, now.Add(time.Minute)); !allowed {
 		t.Fatal("request should be allowed after the window resets")
+	}
+}
+
+func TestAllowRequestRateCacheStaysBounded(t *testing.T) {
+	requestRateState.Lock()
+	previousEntries := requestRateState.entries
+	previousCalls := requestRateState.calls
+	previousOrder := make([]string, 0, requestRateState.order.Len())
+	for element := requestRateState.order.Front(); element != nil; element = element.Next() {
+		previousOrder = append(previousOrder, element.Value.(string))
+	}
+	requestRateState.entries = make(map[string]requestRateWindow)
+	requestRateState.order.Init()
+	requestRateState.calls = 0
+	requestRateState.Unlock()
+	t.Cleanup(func() {
+		requestRateState.Lock()
+		requestRateState.entries = previousEntries
+		requestRateState.order.Init()
+		for _, key := range previousOrder {
+			entry := previousEntries[key]
+			entry.order = requestRateState.order.PushBack(key)
+			previousEntries[key] = entry
+		}
+		requestRateState.calls = previousCalls
+		requestRateState.Unlock()
+	})
+
+	now := time.Now()
+	for i := 0; i < 8193; i++ {
+		allowRequestRate("cache-"+strconv.Itoa(i), 10, time.Minute, now)
+	}
+
+	requestRateState.Lock()
+	defer requestRateState.Unlock()
+	if got := len(requestRateState.entries); got != 8192 {
+		t.Fatalf("rate-limit cache has %d entries, want 8192", got)
+	}
+	if got := requestRateState.order.Len(); got != 8192 {
+		t.Fatalf("rate-limit eviction queue has %d entries, want 8192", got)
+	}
+	if _, exists := requestRateState.entries["cache-0"]; exists {
+		t.Fatal("least-recently-used entry was not evicted")
+	}
+	if _, exists := requestRateState.entries["cache-8192"]; !exists {
+		t.Fatal("newest request was unexpectedly evicted")
 	}
 }
 

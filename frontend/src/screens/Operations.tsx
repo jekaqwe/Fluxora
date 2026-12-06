@@ -164,6 +164,19 @@ type Tx = {
   destinationCurrency?: string;
   exchangeRateDate?: string;
 };
+
+async function fetchAllTransactions(): Promise<Tx[]> {
+  const pageSize = 500;
+  const transactions: Tx[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const response = await fetch(`/api/transactions?offset=${offset}`);
+    if (!response.ok) throw new Error("Не удалось загрузить операции");
+    const page = (await response.json()) as Tx[];
+    transactions.push(...page);
+    if (page.length < pageSize) return transactions;
+  }
+}
+
 const hasNonZeroFraction = (value: string) => {
   const fraction = value.replace(",", ".").split(".")[1] || "";
   return /[1-9]/.test(fraction);
@@ -251,23 +264,21 @@ function Operations() {
 
   const load = async () => {
     try {
-      const [txResponse, accountResponse, cashResponse, foreignCashResponse] =
+      const [txData, accountResponse, cashResponse, foreignCashResponse] =
         await Promise.all([
-          fetch("/api/transactions"),
+          fetchAllTransactions(),
           fetch("/api/accounts"),
           fetch("/api/cash-wallet"),
           fetch("/api/cash-wallet/currency"),
         ]);
       if (
-        !txResponse.ok ||
         !accountResponse.ok ||
         !cashResponse.ok ||
         !foreignCashResponse.ok
       )
         throw new Error("Не удалось загрузить финансовые данные");
-      const [txData, rawAccounts, cashData, foreignCashData] =
+      const [rawAccounts, cashData, foreignCashData] =
         await Promise.all([
-          txResponse.json(),
           accountResponse.json(),
           cashResponse.json(),
           foreignCashResponse.json(),
@@ -287,14 +298,17 @@ function Operations() {
         accountId: movement.accountId || 0,
         comment: movement.type,
       }));
-      const accountData: Account[] = await Promise.all(
-        rawAccounts.map(async (account: Omit<Account, "products">) => {
-          if (account.structureType !== "ordinary")
-            return { ...account, products: [] };
-          const response = await fetch(`/api/products?accountId=${account.id}`);
-          if (!response.ok)
-            throw new Error("Не удалось загрузить продукты счетов");
-          return { ...account, products: (await response.json()) as Product[] };
+      const productsResponse = await fetch("/api/products");
+      if (!productsResponse.ok)
+        throw new Error("Не удалось загрузить продукты счетов");
+      const allProducts = (await productsResponse.json()) as Product[];
+      const accountData: Account[] = rawAccounts.map(
+        (account: Omit<Account, "products">) => ({
+          ...account,
+          products:
+            account.structureType === "ordinary"
+              ? allProducts.filter((product) => product.accountId === account.id)
+              : [],
         }),
       );
       setItems(

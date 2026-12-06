@@ -24,34 +24,34 @@ type transactionPayload struct {
 	Date              string `json:"date"`
 	AccountID         int64  `json:"accountId"`
 	TransferAccountID int64  `json:"transferAccountId"`
-	ProductID int64 `json:"productId"`
-	TransferProductID int64 `json:"transferProductId"`
+	ProductID         int64  `json:"productId"`
+	TransferProductID int64  `json:"transferProductId"`
 	Comment           string `json:"comment"`
 	IdempotencyKey    string `json:"idempotencyKey"`
 }
 
 type transactionResponse struct {
-	ID                int64     `json:"id"`
-	Title             string    `json:"title"`
-	Type              string    `json:"type"`
-	Amount            string    `json:"amount"`
-	BankFee           string    `json:"bankFee"`
-	Category          string    `json:"category"`
-	Date              string    `json:"date"`
-	AccountID         int64     `json:"accountId"`
-	TransferAccountID *int64    `json:"transferAccountId,omitempty"`
-	ProductID *int64 `json:"productId,omitempty"`
-	TransferProductID *int64 `json:"transferProductId,omitempty"`
-	Comment           string    `json:"comment"`
-	CreatedAt         time.Time `json:"createdAt"`
-	SourceAmount string `json:"sourceAmount,omitempty"`
-	DestinationAmount string `json:"destinationAmount,omitempty"`
-	ExchangeRate string `json:"exchangeRate,omitempty"`
-	ExchangeSourceRateRUB string `json:"exchangeSourceRateRUB,omitempty"`
-	ExchangeDestinationRateRUB string `json:"exchangeDestinationRateRUB,omitempty"`
-	SourceCurrency string `json:"sourceCurrency,omitempty"`
-	DestinationCurrency string `json:"destinationCurrency,omitempty"`
-	ExchangeRateDate string `json:"exchangeRateDate,omitempty"`
+	ID                         int64     `json:"id"`
+	Title                      string    `json:"title"`
+	Type                       string    `json:"type"`
+	Amount                     string    `json:"amount"`
+	BankFee                    string    `json:"bankFee"`
+	Category                   string    `json:"category"`
+	Date                       string    `json:"date"`
+	AccountID                  int64     `json:"accountId"`
+	TransferAccountID          *int64    `json:"transferAccountId,omitempty"`
+	ProductID                  *int64    `json:"productId,omitempty"`
+	TransferProductID          *int64    `json:"transferProductId,omitempty"`
+	Comment                    string    `json:"comment"`
+	CreatedAt                  time.Time `json:"createdAt"`
+	SourceAmount               string    `json:"sourceAmount,omitempty"`
+	DestinationAmount          string    `json:"destinationAmount,omitempty"`
+	ExchangeRate               string    `json:"exchangeRate,omitempty"`
+	ExchangeSourceRateRUB      string    `json:"exchangeSourceRateRUB,omitempty"`
+	ExchangeDestinationRateRUB string    `json:"exchangeDestinationRateRUB,omitempty"`
+	SourceCurrency             string    `json:"sourceCurrency,omitempty"`
+	DestinationCurrency        string    `json:"destinationCurrency,omitempty"`
+	ExchangeRateDate           string    `json:"exchangeRateDate,omitempty"`
 }
 
 func scanTransaction(row interface{ Scan(...any) error }) (transactionResponse, error) {
@@ -61,9 +61,18 @@ func scanTransaction(row interface{ Scan(...any) error }) (transactionResponse, 
 	err := row.Scan(&item.ID, &item.Title, &item.Type, &item.Amount, &item.BankFee, &item.Category, &date,
 		&item.AccountID, &transferID, &productID, &transferProductID, &item.Comment, &item.CreatedAt, &item.SourceAmount, &item.DestinationAmount, &item.ExchangeRate, &item.ExchangeSourceRateRUB, &item.ExchangeDestinationRateRUB, &item.SourceCurrency, &item.DestinationCurrency, &item.ExchangeRateDate)
 	item.Date = date.Format("2006-01-02")
-	if transferID.Valid { value := transferID.Int64; item.TransferAccountID = &value }
-	if productID.Valid { value := productID.Int64; item.ProductID = &value }
-	if transferProductID.Valid { value := transferProductID.Int64; item.TransferProductID = &value }
+	if transferID.Valid {
+		value := transferID.Int64
+		item.TransferAccountID = &value
+	}
+	if productID.Valid {
+		value := productID.Int64
+		item.ProductID = &value
+	}
+	if transferProductID.Valid {
+		value := transferProductID.Int64
+		item.TransferProductID = &value
+	}
 	return item, err
 }
 
@@ -72,7 +81,9 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	input.Type = strings.TrimSpace(input.Type)
 	input.Amount = strings.TrimSpace(input.Amount)
 	input.BankFee = strings.TrimSpace(input.BankFee)
-	if input.BankFee == "" { input.BankFee = "0" }
+	if input.BankFee == "" {
+		input.BankFee = "0"
+	}
 	input.Category = strings.TrimSpace(input.Category)
 	input.Comment = strings.TrimSpace(input.Comment)
 	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
@@ -82,8 +93,12 @@ func validateTransactionPayload(input *transactionPayload) (time.Time, *int64, s
 	if !accountAmountPattern.MatchString(input.Amount) || strings.HasPrefix(input.Amount, "-") || strings.Trim(input.Amount, "0.") == "" {
 		return time.Time{}, nil, "Сумма должна быть положительным числом с точностью до двух знаков"
 	}
-	if !accountAmountPattern.MatchString(input.BankFee) || strings.HasPrefix(input.BankFee, "-") { return time.Time{}, nil, "Комиссия должна быть неотрицательной суммой в рублях" }
-	if input.Type != "transfer" && input.Type != "exchange" && input.BankFee != "0" && input.BankFee != "0.0" && input.BankFee != "0.00" { return time.Time{}, nil, "Комиссия допустима только для перевода или обмена валют" }
+	if !accountAmountPattern.MatchString(input.BankFee) || strings.HasPrefix(input.BankFee, "-") {
+		return time.Time{}, nil, "Комиссия должна быть неотрицательной суммой в рублях"
+	}
+	if input.Type != "transfer" && input.Type != "exchange" && input.BankFee != "0" && input.BankFee != "0.0" && input.BankFee != "0.00" {
+		return time.Time{}, nil, "Комиссия допустима только для перевода или обмена валют"
+	}
 	if input.Category == "" || len([]rune(input.Category)) > 80 || len([]rune(input.Comment)) > 1000 {
 		return time.Time{}, nil, "Проверьте категорию и комментарий"
 	}
@@ -209,23 +224,37 @@ func validateTransactionEndpoints(ctx context.Context, tx pgx.Tx, userID, source
 	if sourceCurrency == "JPY" || destinationCurrency == "JPY" {
 		return "Валюта JPY больше не поддерживается"
 	}
-	if sourceStructure == "ordinary" && sourceProductID == nil { return "Для операции по обычному счёту выберите банковский продукт" }
-	if sourceStructure != "ordinary" && sourceProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
+	if sourceStructure == "ordinary" && sourceProductID == nil {
+		return "Для операции по обычному счёту выберите банковский продукт"
+	}
+	if sourceStructure != "ordinary" && sourceProductID != nil {
+		return "У накопительного и иностранного счёта нет банковских продуктов"
+	}
 	if message := savingsAccountOperationError(sourceStructure, destinationStructure, operationType); message != "" {
 		return message
 	}
-	if destinationAccountID == nil { return "" }
-	if operationType == "transfer" && sourceCurrency != "RUB" && strings.Trim(bankFee, "0.") != "" { return "Комиссия указывается в рублях. Для перевода из иностранной валюты используйте обмен валют." }
+	if destinationAccountID == nil {
+		return ""
+	}
+	if operationType == "transfer" && sourceCurrency != "RUB" && strings.Trim(bankFee, "0.") != "" {
+		return "Комиссия указывается в рублях. Для перевода из иностранной валюты используйте обмен валют."
+	}
 	if operationType == "exchange" {
-		if sourceCurrency == destinationCurrency { return "Для обмена выберите счета в разных валютах" }
+		if sourceCurrency == destinationCurrency {
+			return "Для обмена выберите счета в разных валютах"
+		}
 		if !supportedExchangeUnit(sourceCurrency) || !supportedExchangeUnit(destinationCurrency) {
 			return "Обмен поддерживается только между RUB, USD, EUR и CNY"
 		}
 	} else if sourceCurrency != destinationCurrency {
 		return "Перевод между разными валютами требует операции обмена валют"
 	}
-	if destinationStructure == "ordinary" && destinationProductID == nil { return "Для обычного счёта получения выберите банковский продукт" }
-	if destinationStructure != "ordinary" && destinationProductID != nil { return "У накопительного и иностранного счёта нет банковских продуктов" }
+	if destinationStructure == "ordinary" && destinationProductID == nil {
+		return "Для обычного счёта получения выберите банковский продукт"
+	}
+	if destinationStructure != "ordinary" && destinationProductID != nil {
+		return "У накопительного и иностранного счёта нет банковских продуктов"
+	}
 	return ""
 }
 
@@ -236,7 +265,9 @@ func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accou
 	}
 	var available bool
 	if structureType == "ordinary" {
-		if productID == nil { return fmt.Errorf("выберите продукт списания") }
+		if productID == nil {
+			return fmt.Errorf("выберите продукт списания")
+		}
 		var lockedProductID int64
 		if err := tx.QueryRow(ctx, "SELECT id FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL FOR UPDATE", *productID, accountID, userID).Scan(&lockedProductID); err != nil {
 			return fmt.Errorf("исходный продукт не найден")
@@ -254,7 +285,9 @@ func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accou
 				 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=p.user_id AND m.product_id=p.id),0)) >= ($5::numeric + $6::numeric)
 			FROM account_products p WHERE p.id=$1 AND p.account_id=$2 AND p.user_id=$3 AND p.deleted_at IS NULL
 		`, *productID, accountID, userID, excludeTransactionID, amount, additionalFee).Scan(&available)
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
 	} else {
 		err := tx.QueryRow(ctx, `
 			SELECT (a.initial_balance + COALESCE((SELECT SUM(CASE
@@ -268,9 +301,13 @@ func validateExchangeSourceBalance(ctx context.Context, tx pgx.Tx, userID, accou
 			 + COALESCE((SELECT SUM(CASE WHEN m.movement_type='deposit' THEN m.amount WHEN m.movement_type='withdrawal' THEN -m.amount ELSE 0 END) FROM cash_wallet_movements m WHERE m.user_id=a.user_id AND m.account_id=a.id),0)) >= ($4::numeric + $5::numeric)
 			FROM accounts a WHERE a.id=$1 AND a.user_id=$2
 		`, accountID, userID, excludeTransactionID, amount, additionalFee).Scan(&available)
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
 	}
-	if !available { return fmt.Errorf("недостаточно средств на исходном счёте") }
+	if !available {
+		return fmt.Errorf("недостаточно средств на исходном счёте")
+	}
 	return nil
 }
 
@@ -295,7 +332,9 @@ func prepareExchangeSnapshot(ctx context.Context, tx pgx.Tx, userID int64, sourc
 }
 
 func validateProductOperationType(ctx context.Context, tx pgx.Tx, userID int64, operationType string, sourceProductID, destinationProductID *int64) string {
-	if operationType != "transfer" && operationType != "exchange" && operationType != "income" { return "" }
+	if operationType != "transfer" && operationType != "exchange" && operationType != "income" {
+		return ""
+	}
 	var invalid bool
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS (
@@ -305,8 +344,12 @@ func validateProductOperationType(ctx context.Context, tx pgx.Tx, userID int64, 
 			  AND ($4 IN ('transfer','exchange') OR ($4='income' AND p.id=$2))
 		)
 	`, userID, sourceProductID, destinationProductID, operationType).Scan(&invalid)
-	if err != nil { return "Не удалось проверить тип банковского продукта" }
-	if invalid { return "Переводы и обычные доходы нельзя проводить через кредитную карту. Для долга используйте погашение задолженности." }
+	if err != nil {
+		return "Не удалось проверить тип банковского продукта"
+	}
+	if invalid {
+		return "Переводы и обычные доходы нельзя проводить через кредитную карту. Для долга используйте погашение задолженности."
+	}
 	return ""
 }
 
@@ -370,8 +413,12 @@ func validateDebtPayment(ctx context.Context, tx pgx.Tx, userID, sourceAccountID
 				WHERE t.user_id=target.user_id AND (t.product_id=target.id OR t.transfer_product_id=target.id) AND t.id<>$6),0) >= $5::numeric
 		)
 	`, sourceAccountID, sourceProductID, destinationProductID, userID, amount, excludeTransactionID).Scan(&valid)
-	if err != nil { return err }
-	if !valid { return fmt.Errorf("Недостаточно средств, задолженность отсутствует или выбран неверный тип счёта/продукта") }
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return fmt.Errorf("Недостаточно средств, задолженность отсутствует или выбран неверный тип счёта/продукта")
+	}
 	return nil
 }
 
@@ -393,8 +440,12 @@ func ensureCreditLimit(ctx context.Context, tx pgx.Tx, userID, productID int64, 
 			  ),0) < $3::numeric
 		)
 	`, productID, userID, amount, excludeTransactionID).Scan(&exceeds)
-	if err != nil { return err }
-	if exceeds { return fmt.Errorf("Покупка превышает доступный кредитный лимит") }
+	if err != nil {
+		return err
+	}
+	if exceeds {
+		return fmt.Errorf("Покупка превышает доступный кредитный лимит")
+	}
 	return nil
 }
 
@@ -506,12 +557,21 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 
 	switch r.Method {
 	case http.MethodGet:
+		offset := 0
+		if rawOffset := r.URL.Query().Get("offset"); rawOffset != "" {
+			parsedOffset, parseErr := strconv.Atoi(rawOffset)
+			if parseErr != nil || parsedOffset < 0 {
+				http.Error(w, `{"error":"Invalid transaction offset"}`, http.StatusBadRequest)
+				return
+			}
+			offset = parsedOffset
+		}
 		rows, err := database.Query(r.Context(), `
 			SELECT id, title, operation_type, amount::text, bank_fee::text, category, operation_date,
 			       account_id, transfer_account_id, product_id, transfer_product_id, comment, created_at, COALESCE(source_amount::text,''), COALESCE(destination_amount::text,''), COALESCE(exchange_rate::text,''), COALESCE(exchange_source_rate_rub::text,''), COALESCE(exchange_destination_rate_rub::text,''), COALESCE(source_currency,''), COALESCE(destination_currency,''), COALESCE(exchange_rate_date::text,'')
 			FROM transactions WHERE user_id = $1
-			ORDER BY operation_date DESC, id DESC LIMIT 500
-		`, userID)
+			ORDER BY operation_date DESC, id DESC LIMIT 500 OFFSET $2
+		`, userID, offset)
 		if err != nil {
 			http.Error(w, `{"error":"Не удалось загрузить операции"}`, http.StatusInternalServerError)
 			return
@@ -560,30 +620,45 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 		}
 		if transferID != nil {
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL)", *transferID, userID).Scan(&exists); err != nil || !exists {
-				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest); return
+				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest)
+				return
 			}
 		}
 		var productID, transferProductID *int64
 		if input.ProductID > 0 {
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest); return }
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists {
+				http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest)
+				return
+			}
 			productID = &input.ProductID
 		}
 		if input.TransferProductID > 0 {
-			if transferID == nil { http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest); return }
-			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists { http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return }
+			if transferID == nil {
+				http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest)
+				return
+			}
+			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists {
+				http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest)
+				return
+			}
 			transferProductID = &input.TransferProductID
 		}
 		var destinationAccountID *int64
-		if transferID != nil { destinationAccountID = transferID }
+		if transferID != nil {
+			destinationAccountID = transferID
+		}
 		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID, input.Type, input.Amount, input.BankFee); message != "" {
-			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest)
+			return
 		}
 		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
-			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest)
+			return
 		}
 		var idempotencyAlreadyUsed bool
 		if err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM transactions WHERE user_id=$1 AND idempotency_key=$2)", userID, input.IdempotencyKey).Scan(&idempotencyAlreadyUsed); err != nil {
-			http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, http.StatusInternalServerError); return
+			http.Error(w, `{"error":"Не удалось проверить повтор операции"}`, http.StatusInternalServerError)
+			return
 		}
 		if idempotencyAlreadyUsed {
 			item, err := scanTransaction(tx.QueryRow(r.Context(), `
@@ -647,12 +722,19 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 			}
 			if input.Type == "exchange" {
 				if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, "0", 0); err != nil {
-					http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict); return
+					http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict)
+					return
 				}
 			}
 			if input.Type == "debt_payment" {
-				if transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest); return }
-				if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, 0); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
+				if transferProductID == nil {
+					http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest)
+					return
+				}
+				if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, 0); err != nil {
+					http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict)
+					return
+				}
 			}
 			if input.Type == "expense" && productID != nil {
 				var isCreditCard bool
@@ -662,19 +744,29 @@ func transactionsHandler(w http.ResponseWriter, r *http.Request, database *pgxpo
 				}
 				if isCreditCard {
 					if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, 0); err != nil {
-						if strings.Contains(err.Error(), "доступный кредитный лимит") { http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict) } else { http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError) }
+						if strings.Contains(err.Error(), "доступный кредитный лимит") {
+							http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict)
+						} else {
+							http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError)
+						}
 						return
 					}
 				}
 			}
-	
+
 		}
 		var sourceAmount, destinationAmount, exchangeRate, exchangeSourceRateRUB, exchangeDestinationRateRUB, sourceCurrency, destinationCurrency, exchangeRateDate any
 		if input.Type == "exchange" && !idempotencyAlreadyUsed {
 			src, dst, rate, srcCurrency, dstCurrency, rateDate, sourceRateRUB, destinationRateRUB, exchangeErr := prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
-			if exchangeErr != nil { http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway); return }
+			if exchangeErr != nil {
+				http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway)
+				return
+			}
 			parsedRateDate, parseErr := time.Parse("2006-01-02", rateDate)
-			if parseErr != nil { http.Error(w, `{"error":"Некорректная дата курса"}`, http.StatusInternalServerError); return }
+			if parseErr != nil {
+				http.Error(w, `{"error":"Некорректная дата курса"}`, http.StatusInternalServerError)
+				return
+			}
 			sourceAmount, destinationAmount, exchangeRate = src, dst, rate
 			exchangeSourceRateRUB, exchangeDestinationRateRUB = sourceRateRUB, destinationRateRUB
 			sourceCurrency, destinationCurrency, exchangeRateDate = srcCurrency, dstCurrency, parsedRateDate
@@ -752,7 +844,7 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		var lockedID, sourceAccountID int64
 		var destinationAccountID, sourceProductID, destinationProductID pgtype.Int8
 		var operationType string
-		if err := tx.QueryRow(r.Context(), "SELECT id,account_id,transfer_account_id,product_id,transfer_product_id,operation_type FROM transactions WHERE id=$1 AND user_id=$2 FOR UPDATE", id, userID).Scan(&lockedID,&sourceAccountID,&destinationAccountID,&sourceProductID,&destinationProductID,&operationType); err != nil {
+		if err := tx.QueryRow(r.Context(), "SELECT id,account_id,transfer_account_id,product_id,transfer_product_id,operation_type FROM transactions WHERE id=$1 AND user_id=$2 FOR UPDATE", id, userID).Scan(&lockedID, &sourceAccountID, &destinationAccountID, &sourceProductID, &destinationProductID, &operationType); err != nil {
 			http.Error(w, `{"error":"Операция не найдена"}`, http.StatusNotFound)
 			return
 		}
@@ -769,17 +861,23 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		switch operationType {
 		case "income":
 			var productID *int64
-			if sourceProductID.Valid { value:=sourceProductID.Int64; productID=&value }
-			balanceErr = validateDeletionBalance(r.Context(),tx,userID,sourceAccountID,productID,id)
-		case "transfer","exchange":
+			if sourceProductID.Valid {
+				value := sourceProductID.Int64
+				productID = &value
+			}
+			balanceErr = validateDeletionBalance(r.Context(), tx, userID, sourceAccountID, productID, id)
+		case "transfer", "exchange":
 			if destinationAccountID.Valid {
 				var productID *int64
-				if destinationProductID.Valid { value:=destinationProductID.Int64; productID=&value }
-				balanceErr = validateDeletionBalance(r.Context(),tx,userID,destinationAccountID.Int64,productID,id)
+				if destinationProductID.Valid {
+					value := destinationProductID.Int64
+					productID = &value
+				}
+				balanceErr = validateDeletionBalance(r.Context(), tx, userID, destinationAccountID.Int64, productID, id)
 			}
 		case "debt_payment":
 			if destinationProductID.Valid {
-				balanceErr = ensureCreditLimit(r.Context(),tx,userID,destinationProductID.Int64,"0",id)
+				balanceErr = ensureCreditLimit(r.Context(), tx, userID, destinationProductID.Int64, "0", id)
 			}
 		}
 		if balanceErr != nil {
@@ -876,30 +974,40 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		if transferID != nil {
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL)", *transferID, userID).Scan(&exists); err != nil || !exists {
-				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest); return
+				http.Error(w, `{"error":"Счёт получения не найден"}`, http.StatusBadRequest)
+				return
 			}
 		}
 		var productID, transferProductID *int64
 		if input.ProductID > 0 {
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.ProductID, input.AccountID, userID).Scan(&exists); err != nil || !exists {
-				http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest); return
+				http.Error(w, `{"error":"Продукт списания не найден в выбранном счёте"}`, http.StatusBadRequest)
+				return
 			}
 			productID = &input.ProductID
 		}
 		if input.TransferProductID > 0 {
-			if transferID == nil { http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest); return }
+			if transferID == nil {
+				http.Error(w, `{"error":"Продукт получения допустим только для перевода"}`, http.StatusBadRequest)
+				return
+			}
 			if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM account_products WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL)", input.TransferProductID, *transferID, userID).Scan(&exists); err != nil || !exists {
-				http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest); return
+				http.Error(w, `{"error":"Продукт получения не найден в выбранном счёте"}`, http.StatusBadRequest)
+				return
 			}
 			transferProductID = &input.TransferProductID
 		}
 		var destinationAccountID *int64
-		if transferID != nil { destinationAccountID = transferID }
+		if transferID != nil {
+			destinationAccountID = transferID
+		}
 		if message := validateTransactionEndpoints(r.Context(), tx, userID, input.AccountID, productID, destinationAccountID, transferProductID, input.Type, input.Amount, input.BankFee); message != "" {
-			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest)
+			return
 		}
 		if message := validateProductOperationType(r.Context(), tx, userID, input.Type, productID, transferProductID); message != "" {
-			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest); return
+			http.Error(w, `{"error":"`+message+`"}`, http.StatusBadRequest)
+			return
 		}
 		if input.Type == "transfer" {
 			if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, input.BankFee, id); err != nil {
@@ -924,12 +1032,19 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		}
 		if input.Type == "exchange" {
 			if err := validateExchangeSourceBalance(r.Context(), tx, userID, input.AccountID, productID, input.Amount, "0", id); err != nil {
-				http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict); return
+				http.Error(w, `{"error":"Недостаточно средств на исходном счёте"}`, http.StatusConflict)
+				return
 			}
 		}
 		if input.Type == "debt_payment" {
-			if transferProductID == nil { http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest); return }
-			if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, id); err != nil { http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict); return }
+			if transferProductID == nil {
+				http.Error(w, `{"error":"Для погашения выберите кредитную карту"}`, http.StatusBadRequest)
+				return
+			}
+			if err := validateDebtPayment(r.Context(), tx, userID, input.AccountID, productID, *transferProductID, input.Amount, id); err != nil {
+				http.Error(w, `{"error":"Недостаточно средств, задолженность отсутствует или выбран неверный тип продукта"}`, http.StatusConflict)
+				return
+			}
 		}
 		if input.Type == "expense" && productID != nil {
 			var isCreditCard bool
@@ -939,7 +1054,11 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			}
 			if isCreditCard {
 				if err := ensureCreditLimit(r.Context(), tx, userID, *productID, input.Amount, id); err != nil {
-					if strings.Contains(err.Error(), "доступный кредитный лимит") { http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict) } else { http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError) }
+					if strings.Contains(err.Error(), "доступный кредитный лимит") {
+						http.Error(w, `{"error":"Покупка превышает доступный кредитный лимит"}`, http.StatusConflict)
+					} else {
+						http.Error(w, `{"error":"Не удалось проверить кредитный лимит"}`, http.StatusInternalServerError)
+					}
 					return
 				}
 			}
@@ -961,9 +1080,15 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 				_, dst, rate, srcCurrency, dstCurrency, rateDate, exchangeSourceRateRUB, exchangeDestinationRateRUB, exchangeErr =
 					prepareExchangeSnapshot(r.Context(), tx, userID, input.AccountID, *transferID, input.Amount, input.BankFee)
 			}
-			if exchangeErr != nil { http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway); return }
+			if exchangeErr != nil {
+				http.Error(w, `{"error":"Не удалось рассчитать обмен валюты"}`, http.StatusBadGateway)
+				return
+			}
 			parsedRateDate, parseErr := time.Parse("2006-01-02", rateDate)
-			if parseErr != nil { http.Error(w, `{"error":"Некорректная дата курса"}`, http.StatusInternalServerError); return }
+			if parseErr != nil {
+				http.Error(w, `{"error":"Некорректная дата курса"}`, http.StatusInternalServerError)
+				return
+			}
 			sourceAmount, destinationAmount, exchangeRate = input.Amount, dst, rate
 			sourceCurrency, destinationCurrency, exchangeRateDate = srcCurrency, dstCurrency, parsedRateDate
 		}
@@ -975,12 +1100,18 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 		switch existingType {
 		case "income":
 			oldIncomingAccountID = existingSourceAccountID
-			if existingSourceProductID.Valid { value := existingSourceProductID.Int64; oldIncomingProductID = &value }
+			if existingSourceProductID.Valid {
+				value := existingSourceProductID.Int64
+				oldIncomingProductID = &value
+			}
 			hasOldIncoming = true
 		case "transfer", "exchange":
 			if existingDestinationAccountID.Valid {
 				oldIncomingAccountID = existingDestinationAccountID.Int64
-				if existingDestinationProductID.Valid { value := existingDestinationProductID.Int64; oldIncomingProductID = &value }
+				if existingDestinationProductID.Valid {
+					value := existingDestinationProductID.Int64
+					oldIncomingProductID = &value
+				}
 				hasOldIncoming = true
 			}
 		}
@@ -998,7 +1129,9 @@ func transactionItemHandler(w http.ResponseWriter, r *http.Request, database *pg
 			case "exchange":
 				if transferID != nil {
 					newIncomingAccountID, newIncomingProductID = *transferID, transferProductID
-					if value, ok := destinationAmount.(string); ok { newIncomingAmount = value }
+					if value, ok := destinationAmount.(string); ok {
+						newIncomingAmount = value
+					}
 				}
 			}
 			sameProduct := oldIncomingProductID == nil && newIncomingProductID == nil

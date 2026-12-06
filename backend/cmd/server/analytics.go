@@ -113,60 +113,38 @@ func analyticsHandler(w http.ResponseWriter, r *http.Request, database *pgxpool.
 
 	result := analyticsResponse{Period: period, Currency: currency, From: from.Format("2006-01-02"), To: to.AddDate(0, 0, -1).Format("2006-01-02"),
 		Categories: make([]analyticsCategory, 0), Trend: make([]analyticsPoint, 0), Largest: make([]analyticsTransaction, 0), BalanceTrend: make([]analyticsBalancePoint, 0), Insights: make([]string, 0)}
-	err = database.QueryRow(r.Context(), `
-		WITH income_rows AS (
-			SELECT t.amount
-			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-			WHERE t.user_id=$1 AND t.operation_type='income' AND a.currency=$4
-			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
-		), expense_rows AS (
-			SELECT t.amount
-			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-			WHERE t.user_id=$1 AND t.operation_type='expense' AND a.currency=$4
-			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
-			UNION ALL
-			SELECT t.bank_fee
-			FROM transactions t
-			WHERE t.user_id=$1 AND $4='RUB' AND t.operation_type IN ('transfer','exchange')
-			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $3::date
-		)
-		SELECT
-			COALESCE((SELECT SUM(amount) FROM income_rows),0)::text,
-			COALESCE((SELECT SUM(amount) FROM expense_rows),0)::text,
-			(COALESCE((SELECT SUM(amount) FROM income_rows),0)-COALESCE((SELECT SUM(amount) FROM expense_rows),0))::text,
-			COALESCE((SELECT AVG(amount) FROM expense_rows),0)::numeric(20,2)::text
-	`, userID, from, to, currency).Scan(&result.Income, &result.Expense, &result.Net, &result.AverageExpense)
-	if err != nil {
-		http.Error(w, `{"error":"Не удалось рассчитать аналитику"}`, http.StatusInternalServerError)
-		return
-	}
-
 	periodDuration := to.Sub(from)
 	previousFrom := from.Add(-periodDuration)
 	err = database.QueryRow(r.Context(), `
-		WITH income_rows AS (
-			SELECT t.amount
-			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-			WHERE t.user_id=$1 AND t.operation_type='income' AND a.currency=$4
-			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
-		), expense_rows AS (
-			SELECT t.amount
-			FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
-			WHERE t.user_id=$1 AND t.operation_type='expense' AND a.currency=$4
-			  AND t.operation_date >= $2::date AND t.operation_date < $3::date
-			UNION ALL
-			SELECT t.bank_fee
+		WITH operation_rows AS (
+			SELECT t.operation_type, t.amount, t.operation_date
 			FROM transactions t
-			WHERE t.user_id=$1 AND $4='RUB' AND t.operation_type IN ('transfer','exchange')
-			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $3::date
+			JOIN accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+			WHERE t.user_id=$1 AND t.operation_type IN ('income','expense') AND a.currency=$5
+			  AND t.operation_date >= $2::date AND t.operation_date < $4::date
+			UNION ALL
+			SELECT 'fee', t.bank_fee, t.operation_date
+			FROM transactions t
+			WHERE t.user_id=$1 AND $5='RUB' AND t.operation_type IN ('transfer','exchange')
+			  AND t.bank_fee>0 AND t.operation_date >= $2::date AND t.operation_date < $4::date
 		)
 		SELECT
-			COALESCE((SELECT SUM(amount) FROM income_rows),0)::text,
-			COALESCE((SELECT SUM(amount) FROM expense_rows),0)::text,
-			(COALESCE((SELECT SUM(amount) FROM income_rows),0)-COALESCE((SELECT SUM(amount) FROM expense_rows),0))::text
-	`, userID, previousFrom, from, currency).Scan(&result.PreviousIncome, &result.PreviousExpense, &result.PreviousNet)
+			COALESCE(SUM(amount) FILTER (WHERE operation_type='income' AND operation_date >= $3::date),0)::text,
+			COALESCE(SUM(amount) FILTER (WHERE operation_type IN ('expense','fee') AND operation_date >= $3::date),0)::text,
+			(COALESCE(SUM(amount) FILTER (WHERE operation_type='income' AND operation_date >= $3::date),0)-
+			 COALESCE(SUM(amount) FILTER (WHERE operation_type IN ('expense','fee') AND operation_date >= $3::date),0))::text,
+			COALESCE(AVG(amount) FILTER (WHERE operation_type IN ('expense','fee') AND operation_date >= $3::date),0)::numeric(20,2)::text,
+			COALESCE(SUM(amount) FILTER (WHERE operation_type='income' AND operation_date < $3::date),0)::text,
+			COALESCE(SUM(amount) FILTER (WHERE operation_type IN ('expense','fee') AND operation_date < $3::date),0)::text,
+			(COALESCE(SUM(amount) FILTER (WHERE operation_type='income' AND operation_date < $3::date),0)-
+			 COALESCE(SUM(amount) FILTER (WHERE operation_type IN ('expense','fee') AND operation_date < $3::date),0))::text
+		FROM operation_rows
+	`, userID, previousFrom, from, to, currency).Scan(
+		&result.Income, &result.Expense, &result.Net, &result.AverageExpense,
+		&result.PreviousIncome, &result.PreviousExpense, &result.PreviousNet,
+	)
 	if err != nil {
-		http.Error(w, `{"error":"Не удалось рассчитать предыдущий период"}`, http.StatusInternalServerError)
+		http.Error(w, `{"error":"analytics calculation failed"}`, http.StatusInternalServerError)
 		return
 	}
 
