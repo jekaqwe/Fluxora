@@ -1592,3 +1592,10 @@ svg.lucide-stars {
   color: #0f0a22 !important;
   stroke: #0f0a22 !important;
 }
+
+
+/* Keep the star in the AI orbit bright against its dark background */
+.ai-orbit svg.lucide-sparkles {
+  color: #fff !important;
+  stroke: #fff !important;
+}
