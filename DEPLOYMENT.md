@@ -26,6 +26,7 @@ Create or select a **private** S3 bucket in REG.RU Cloud and configure:
 The backend uses path-style addressing and AWS Signature Version 4. It stores avatars, personal/family goal images, PostgreSQL archives and account-deletion ledger records in separate object-key prefixes.
 
 Before production, verify with test objects:
+
 1. PUT, GET and DELETE.
 2. Presigned GET links for images.
 3. Object listing and seven-calendar-day backup retention.

@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, TrendingUp } from "lucide-react";
-
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  TrendingUp,
+} from "lucide-react";
 
 const toLocalISODate = (date: Date) =>
-  [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
 
 export function DatePicker({
   value,
@@ -22,7 +31,10 @@ export function DatePicker({
 }) {
   const [open, setOpen] = useState(false);
   const [today, setToday] = useState("");
-  const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number } | null>(null);
+  const [popoverPosition, setPopoverPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const [month, setMonth] = useState(() => {
     const initial = value ? new Date(value + "T00:00:00") : new Date();
     return new Date(initial.getFullYear(), initial.getMonth(), 1);
@@ -30,7 +42,8 @@ export function DatePicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const offset = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
+  const offset =
+    (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
 
   useEffect(() => {
     if (!open) return;
@@ -60,15 +73,22 @@ export function DatePicker({
       if (rect) {
         const width = Math.min(300, window.innerWidth - 28);
         const height = Math.min(330, window.innerHeight - 28);
-        const left = Math.max(14, Math.min(rect.left, window.innerWidth - width - 14));
+        const left = Math.max(
+          14,
+          Math.min(rect.left, window.innerWidth - width - 14),
+        );
         const below = window.innerHeight - rect.bottom - 12;
-        const top = below >= height ? rect.bottom + 8 : Math.max(14, rect.top - height - 8);
+        const top =
+          below >= height
+            ? rect.bottom + 8
+            : Math.max(14, rect.top - height - 8);
         setPopoverPosition({ top, left });
       }
       setToday(toLocalISODate(new Date()));
       if (value) {
         const selected = new Date(value + "T00:00:00");
-        if (!Number.isNaN(selected.getTime())) setMonth(new Date(selected.getFullYear(), selected.getMonth(), 1));
+        if (!Number.isNaN(selected.getTime()))
+          setMonth(new Date(selected.getFullYear(), selected.getMonth(), 1));
       }
     }
     setOpen((current) => !current);
@@ -77,35 +97,107 @@ export function DatePicker({
   return (
     <div className="analytics-date-picker" ref={rootRef}>
       {label && <span className="form-label">{label}</span>}
-      <button ref={triggerRef} type="button" className="analytics-date-trigger" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="analytics-date-trigger"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={toggle}
+      >
         <CalendarDays size={15} />
-        <span>{value ? new Date(value + "T00:00:00").toLocaleDateString("ru-RU") : placeholder}</span>
+        <span>
+          {value
+            ? new Date(value + "T00:00:00").toLocaleDateString("ru-RU")
+            : placeholder}
+        </span>
         <ChevronRight size={14} />
       </button>
       {open && (
-        <div className="analytics-calendar-popover is-fixed" style={popoverPosition ? { position: "fixed", top: popoverPosition.top, left: popoverPosition.left } : undefined} role="dialog" aria-label="Выбор даты">
+        <div
+          className="analytics-calendar-popover is-fixed"
+          style={
+            popoverPosition
+              ? {
+                  position: "fixed",
+                  top: popoverPosition.top,
+                  left: popoverPosition.left,
+                }
+              : undefined
+          }
+          role="dialog"
+          aria-label="Выбор даты"
+        >
           <header className="analytics-calendar-header">
-            <button type="button" aria-label="Предыдущий месяц" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft size={17} /></button>
-            <strong>{month.toLocaleDateString("ru-RU", { month: "long", year: "numeric" })}</strong>
-            <button type="button" aria-label="Следующий месяц" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight size={17} /></button>
+            <button
+              type="button"
+              aria-label="Предыдущий месяц"
+              onClick={() =>
+                setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))
+              }
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <strong>
+              {month.toLocaleDateString("ru-RU", {
+                month: "long",
+                year: "numeric",
+              })}
+            </strong>
+            <button
+              type="button"
+              aria-label="Следующий месяц"
+              onClick={() =>
+                setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))
+              }
+            >
+              <ChevronRight size={17} />
+            </button>
           </header>
           <div className="analytics-calendar-grid analytics-calendar-weekdays">
-            {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((day) => <span key={day}>{day}</span>)}
+            {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((day) => (
+              <span key={day}>{day}</span>
+            ))}
           </div>
           <div className="analytics-calendar-grid">
-            {Array.from({ length: offset }, (_, index) => <span key={"empty-" + index} />)}
+            {Array.from({ length: offset }, (_, index) => (
+              <span key={"empty-" + index} />
+            ))}
             {Array.from({ length: days }, (_, index) => {
               const day = index + 1;
-              const iso = toLocalISODate(new Date(month.getFullYear(), month.getMonth(), day));
+              const iso = toLocalISODate(
+                new Date(month.getFullYear(), month.getMonth(), day),
+              );
               const selected = iso === value;
               const isToday = iso === today;
               const disabled = (!!min && iso < min) || (!!max && iso > max);
-              return <button type="button" key={iso} disabled={disabled} aria-pressed={selected}
-                className={[selected ? "is-selected" : "", isToday ? "is-today" : ""].filter(Boolean).join(" ")}
-                onClick={() => { onChange(iso); setOpen(false); }}>{day}</button>;
+              return (
+                <button
+                  type="button"
+                  key={iso}
+                  disabled={disabled}
+                  aria-pressed={selected}
+                  className={[
+                    selected ? "is-selected" : "",
+                    isToday ? "is-today" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onClick={() => {
+                    onChange(iso);
+                    setOpen(false);
+                  }}
+                >
+                  {day}
+                </button>
+              );
             })}
           </div>
-          <footer className="analytics-calendar-footer"><button type="button" onClick={() => setOpen(false)}>Закрыть</button></footer>
+          <footer className="analytics-calendar-footer">
+            <button type="button" onClick={() => setOpen(false)}>
+              Закрыть
+            </button>
+          </footer>
         </div>
       )}
     </div>
@@ -332,7 +424,9 @@ export function LineChart({
       maximumFractionDigits: 1,
     }).format(value);
   return (
-    <div className={`line-chart-layout ${showSummary ? "" : "line-chart-layout-wide"}`}>
+    <div
+      className={`line-chart-layout ${showSummary ? "" : "line-chart-layout-wide"}`}
+    >
       <div className="line-chart">
         {active !== null && (
           <div
@@ -343,9 +437,7 @@ export function LineChart({
               transform: "translate(-50%, calc(-100% - 9px))",
             }}
           >
-            <strong>
-              {valueLabels[active] || fmt(values[active])}
-            </strong>
+            <strong>{valueLabels[active] || fmt(values[active])}</strong>
             <span>{labels[active]}</span>
           </div>
         )}
@@ -409,8 +501,7 @@ export function LineChart({
               onBlur={() => setActive(null)}
             >
               <title>
-                {labels[i]}:{ " "}
-                {valueLabels[i] || fmt(values[i])}
+                {labels[i]}: {valueLabels[i] || fmt(values[i])}
               </title>
             </circle>
           ))}
@@ -422,7 +513,10 @@ export function LineChart({
         </div>
       </div>
       {showSummary && (
-        <aside className="line-chart-legend" aria-label={`Сводка: ${metricLabel.toLowerCase()}`}>
+        <aside
+          className="line-chart-legend"
+          aria-label={`Сводка: ${metricLabel.toLowerCase()}`}
+        >
           <span className="line-chart-legend-title">
             <i /> {metricLabel}
           </span>

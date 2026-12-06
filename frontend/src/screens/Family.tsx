@@ -68,7 +68,14 @@ type FamilyTx = {
   createdAt: string;
 };
 type Product = { id: number; name: string; type: "debit_card" | "credit_card" };
-type Account = { id: number; name: string; structureType: "ordinary" | "savings" | "foreign"; currency: string; status: string; products: Product[] };
+type Account = {
+  id: number;
+  name: string;
+  structureType: "ordinary" | "savings" | "foreign";
+  currency: string;
+  status: string;
+  products: Product[];
+};
 type FamilyGoal = {
   id: number;
   title: string;
@@ -231,23 +238,35 @@ function Family() {
               (account) =>
                 account.status === "active" &&
                 account.currency === "RUB" &&
-                (account.structureType === "ordinary" || account.structureType === "savings"),
+                (account.structureType === "ordinary" ||
+                  account.structureType === "savings"),
             )
             .map(async (account) => {
-              if (account.structureType !== "ordinary") return { ...account, products: [] };
-              const response = await fetch("/api/products?accountId=" + account.id);
-              if (!response.ok) throw new Error("Не удалось загрузить продукты счетов");
-              return { ...account, products: (await response.json()) as Product[] };
+              if (account.structureType !== "ordinary")
+                return { ...account, products: [] };
+              const response = await fetch(
+                "/api/products?accountId=" + account.id,
+              );
+              if (!response.ok)
+                throw new Error("Не удалось загрузить продукты счетов");
+              return {
+                ...account,
+                products: (await response.json()) as Product[],
+              };
             }),
         );
         setAccounts(eligibleAccounts);
         if (
           eligibleAccounts.length &&
-          !eligibleAccounts.some((account) => String(account.id) === familyGoalAccountId)
+          !eligibleAccounts.some(
+            (account) => String(account.id) === familyGoalAccountId,
+          )
         ) {
           const first = eligibleAccounts[0];
           setFamilyGoalAccountId(String(first.id));
-          const debit = first.products.find((product) => product.type === "debit_card");
+          const debit = first.products.find(
+            (product) => product.type === "debit_card",
+          );
           setFamilyGoalProductId(debit ? String(debit.id) : "");
         }
       } else {
@@ -559,7 +578,9 @@ function Family() {
       setFamilyGoals([]);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка удаления семейной группы");
+      setError(
+        e instanceof Error ? e.message : "Ошибка удаления семейной группы",
+      );
     }
   };
   const currentMonth = today().slice(0, 7);
@@ -956,11 +977,19 @@ function Family() {
                     <div className="family-filter-menu family-period-menu">
                       <label className="form-label">
                         С какого
-                        <DatePicker value={draftFrom} max={draftTo || undefined} onChange={setDraftFrom} />
+                        <DatePicker
+                          value={draftFrom}
+                          max={draftTo || undefined}
+                          onChange={setDraftFrom}
+                        />
                       </label>
                       <label className="form-label">
                         По какой
-                        <DatePicker value={draftTo} min={draftFrom || undefined} onChange={setDraftTo} />
+                        <DatePicker
+                          value={draftTo}
+                          min={draftFrom || undefined}
+                          onChange={setDraftTo}
+                        />
                       </label>
                       <div className="form-row">
                         <button
@@ -1384,9 +1413,17 @@ function Family() {
                                   onChange={(e) => {
                                     const nextId = e.target.value;
                                     setFamilyGoalAccountId(nextId);
-                                    const selected = accounts.find((account) => account.id === Number(nextId));
-                                    const debit = selected?.products.find((product) => product.type === "debit_card");
-                                    setFamilyGoalProductId(debit ? String(debit.id) : "");
+                                    const selected = accounts.find(
+                                      (account) =>
+                                        account.id === Number(nextId),
+                                    );
+                                    const debit = selected?.products.find(
+                                      (product) =>
+                                        product.type === "debit_card",
+                                    );
+                                    setFamilyGoalProductId(
+                                      debit ? String(debit.id) : "",
+                                    );
                                   }}
                                 >
                                   {accounts.map((a) => (
@@ -1396,18 +1433,39 @@ function Family() {
                                   ))}
                                 </select>
                               </label>
-                              {accounts.find((account) => account.id === Number(familyGoalAccountId))?.structureType === "ordinary" && (
-                                <label className="form-label" style={{ marginTop: 8 }}>
+                              {accounts.find(
+                                (account) =>
+                                  account.id === Number(familyGoalAccountId),
+                              )?.structureType === "ordinary" && (
+                                <label
+                                  className="form-label"
+                                  style={{ marginTop: 8 }}
+                                >
                                   Дебетовая карта
                                   <select
                                     className="pure-select"
                                     value={familyGoalProductId}
-                                    onChange={(e) => setFamilyGoalProductId(e.target.value)}
+                                    onChange={(e) =>
+                                      setFamilyGoalProductId(e.target.value)
+                                    }
                                   >
-                                    {accounts.find((account) => account.id === Number(familyGoalAccountId))?.products
-                                      .filter((product) => product.type === "debit_card")
+                                    {accounts
+                                      .find(
+                                        (account) =>
+                                          account.id ===
+                                          Number(familyGoalAccountId),
+                                      )
+                                      ?.products.filter(
+                                        (product) =>
+                                          product.type === "debit_card",
+                                      )
                                       .map((product) => (
-                                        <option key={product.id} value={product.id}>{product.name}</option>
+                                        <option
+                                          key={product.id}
+                                          value={product.id}
+                                        >
+                                          {product.name}
+                                        </option>
                                       ))}
                                   </select>
                                 </label>
@@ -1420,7 +1478,12 @@ function Family() {
                                   className="pure-button"
                                   disabled={
                                     !familyGoalAccountId ||
-                                    (accounts.find((account) => account.id === Number(familyGoalAccountId))?.structureType === "ordinary" && !familyGoalProductId) ||
+                                    (accounts.find(
+                                      (account) =>
+                                        account.id ===
+                                        Number(familyGoalAccountId),
+                                    )?.structureType === "ordinary" &&
+                                      !familyGoalProductId) ||
                                     !/^(?:0|[1-9][0-9]{0,17})(?:[.,][0-9]{1,2})?$/.test(
                                       contributionAmount,
                                     ) ||
@@ -1646,7 +1709,9 @@ function Family() {
                 <div className="debt-modal-actions">
                   <button
                     className="pure-button"
-                    disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim())}
+                    disabled={
+                      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim())
+                    }
                     onClick={() => void invite()}
                   >
                     Отправить приглашение
@@ -1664,11 +1729,15 @@ function Family() {
                 <div className="empty-note" style={{ marginTop: 12 }}>
                   <strong>Приглашение отправлено</strong>
                   <p style={{ margin: "8px 0" }}>
-                    Пользователь получит уведомление и сможет вступить в семейную группу прямо из него.
+                    Пользователь получит уведомление и сможет вступить в
+                    семейную группу прямо из него.
                   </p>
                 </div>
                 <div className="debt-modal-actions">
-                  <button className="pure-button" onClick={() => setShowInviteForm(false)}>
+                  <button
+                    className="pure-button"
+                    onClick={() => setShowInviteForm(false)}
+                  >
                     Готово
                   </button>
                 </div>

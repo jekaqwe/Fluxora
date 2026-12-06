@@ -1,5 +1,18 @@
-import { useRef, useState, type ClipboardEvent, type ChangeEvent, type FormEvent } from "react";
-import { AlertCircle, CheckCircle2, FileImage, ImagePlus, Send, X } from "lucide-react";
+import {
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileImage,
+  ImagePlus,
+  Send,
+  X,
+} from "lucide-react";
 import "./Pure.css";
 
 const categories = [
@@ -13,7 +26,9 @@ const maxDescriptionLength = 500;
 const maxImageSize = 5 * 1024 * 1024;
 
 function Report() {
-  const [category, setCategory] = useState<(typeof categories)[number] | "">("");
+  const [category, setCategory] = useState<(typeof categories)[number] | "">(
+    "",
+  );
   const [description, setDescription] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
@@ -30,15 +45,21 @@ function Report() {
     if (!selection) return;
 
     let range: Range;
-    if (selection.rangeCount > 0 && editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+    if (
+      selection.rangeCount > 0 &&
+      editor.contains(selection.getRangeAt(0).commonAncestorContainer)
+    ) {
       range = selection.getRangeAt(0);
     } else {
       range = document.createRange();
       range.selectNodeContents(editor);
       range.collapse(false);
     }
-    const markerLength = Array.from('[Скриншот: ' + name + ']').length + 1;
-    const nextLength = Array.from(editor.innerText).length - Array.from(selection.toString()).length + markerLength;
+    const markerLength = Array.from("[Скриншот: " + name + "]").length + 1;
+    const nextLength =
+      Array.from(editor.innerText).length -
+      Array.from(selection.toString()).length +
+      markerLength;
     if (nextLength > maxDescriptionLength) {
       setError("Описание слишком длинное. Максимум 500 символов.");
       return;
@@ -64,11 +85,15 @@ function Report() {
         break;
       }
       if (file.type !== "image/png") {
-        rejected.push(`«${file.name || "Изображение"}»: поддерживается только PNG.`);
+        rejected.push(
+          `«${file.name || "Изображение"}»: поддерживается только PNG.`,
+        );
         continue;
       }
       if (file.size <= 0 || file.size > maxImageSize) {
-        rejected.push(`«${file.name || "Изображение"}»: размер должен быть не более 5 МБ.`);
+        rejected.push(
+          `«${file.name || "Изображение"}»: размер должен быть не более 5 МБ.`,
+        );
         continue;
       }
       accepted.push(file);
@@ -80,7 +105,9 @@ function Report() {
       if (insertMarkers) {
         accepted.forEach((_, index) => {
           const number = attachments.length + index + 1;
-          insertScreenshotMarker(`screenshot-${String(number).padStart(2, "0")}.png`);
+          insertScreenshotMarker(
+            `screenshot-${String(number).padStart(2, "0")}.png`,
+          );
         });
       }
     }
@@ -105,11 +132,14 @@ function Report() {
       return;
     }
     setDescription(value);
-    if (error === "Описание слишком длинное. Максимум 500 символов.") setError("");
+    if (error === "Описание слишком длинное. Максимум 500 символов.")
+      setError("");
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
-    const imageItems = Array.from(event.clipboardData.items).filter((item) => item.type === "image/png");
+    const imageItems = Array.from(event.clipboardData.items).filter(
+      (item) => item.type === "image/png",
+    );
     if (imageItems.length === 0) return;
     event.preventDefault();
     const files = imageItems
@@ -138,7 +168,9 @@ function Report() {
     });
     setDescription(nextDescription);
     if (editorRef.current) editorRef.current.innerText = nextDescription;
-    setAttachments((current) => current.filter((_, currentIndex) => currentIndex !== index));
+    setAttachments((current) =>
+      current.filter((_, currentIndex) => currentIndex !== index),
+    );
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -148,7 +180,8 @@ function Report() {
       setError("Выберите категорию неисправности.");
       return;
     }
-    const currentDescription = editorRef.current?.innerText.trim() || description.trim();
+    const currentDescription =
+      editorRef.current?.innerText.trim() || description.trim();
     if (!currentDescription) {
       setError("Опишите найденную проблему.");
       return;
@@ -162,15 +195,27 @@ function Report() {
     formData.append("category", category);
     formData.append("description", currentDescription);
     attachments.forEach((file, index) => {
-      formData.append("screenshots", file, `screenshot-${String(index + 1).padStart(2, "0")}.png`);
+      formData.append(
+        "screenshots",
+        file,
+        `screenshot-${String(index + 1).padStart(2, "0")}.png`,
+      );
     });
 
     setSending(true);
     try {
-      const response = await fetch("/api/reports", { method: "POST", body: formData });
-      const result = (await response.json().catch(() => ({}))) as { error?: string; ticketNumber?: string };
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        body: formData,
+      });
+      const result = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        ticketNumber?: string;
+      };
       if (!response.ok || !result.ticketNumber) {
-        throw new Error(result.error || "Не удалось отправить репорт. Попробуйте ещё раз.");
+        throw new Error(
+          result.error || "Не удалось отправить репорт. Попробуйте ещё раз.",
+        );
       }
       setTicketNumber(result.ticketNumber);
       setDescription("");
@@ -178,7 +223,11 @@ function Report() {
       if (editorRef.current) editorRef.current.innerText = "";
       setCategory("");
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Не удалось отправить репорт.");
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Не удалось отправить репорт.",
+      );
     } finally {
       setSending(false);
     }
@@ -200,7 +249,11 @@ function Report() {
             <strong>Репорт успешно отправлен</strong>
             <span>Номер тикета: {ticketNumber}</span>
           </div>
-          <button type="button" aria-label="Закрыть уведомление" onClick={() => setTicketNumber("")}>
+          <button
+            type="button"
+            aria-label="Закрыть уведомление"
+            onClick={() => setTicketNumber("")}
+          >
             <X size={17} />
           </button>
         </div>
@@ -213,12 +266,20 @@ function Report() {
             id="report-category"
             className="pure-select"
             value={category}
-            onChange={(event) => setCategory(event.target.value as (typeof categories)[number] | "")}
+            onChange={(event) =>
+              setCategory(
+                event.target.value as (typeof categories)[number] | "",
+              )
+            }
             disabled={sending}
             required
           >
             <option value="">Выберите категорию</option>
-            {categories.map((item) => <option key={item} value={item}>{item}</option>)}
+            {categories.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
           </select>
         </label>
 
@@ -245,7 +306,9 @@ function Report() {
         <div className="report-attachment-toolbar">
           <div>
             <strong>Скриншоты</strong>
-            <span>Win + Shift + S, затем Ctrl + V. Также можно выбрать PNG-файлы.</span>
+            <span>
+              Win + Shift + S, затем Ctrl + V. Также можно выбрать PNG-файлы.
+            </span>
           </div>
           <button
             className="pure-button secondary"
@@ -273,7 +336,12 @@ function Report() {
                 <FileImage size={17} />
                 <span>screenshot-{String(index + 1).padStart(2, "0")}.png</span>
                 <small>{(file.size / 1024).toFixed(0)} КБ</small>
-                <button type="button" aria-label="Удалить скриншот" onClick={() => removeAttachment(index)} disabled={sending}>
+                <button
+                  type="button"
+                  aria-label="Удалить скриншот"
+                  onClick={() => removeAttachment(index)}
+                  disabled={sending}
+                >
                   <X size={15} />
                 </button>
               </div>
@@ -290,7 +358,11 @@ function Report() {
 
         <div className="report-form-footer">
           <span>До пяти PNG-скриншотов, каждый размером до 5 МБ.</span>
-          <button className="pure-button" type="submit" disabled={sending || !category || !description.trim()}>
+          <button
+            className="pure-button"
+            type="submit"
+            disabled={sending || !category || !description.trim()}
+          >
             <Send size={15} />
             {sending ? "Отправка..." : "Отправить репорт"}
           </button>

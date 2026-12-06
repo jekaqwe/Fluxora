@@ -34,7 +34,7 @@ type Dashboard = {
   totalBalance: string;
   currencyBalances: Record<string, string>;
   cashBalance: string;
-  cashBalances?: Record<string,string>;
+  cashBalances?: Record<string, string>;
   monthIncome: string;
   monthExpense: string;
   monthNet: string;
@@ -72,14 +72,18 @@ const moneyInCurrency = (value: string, currency: string) => {
   const precision = currency === "JPY" ? 0 : 2;
   const amount = BigInt(whole || "0");
   const formattedWhole = new Intl.NumberFormat("ru-RU").format(amount);
-  const formattedFraction = precision === 0 ? "" : "," + (fraction + "00").slice(0, 2);
+  const formattedFraction =
+    precision === 0 ? "" : "," + (fraction + "00").slice(0, 2);
   return `${negative ? "−" : ""}${formattedWhole}${formattedFraction} ${currency}`;
 };
 const cashCurrencyOrder = ["RUB", "USD", "EUR", "CNY"] as const;
 const moneyByCurrency = (values: Record<string, string> | undefined) => {
   const entries = Object.entries(values || {});
   return entries.length
-    ? entries.sort(([a], [b]) => a.localeCompare(b)).map(([currency, value]) => moneyInCurrency(value, currency)).join(" · ")
+    ? entries
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([currency, value]) => moneyInCurrency(value, currency))
+        .join(" · ")
     : "0 RUB";
 };
 const colors = [
@@ -111,7 +115,13 @@ function Home() {
       fetch("/api/cash-wallet/currency"),
     ])
       .then(async ([a, b, c, d, e]) => {
-        const [summary, stats, goals, cash, foreignCash] = await Promise.all([a.json(),b.json(),c.json(),d.json(),e.json()]);
+        const [summary, stats, goals, cash, foreignCash] = await Promise.all([
+          a.json(),
+          b.json(),
+          c.json(),
+          d.json(),
+          e.json(),
+        ]);
         if (!a.ok || !b.ok || !c.ok || !d.ok || !e.ok)
           throw new Error(
             summary.error ||
@@ -125,30 +135,44 @@ function Home() {
             ...(cash.movements || []),
             ...(foreignCash.movements || []),
           ];
-          const atmOperations: Tx[] = cashMovements.map((movement: {
-            title: string;
-            type: "withdrawal" | "deposit";
-            amount: string;
-            currency?: string;
-            date: string;
-            accountId?: number;
-          }, index: number) => ({
-            id: -(index + 1),
-            title: movement.title,
-            type: "atm",
-            cashMovementType: movement.type,
-            amount: movement.amount,
-            currency: movement.currency || "RUB",
-            category: "ATM",
-            date: movement.date,
-            accountId: movement.accountId || 0,
-          }));
+          const atmOperations: Tx[] = cashMovements.map(
+            (
+              movement: {
+                title: string;
+                type: "withdrawal" | "deposit";
+                amount: string;
+                currency?: string;
+                date: string;
+                accountId?: number;
+              },
+              index: number,
+            ) => ({
+              id: -(index + 1),
+              title: movement.title,
+              type: "atm",
+              cashMovementType: movement.type,
+              amount: movement.amount,
+              currency: movement.currency || "RUB",
+              category: "ATM",
+              date: movement.date,
+              accountId: movement.accountId || 0,
+            }),
+          );
           const recent = [...(summary.recent || []), ...atmOperations]
-            .sort((left, right) =>
-              right.date.localeCompare(left.date) || right.id - left.id,
+            .sort(
+              (left, right) =>
+                right.date.localeCompare(left.date) || right.id - left.id,
             )
             .slice(0, 5);
-          setDashboard({ ...summary, recent, cashBalance: cash.balance || "0", cashBalances: {RUB:cash.balance||"0",...(foreignCash.balances||{})} });
+          setDashboard({
+            ...summary,
+            recent,
+            cashBalance: cash.balance || "0",
+            cashBalances: {
+              RUB: cash.balance || "0",
+              ...(foreignCash.balances || {}),
+            },
+          });
           setAnalytics(stats);
           setActiveGoals(
             (goals as Goal[])
@@ -195,14 +219,16 @@ function Home() {
     ),
   );
   const visibleCashCurrencies = cashCurrencyOrder.filter(
-    (currency) => currency === "RUB" || Object.prototype.hasOwnProperty.call(dashboard?.cashBalances || {}, currency),
+    (currency) =>
+      currency === "RUB" ||
+      Object.prototype.hasOwnProperty.call(
+        dashboard?.cashBalances || {},
+        currency,
+      ),
   );
   return (
     <div className="pure-page" style={{ padding: 16 }}>
-      <PageHeading
-        title="Главная"
-        subtitle="Всё важное. В одном потоке."
-      />
+      <PageHeading title="Главная" subtitle="Всё важное. В одном потоке." />
       {error && (
         <p role="alert" style={{ color: "#f87171", fontSize: 12 }}>
           {error}
@@ -216,27 +242,88 @@ function Home() {
           <div className="pure-grid four" style={{ marginTop: 16 }}>
             <Stat
               label="Банковские счета"
-              value={moneyInCurrency(dashboard.currencyBalances.RUB || "0", "RUB")}
+              value={moneyInCurrency(
+                dashboard.currencyBalances.RUB || "0",
+                "RUB",
+              )}
               icon={<Wallet size={17} />}
             />
-            <div className="stat-card compact-summary-card" aria-label="Наличные">
-              <div className="stat-top"><span>Наличные</span><span className="stat-icon tone-mint"><Banknote size={17} /></span></div>
-              <div className="compact-summary-lines cash-summary-lines">{Array.from({length:Math.ceil(visibleCashCurrencies.length/2)},(_,rowIndex)=>visibleCashCurrencies.slice(rowIndex*2,rowIndex*2+2)).map((row,rowIndex)=><div className="cash-summary-row" key={rowIndex}>{row.map((currency,index)=><div className="cash-summary-pair" key={currency}>{index>0&&<span className="cash-summary-dot">•</span>}<div className="cash-summary-item"><span>{currency}</span><strong>{moneyInCurrency((dashboard.cashBalances || {})[currency] || (currency === "RUB" ? dashboard.cashBalance : "0") || "0",currency)}</strong></div></div>)}</div>)}</div>
+            <div
+              className="stat-card compact-summary-card"
+              aria-label="Наличные"
+            >
+              <div className="stat-top">
+                <span>Наличные</span>
+                <span className="stat-icon tone-mint">
+                  <Banknote size={17} />
+                </span>
+              </div>
+              <div className="compact-summary-lines cash-summary-lines">
+                {Array.from(
+                  { length: Math.ceil(visibleCashCurrencies.length / 2) },
+                  (_, rowIndex) =>
+                    visibleCashCurrencies.slice(rowIndex * 2, rowIndex * 2 + 2),
+                ).map((row, rowIndex) => (
+                  <div className="cash-summary-row" key={rowIndex}>
+                    {row.map((currency, index) => (
+                      <div className="cash-summary-pair" key={currency}>
+                        {index > 0 && (
+                          <span className="cash-summary-dot">•</span>
+                        )}
+                        <div className="cash-summary-item">
+                          <span>{currency}</span>
+                          <strong>
+                            {moneyInCurrency(
+                              (dashboard.cashBalances || {})[currency] ||
+                                (currency === "RUB"
+                                  ? dashboard.cashBalance
+                                  : "0") ||
+                                "0",
+                              currency,
+                            )}
+                          </strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="stat-card compact-summary-card" aria-label="Иностранные счета">
-              <div className="stat-top"><span>Иностранные счета</span><span className="stat-icon tone-violet"><ArrowLeftRight size={17} /></span></div>
+            <div
+              className="stat-card compact-summary-card"
+              aria-label="Иностранные счета"
+            >
+              <div className="stat-top">
+                <span>Иностранные счета</span>
+                <span className="stat-icon tone-violet">
+                  <ArrowLeftRight size={17} />
+                </span>
+              </div>
               <div className="compact-summary-lines">
-                {Object.entries(foreignBalances).sort(([a],[b])=>a.localeCompare(b)).map(([currency,value])=><div className="compact-summary-line" key={currency}><span>{currency}</span><strong>{moneyInCurrency(value,currency)}</strong></div>)}
-                {Object.keys(foreignBalances).length===0 && <small className="muted">Нет счетов</small>}
+                {Object.entries(foreignBalances)
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([currency, value]) => (
+                    <div className="compact-summary-line" key={currency}>
+                      <span>{currency}</span>
+                      <strong>{moneyInCurrency(value, currency)}</strong>
+                    </div>
+                  ))}
+                {Object.keys(foreignBalances).length === 0 && (
+                  <small className="muted">Нет счетов</small>
+                )}
               </div>
             </div>
             <div className="stat-card" aria-label="Результат за месяц">
               <div className="stat-top">
                 <span>Результат за месяц</span>
-                <span className="stat-icon tone-blue"><ArrowUpRight size={17} /></span>
+                <span className="stat-icon tone-blue">
+                  <ArrowUpRight size={17} />
+                </span>
               </div>
               <strong>{moneyByCurrency(dashboard.monthNetByCurrency)}</strong>
-              <div style={{ display: "grid", gap: 5, marginTop: 8, fontSize: 11 }}>
+              <div
+                style={{ display: "grid", gap: 5, marginTop: 8, fontSize: 11 }}
+              >
                 <span style={{ color: "#08a47f" }}>
                   Доходы: {moneyByCurrency(dashboard.monthIncomeByCurrency)}
                 </span>
@@ -401,7 +488,9 @@ function Home() {
                         ? Banknote
                         : item.type === "income"
                           ? ArrowDownLeft
-                          : item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange"
+                          : item.type === "transfer" ||
+                              item.type === "debt_payment" ||
+                              item.type === "exchange"
                             ? ArrowLeftRight
                             : item.category === "Транспорт"
                               ? Car
@@ -409,9 +498,13 @@ function Home() {
                                 ? Coffee
                                 : ShoppingBag;
                     const tone =
-                      item.type === "income" || (item.type === "atm" && item.cashMovementType === "withdrawal")
+                      item.type === "income" ||
+                      (item.type === "atm" &&
+                        item.cashMovementType === "withdrawal")
                         ? "mint"
-                        : item.type === "transfer" || item.type === "debt_payment" || item.type === "exchange"
+                        : item.type === "transfer" ||
+                            item.type === "debt_payment" ||
+                            item.type === "exchange"
                           ? "violet"
                           : "";
                     return (
@@ -428,14 +521,19 @@ function Home() {
                         <strong
                           className={`transaction-amount ${item.type === "income" || (item.type === "atm" && item.cashMovementType === "withdrawal") ? "positive" : item.type === "expense" || item.type === "atm" ? "negative" : ""}`}
                         >
-                          {item.type === "income" || (item.type === "atm" && item.cashMovementType === "withdrawal")
+                          {item.type === "income" ||
+                          (item.type === "atm" &&
+                            item.cashMovementType === "withdrawal")
                             ? "+"
                             : item.type === "expense"
                               ? "−"
                               : "↔ "}
                           {item.type === "exchange"
                             ? `${item.sourceAmount} ${item.sourceCurrency} → ${item.destinationAmount} ${item.destinationCurrency}`
-                            : moneyInCurrency(item.amount, item.currency || "RUB")}
+                            : moneyInCurrency(
+                                item.amount,
+                                item.currency || "RUB",
+                              )}
                         </strong>
                       </div>
                     );

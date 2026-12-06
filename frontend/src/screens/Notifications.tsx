@@ -33,9 +33,15 @@ export default function Notifications() {
     const handleServerUpdate = () => {
       void load();
     };
-    window.addEventListener("fluxora:notifications-server-updated", handleServerUpdate);
+    window.addEventListener(
+      "fluxora:notifications-server-updated",
+      handleServerUpdate,
+    );
     return () => {
-      window.removeEventListener("fluxora:notifications-server-updated", handleServerUpdate);
+      window.removeEventListener(
+        "fluxora:notifications-server-updated",
+        handleServerUpdate,
+      );
     };
   }, []);
   const read = async (id: number) => {
@@ -56,17 +62,28 @@ export default function Notifications() {
   };
   const acceptFamilyInvite = async (id: number) => {
     try {
-      const r = await fetch(`/api/notifications/${id}/accept`, { method: "POST" });
+      const r = await fetch(`/api/notifications/${id}/accept`, {
+        method: "POST",
+      });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Не удалось принять приглашение");
       setItems((old) =>
         old.map((item) =>
           item.id === id
-            ? { ...item, actionCompleted: true, readAt: item.readAt || new Date().toISOString() }
+            ? {
+                ...item,
+                actionCompleted: true,
+                readAt: item.readAt || new Date().toISOString(),
+              }
             : item,
         ),
       );
-      setUnread((n) => Math.max(0, n - (items.find((item) => item.id === id && !item.readAt) ? 1 : 0)));
+      setUnread((n) =>
+        Math.max(
+          0,
+          n - (items.find((item) => item.id === id && !item.readAt) ? 1 : 0),
+        ),
+      );
       setError("");
       window.dispatchEvent(new Event("fluxora:notifications-updated"));
     } catch (e) {
@@ -125,7 +142,9 @@ export default function Notifications() {
                 <span className="transaction-copy">
                   <strong>{item.title}</strong>
                   {item.type === "family_invite" && item.actionCompleted && (
-                    <small style={{ display: "block" }}>Приглашение принято</small>
+                    <small style={{ display: "block" }}>
+                      Приглашение принято
+                    </small>
                   )}
                   <small>
                     {item.message} ·{" "}

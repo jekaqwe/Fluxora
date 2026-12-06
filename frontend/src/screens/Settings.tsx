@@ -353,10 +353,7 @@ function Settings() {
                     );
                   },
                 )}
-                <div
-                  className="setting-field"
-                  style={{ gap: 5 }}
-                >
+                <div className="setting-field" style={{ gap: 5 }}>
                   <span className="muted" style={{ fontSize: 11 }}>
                     Текущий email
                   </span>

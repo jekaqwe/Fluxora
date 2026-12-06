@@ -1,44 +1,114 @@
 <!doctype html>
 <html lang="ru">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#080713">
-  <meta name="robots" content="noindex, nofollow">
-  <link rel="icon" type="image/png" href="/FluxOra-logo.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin.css">
-  <title>Репорты | Fluxora Control Center</title>
-</head>
-<body>
-  <main class="auth-page dashboard-page">
-    <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="stars"></div>
-    <header class="topbar">
-      <a class="brand" href="/"><img src="/FluxOra-logo.png" alt=""><span>Fluxora <small>CONTROL CENTER</small></span></a>
-      <div class="dashboard-actions"><span class="top-note"><i></i> Административная сессия</span><button id="logout" class="logout-button">Выйти <b>↗</b></button></div>
-    </header>
-    <section class="dashboard-content">
-      <div class="dashboard-heading">
-        <div><div class="kicker">FLUXORA / SUPPORT OPERATIONS</div><h1>Центр репортов</h1><p>Обращения пользователей и материалы тикетов</p></div>
-        <button id="refresh" class="refresh-button">↻ <span>Обновить</span></button>
-      </div>
-      <div class="report-summary">
-        <div class="summary-card"><span>Всего в списке</span><strong id="report-count">…</strong><small>Последние обращения</small></div>
-        <div class="summary-card"><span>Доступ</span><strong class="status-online">Защищён</strong><small>Только для администратора</small></div>
-      </div>
-      <section class="reports-panel">
-        <div class="panel-heading"><div><h2>Последние тикеты</h2><p>До 50 последних обращений</p></div><span class="live-label"><i></i> LIVE DATA</span></div>
-        <div id="report-state" class="report-state">Загружаем репорты…</div>
-        <div class="table-scroll"><table class="reports-table"><thead><tr><th>Тикет</th><th>Категория</th><th>Пользователь</th><th>Дата</th><th></th></tr></thead><tbody id="report-rows"></tbody></table></div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#080713" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/png" href="/FluxOra-logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/admin.css" />
+    <title>Репорты | Fluxora Control Center</title>
+  </head>
+  <body>
+    <main class="auth-page dashboard-page">
+      <div class="orbit orbit-one"></div>
+      <div class="orbit orbit-two"></div>
+      <div class="stars"></div>
+      <header class="topbar">
+        <a class="brand" href="/"
+          ><img src="/FluxOra-logo.png" alt="" /><span
+            >Fluxora <small>CONTROL CENTER</small></span
+          ></a
+        >
+        <div class="dashboard-actions">
+          <span class="top-note"><i></i> Административная сессия</span
+          ><button id="logout" class="logout-button">Выйти <b>↗</b></button>
+        </div>
+      </header>
+      <section class="dashboard-content">
+        <div class="dashboard-heading">
+          <div>
+            <div class="kicker">FLUXORA / SUPPORT OPERATIONS</div>
+            <h1>Центр репортов</h1>
+            <p>Обращения пользователей и материалы тикетов</p>
+          </div>
+          <button id="refresh" class="refresh-button">
+            ↻ <span>Обновить</span>
+          </button>
+        </div>
+        <div class="report-summary">
+          <div class="summary-card">
+            <span>Всего в списке</span><strong id="report-count">…</strong
+            ><small>Последние обращения</small>
+          </div>
+          <div class="summary-card">
+            <span>Доступ</span><strong class="status-online">Защищён</strong
+            ><small>Только для администратора</small>
+          </div>
+        </div>
+        <section class="reports-panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Последние тикеты</h2>
+              <p>До 50 последних обращений</p>
+            </div>
+            <span class="live-label"><i></i> LIVE DATA</span>
+          </div>
+          <div id="report-state" class="report-state">Загружаем репорты…</div>
+          <div class="table-scroll">
+            <table class="reports-table">
+              <thead>
+                <tr>
+                  <th>Тикет</th>
+                  <th>Категория</th>
+                  <th>Пользователь</th>
+                  <th>Дата</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="report-rows"></tbody>
+            </table>
+          </div>
+        </section>
+        <p class="dashboard-foot">
+          Fluxora Control Center <span>•</span> Закрытая административная зона
+        </p>
       </section>
-      <p class="dashboard-foot">Fluxora Control Center <span>•</span> Закрытая административная зона</p>
-    </section>
-    <section id="ticket-modal" class="ticket-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ticket-modal-title">
-      <div class="ticket-modal-card"><header class="ticket-modal-header"><div><div class="kicker">SUPPORT / TICKET DETAILS</div><h2 id="ticket-modal-title">Содержимое тикета</h2></div><button id="ticket-modal-close" class="modal-close" aria-label="Закрыть">×</button></header><div id="ticket-modal-body" class="ticket-modal-body"></div></div>
-    </section>
-  </main>
-  <script src="/dashboard.js" defer></script>
-</body>
+      <section
+        id="ticket-modal"
+        class="ticket-modal"
+        hidden
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ticket-modal-title"
+      >
+        <div class="ticket-modal-card">
+          <header class="ticket-modal-header">
+            <div>
+              <div class="kicker">SUPPORT / TICKET DETAILS</div>
+              <h2 id="ticket-modal-title">Содержимое тикета</h2>
+            </div>
+            <button
+              id="ticket-modal-close"
+              class="modal-close"
+              aria-label="Закрыть"
+            >
+              ×
+            </button>
+          </header>
+          <div id="ticket-modal-body" class="ticket-modal-body"></div>
+        </div>
+      </section>
+    </main>
+    <script src="/dashboard.js" defer></script>
+  </body>
 </html>
