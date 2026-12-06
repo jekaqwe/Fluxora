@@ -3154,3 +3154,9 @@ a:focus-visible {
   background: #0f0a22 !important;
   background-color: #0f0a22 !important;
 }
+
+/* Confirmation popovers use the opaque Fluxora deep-purple surface */
+.confirm-popover {
+  background: #0f0a22 !important;
+  background-color: #0f0a22 !important;
+}
