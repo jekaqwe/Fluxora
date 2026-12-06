@@ -1615,3 +1615,10 @@ svg.lucide-stars {
   background: #0f0a22 !important;
   background-color: #0f0a22 !important;
 }
+
+
+/* Operation form panel: opaque Fluxora deep-purple surface */
+.pure-panel.form-panel.operation-modal {
+  background: #0f0a22 !important;
+  background-color: #0f0a22 !important;
+}
