@@ -1599,23 +1599,3 @@ svg.lucide-stars {
   color: #fff !important;
   stroke: #fff !important;
 }
-
-/* Opaque Fluxora surface for the requested action dialogs, history popups and overlays. */
-:where(
-  .quick-entry-modal,
-  .operation-modal,
-  .recurring-modal,
-  .accounts-form-modal,
-  .accounts-history-modal,
-  .goal-modal,
-  .goal-history-modal,
-  [aria-labelledby="family-invite-title"],
-  [aria-label*="История"],
-  [class*="quick"][class*="menu"],
-  [class*="notification"],
-  .analytics-calendar-popover,
-  .analytics-expense-detail
-) {
-  background: #0f0a22 !important;
-  background-color: #0f0a22 !important;
-}
